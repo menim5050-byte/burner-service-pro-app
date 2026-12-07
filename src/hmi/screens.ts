@@ -32,6 +32,7 @@ export const SCREEN_NAMES: Record<string, string> = {
   'S2-p050-1': 'הגדרות דוד 6 מתוך 8: נקודות עבודה',
   'S2-p052-1': 'הגדרות דוד 7 מתוך 8: שעון הדוד',
   'S2-p054-1': 'הגדרות דוד 8 מתוך 8: מכל קונדנס ו־DCS',
+  'S2-p057-1': 'חזית לוח הדוד: מפסקים, בוררים, לחצנים ונורות (סעיף 5.1)',
 };
 
 const ALARMS = 'S2-p005-1';
@@ -64,7 +65,7 @@ export const ITEM_SCREENS: Record<string, string[]> = {
   // Alarms: topic screen, then the alarm page.
   'HMI-AL-01': [ALARMS],
   'HMI-AL-02': ['S2-p054-1', 'S2-p034-1', ALARMS],          // anti-flood valve time-out (8/8) + manual control of the valve
-  'HMI-AL-03': [EX72, 'S2-p007-1', ALARMS], 'HMI-AL-04': [EX72, 'S2-p007-1', ALARMS], 'HMI-AL-05': [EX72, ALARMS],
+  'HMI-AL-03': [EX72, 'S2-p057-1', 'S2-p007-1', ALARMS], 'HMI-AL-04': [EX72, 'S2-p057-1', 'S2-p007-1', ALARMS], 'HMI-AL-05': [EX72, ALARMS],
   'HMI-AL-06': ['S2-p054-1', ALARMS],                       // customer DCS (8/8)
   'HMI-AL-07': ['S2-p032-1', ALARMS], 'HMI-AL-08': ['S2-p032-1', ALARMS],
   'HMI-AL-09': ['S2-p040-1', GENERAL, ALARMS],              // inverter exclusion selection (1/8)
@@ -74,7 +75,7 @@ export const ITEM_SCREENS: Record<string, string[]> = {
   'HMI-AL-16': [GENERAL, 'S2-p043-1', ALARMS],
   'HMI-AL-17': ['S2-p048-1', 'S2-p026-1', ALARMS],          // salinity: conductivity block set point (5/8)
   'HMI-AL-18': [PRESS, GENERAL, ALARMS],
-  'HMI-AL-19': [GENERAL, ALARMS], 'HMI-AL-20': [GENERAL, ALARMS], 'HMI-AL-21': [GENERAL, ALARMS],
+  'HMI-AL-19': [GENERAL, 'S2-p057-1', ALARMS], 'HMI-AL-20': [GENERAL, ALARMS], 'HMI-AL-21': [GENERAL, ALARMS],
   'HMI-AL-22': ['S2-p044-1', PRESS, ALARMS],                // maximum pressure pre-alarm set point (3/8)
   'HMI-AL-23': [GENERAL, ALARMS], 'HMI-AL-24': [GENERAL, ALARMS],
   'HMI-AL-25': ['S2-p032-1', ALARMS], 'HMI-AL-26': ['S2-p032-1', ALARMS],
