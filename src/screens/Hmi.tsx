@@ -33,7 +33,7 @@ function Screens({ cat, i, load }: { cat: HmiCatalog; i: HmiItem; load: (from: n
   if (st.v.length === 0) return null;
   return (
     <Card className="space-y-3">
-      <div className="font-bold">{i.kind === 'parameter' ? 'המסך בפאנל שבו נמצא השדה' : 'כך זה נראה בפאנל'}</div>
+      <div className="font-bold">{i.kind === 'parameter' ? 'המסך בפאנל שבו נמצא השדה' : i.kind === 'alarm' ? 'מסך ההתראות בפאנל, שבו מופיעה ההתראה' : 'כך זה נראה בפאנל'}</div>
       {st.v.map((im) => (
         <figure key={im.id} className="space-y-1">
           <button type="button" onClick={() => setZoom(im)} className="block w-full rounded-xl overflow-hidden border border-line bg-white" aria-label="הגדלת התמונה">

@@ -42,5 +42,7 @@ export function imagePages(cat: HmiCatalog, i: HmiItem): { from: number; to: num
     return { from: i.printedPage, to: (next ?? i.printedPage + 3) - 1, pick: 'all' };
   }
   if (i.kind === 'parameter') return { from: Math.max(1, i.printedPage - 3), to: i.printedPage, pick: 'last' };
-  return null;
+  // An alarm has no screenshot of its own in the book: show the panel's alarm page, where it appears.
+  const alarmPage = cat.items.find((p) => p.kind === 'page' && p.titleEn.trim().toUpperCase() === 'ALARM PAGE');
+  return alarmPage ? { from: alarmPage.printedPage, to: alarmPage.printedPage, pick: 'all' } : null;
 }
