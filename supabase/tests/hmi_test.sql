@@ -14,7 +14,7 @@ do $$ declare n int; begin
   select count(*) into n from public.hmi_entries where pdf_page <> printed_page; assert n = 0, 'S2 printed page = PDF page';
   update public.hmi_entries set status = 'verified'; get diagnostics n = row_count; assert n = 0, 'non-publisher changed HMI content';
   delete from public.hmi_entries; get diagnostics n = row_count; assert n = 0, 'non-publisher deleted HMI content';
-  select count(*) into n from public.hmi_guides; assert n = 4, format('member sees %s guides, expected 4', n);
+  select count(*) into n from public.hmi_guides; assert n = 11, format('member sees %s guides, expected 11', n);
   update public.hmi_guides set status = 'verified'; get diagnostics n = row_count; assert n = 0, 'non-publisher changed a guide';
 end $$;
 
