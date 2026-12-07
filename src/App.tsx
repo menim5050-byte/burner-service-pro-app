@@ -33,6 +33,8 @@ export interface AppEnv {
   unitTag: string;
   /** Live only: company / site name of the unit. */
   siteName?: string | undefined;
+  /** Live only: company phone, shown in the unit pill. */
+  sitePhone?: string | undefined;
   /** Live only: store the event on the server. */
   saveEvent?: (clientRequestId: string, input: UserInput, decision: Decision) => Promise<void>;
   /** Live only: read the unit's log from the server. */
@@ -86,7 +88,7 @@ export default function App({ env }: { env: AppEnv }) {
     <div className="min-h-dvh max-w-[520px] mx-auto pb-24">
       {env.banner}
       {screen === 'home' && (
-        <Home siteName={env.siteName} unitTag={env.unitTag} unitLabel={unitLabel} onUnit={() => setUnitOpen(true)} onFault={() => startFault()} onLearn={() => go('learn')}
+        <Home siteName={env.siteName} sitePhone={env.sitePhone} unitTag={env.unitTag} unitLabel={unitLabel} onUnit={() => setUnitOpen(true)} onFault={() => startFault()} onLearn={() => go('learn')}
           onSearch={searchNow} recent={log.slice(0, 3)} onLog={() => go('log')} onHmi={() => go('hmi')} />
       )}
       {screen === 'fault' && (

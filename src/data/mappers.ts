@@ -14,7 +14,7 @@ export interface UnitRow {
   variant: Variant | null; firmware: string | null; fuel: Fuel | null; pilot_burner: boolean | null;
   identified_from: 'type_plate' | 'manual' | 'site_doc' | 'user_report' | null; unknown_reasons: Record<string, string>;
   /** The site (company) the unit belongs to, joined by the server. */
-  sites?: { name: string } | null;
+  sites?: { name: string; phone?: string | null } | null;
 }
 
 /** Same label the prototype uses, e.g. "S3 LAMTEC DLT2008-16-aEN-067". */
