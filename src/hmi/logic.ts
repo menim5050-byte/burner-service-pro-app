@@ -4,7 +4,8 @@ import { hasChangeWord, isActionRequest } from '../engine/phrases';
 import type { HmiCatalog, HmiItem, HmiKind } from './types';
 
 export const isVisible = (i: HmiItem) => i.status === 'verified' || i.status === 'partially_verified';
-export const showHebrew = (i: HmiItem) => i.status === 'verified' && i.titleHe.trim() !== '';
+// Hebrew is shown for every visible item (Meni, 7.12.2026: "תרגם כל חלון"); unapproved text is labelled as a draft.
+export const showHebrew = (i: HmiItem) => isVisible(i) && i.titleHe.trim() !== '';
 
 const norm = (s: string) => s.toLowerCase().replace(/[’'".,:;()\-–/+]/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -32,3 +33,14 @@ export function searchHmi(cat: HmiCatalog, query: string, kind?: HmiKind): HmiSe
 }
 
 export const HMI_DOC = 'S2 UNICAL 00340127';  // same label the live mapper builds from source_documents
+
+/** Book pages whose screenshots belong to an item: a panel page covers its pages up to the next section;
+ *  a setting field shows the nearest screen at or before its page (§4.7 has one screen every 2–3 pages). */
+export function imagePages(cat: HmiCatalog, i: HmiItem): { from: number; to: number; pick: 'all' | 'last' } | null {
+  if (i.kind === 'page') {
+    const next = cat.items.filter((p) => p.kind === 'page' && p.printedPage > i.printedPage).map((p) => p.printedPage).sort((a, b) => a - b)[0];
+    return { from: i.printedPage, to: (next ?? i.printedPage + 3) - 1, pick: 'all' };
+  }
+  if (i.kind === 'parameter') return { from: Math.max(1, i.printedPage - 3), to: i.printedPage, pick: 'last' };
+  return null;
+}

@@ -78,12 +78,12 @@ describe('decision table (section 7)', () => {
     expect(d.card).toBeUndefined();
   });
 
-  it('T07 partially_verified → needs_review, no Hebrew explanation shown', () => {
+  it('T07 partially_verified → needs_review; the Hebrew translation travels only as a labelled draft', () => {
     const d = decide(known, input('H009'), demoCatalog(demoRecord({ status: 'partially_verified' })));
     expect(d.state).toBe('needs_review');
     expect(d.card).toBeUndefined();
     expect(d.pending?.originalText).toBeDefined();
-    expect(JSON.stringify(d.pending)).not.toContain('הסבר דמו');
+    expect(d.messageHe).not.toContain('הסבר דמו');
   });
 
   it('T08 verified with conflict note → needs_review', () => {

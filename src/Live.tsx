@@ -4,6 +4,7 @@ import type { Session } from '@supabase/supabase-js';
 import App, { type AppEnv } from './App';
 import { supabase } from './data/client';
 import { loadCatalog, loadEvents, loadHmi, loadUnits, saveEvent, signOut } from './data/api';
+import { loadHmiImages } from './hmi/images';
 import { unitToProfile, type UnitRow } from './data/mappers';
 import type { CatalogSnapshot } from './engine';
 import type { HmiCatalog } from './hmi/types';
@@ -69,7 +70,7 @@ function SignedIn({ session }: { session: Session }) {
     if (!unit || cat.s !== 'ok') return null;
     const { catalog, fromCache } = cat.v;
     return {
-      live: true, catalog, hmi: hmi.hmi, unitTag: unit.tag, onSignOut: out,
+      live: true, catalog, hmi: hmi.hmi, unitTag: unit.tag, onSignOut: out, loadHmiImages,
       makeProfile: (variant) => unitToProfile(unit, variant),
       saveEvent: (clientRequestId, input, decision) => saveEvent({ clientRequestId, siteId: unit.site_id, unitId: unit.id, input, decision }),
       loadLog: async () => (await loadEvents(unit.id)).map((e) => ({

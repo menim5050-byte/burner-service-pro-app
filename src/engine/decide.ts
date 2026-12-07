@@ -168,6 +168,7 @@ export function decide(profile: UnitProfile, input: UserInput, catalog: CatalogS
       originalText: record.originalText,
       sources: record.sources,
       reasonHe,
+      ...(record.explanationHe.trim() ? { draftExplanationHe: record.explanationHe } : {}),
     },
   });
 }

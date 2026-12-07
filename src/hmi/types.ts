@@ -31,3 +31,6 @@ export interface HmiCatalog {
   items: HmiItem[];
   gaps: string[];
 }
+
+/** A panel screenshot from the book (S2), served from the protected server. */
+export interface HmiImage { id: string; printedPage: number; pdfPage: number; width: number; height: number; src: string }

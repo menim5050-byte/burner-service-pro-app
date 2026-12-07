@@ -1,6 +1,6 @@
 # CLAUDE.md – Burner Service Pro
 
-> **This is the PUBLIC code repository.** It is generated from the private repository with `scripts/export_public.sh`. Make changes in the private repository and export again; never add manuals, `content/`, seeds or `src/private/` here.
+> **This is the PUBLIC code repository.** It is generated from the private repository with `scripts/export_public.sh`. Make changes in the private repository and export again; never add `content/`, seeds or `src/private/` here (manual PDFs and panel screenshots are public: Meni decided so).
 
 Field assistant in Hebrew for operators and technicians of steam-boiler burner controllers. Pilot: one boiler, one controller (LAMTEC ETAMATIC OEM family, exact variant pending). Owner and professional authority: Meni.
 The product spec is `BURNER_SERVICE_PRO_SPEC.md`. Gate documents live in `docs/` (Gate 1: `GATE1_SCOPE.md`).
@@ -27,6 +27,7 @@ The product spec is `BURNER_SERVICE_PRO_SPEC.md`. Gate documents live in `docs/`
 ## Repository rules
 
 - Two repositories (Meni, 7.12.2026). **This private repository** holds everything, including the manufacturer manuals (`sources/`), extracted content (`content/`), seeds, approval lists and the demo/tests that need them (`src/private/`, `tests/private/`). **The public code repository** gets only the output of `scripts/export_public.sh` and is what GitHub Pages builds. Never push manuals, `content/`, seeds or `src/private/` to the public repository. Never make this repository public.
+- Exception (Meni, 7.12.2026: "אתה יכול לשים הכל באתר", the manufacturers publish their books): the panel screenshots (`public/hmi-images/`) and the two manual PDFs (copied to `public/manuals/` by the export) are public and ship with the site, with "פתח בספר" links to the exact PDF page. Extracted content and the field log stay in Supabase behind the shared password.
 - Code outside `src/private/` must not import from `content/` or `src/private/` (the public build must pass without them).
 - Never commit site photos or video, `.env`, or any key.
 - At runtime, content is served from Supabase.

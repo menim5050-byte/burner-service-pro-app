@@ -10,7 +10,7 @@ import { Log, type LogEntry } from './screens/Log';
 import { Sources } from './screens/Sources';
 import { UnitSheet } from './screens/UnitSheet';
 import { Hmi } from './screens/Hmi';
-import type { HmiCatalog } from './hmi/types';
+import type { HmiCatalog, HmiImage } from './hmi/types';
 import { Btn } from './ui/parts';
 
 export type Screen = 'home' | 'fault' | 'result' | 'summary' | 'learn' | 'log' | 'sources' | 'hmi';
@@ -37,6 +37,8 @@ export interface AppEnv {
   loadLog?: () => Promise<LogEntry[]>;
   banner?: ReactNode;
   onSignOut?: () => void;
+  /** Live only: book screenshots for a page range. */
+  loadHmiImages?: (from: number, to: number) => Promise<HmiImage[]>;
 }
 
 export default function App({ env }: { env: AppEnv }) {
@@ -96,7 +98,7 @@ export default function App({ env }: { env: AppEnv }) {
       {screen === 'learn' && <Learn onBack={back} />}
       {screen === 'log' && <Log entries={log} onBack={back} live={env.live} status={logStatus} onClear={env.live ? undefined : () => setLog([])} />}
       {screen === 'sources' && <Sources onBack={back} />}
-      {screen === 'hmi' && <Hmi catalog={env.hmi} onBack={back} onBurner={home} />}
+      {screen === 'hmi' && <Hmi catalog={env.hmi} onBack={back} onBurner={home} loadImages={env.loadHmiImages} />}
       {screen === 'sources' && env.onSignOut && (
         <div className="px-4 pt-2"><Btn kind="ghost" className="w-full" onClick={env.onSignOut}>יציאה מהחשבון</Btn></div>
       )}

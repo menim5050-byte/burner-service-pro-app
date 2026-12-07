@@ -140,3 +140,4 @@ export async function loadHmi(uid: string): Promise<{ hmi: HmiCatalog; fromCache
     return { hmi: rowsToHmi(c.rows, c.docs, gaps), fromCache: c.savedAt };
   }
 }
+

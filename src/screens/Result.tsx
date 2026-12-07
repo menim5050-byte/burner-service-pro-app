@@ -39,13 +39,18 @@ export function Result({ decision: d, input, setInput, onBack, setVariant, onSum
 
         {d.state === 'needs_review' && d.pending && (
           <Card className="border-steam/50 space-y-3">
-            <p className="font-bold text-steam">{d.messageHe}</p>
+            {d.pending.draftExplanationHe ? (
+              <div className="space-y-1">
+                <Tag tone="steam">תרגום, טרם אושר</Tag>
+                <p className="text-lg leading-relaxed">{d.pending.draftExplanationHe}</p>
+              </div>
+            ) : <p className="font-bold text-steam">{d.messageHe}</p>}
             <div>
               <div className="text-[13px] text-mute mb-1">הנוסח בספר (S3)</div>
               <div dir="ltr" className="font-mono text-left text-sm bg-bg/60 rounded-lg p-3">{d.pending.originalText}</div>
             </div>
             {d.pending.sources.filter((s) => s.kind === 'code_definition').map((s, i) => <SourceChip key={i} s={s} />)}
-            <p className="text-sm text-slate-300">הסבר בעברית יוצג רק אחרי שמני יאשר את הרשומה.</p>
+            {!d.pending.draftExplanationHe && <p className="text-sm text-slate-300">אין עדיין תרגום לעברית לקוד הזה.</p>}
           </Card>
         )}
 

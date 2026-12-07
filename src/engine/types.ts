@@ -137,6 +137,8 @@ export interface PendingRecordView {
   originalText: string;
   sources: SourceRef[];
   reasonHe: string;
+  /** Hebrew translation not yet approved by Meni. Shown labelled as such (Meni, 7.12.2026: "תרגם כל הסבר"). */
+  draftExplanationHe?: string;
 }
 
 export interface Decision {

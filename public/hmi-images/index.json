@@ -1,0 +1,264 @@
+{
+ "source": "S2 UNICAL DE 3 8000 HMI 00340127 (printed page = PDF page). Images extracted with pdfimages, resized to 900 px, WebP q72. Public by Meni's decision (7.12.2026): the manufacturer publishes the book.",
+ "images": [
+  {
+   "id": "S2-p005-1",
+   "page": 5,
+   "width": 900,
+   "height": 674,
+   "file": "hmi-images/S2-p005-1.webp"
+  },
+  {
+   "id": "S2-p006-1",
+   "page": 6,
+   "width": 900,
+   "height": 675,
+   "file": "hmi-images/S2-p006-1.webp"
+  },
+  {
+   "id": "S2-p007-1",
+   "page": 7,
+   "width": 900,
+   "height": 675,
+   "file": "hmi-images/S2-p007-1.webp"
+  },
+  {
+   "id": "S2-p008-1",
+   "page": 8,
+   "width": 351,
+   "height": 358,
+   "file": "hmi-images/S2-p008-1.webp"
+  },
+  {
+   "id": "S2-p009-1",
+   "page": 9,
+   "width": 900,
+   "height": 674,
+   "file": "hmi-images/S2-p009-1.webp"
+  },
+  {
+   "id": "S2-p010-1",
+   "page": 10,
+   "width": 399,
+   "height": 278,
+   "file": "hmi-images/S2-p010-1.webp"
+  },
+  {
+   "id": "S2-p011-1",
+   "page": 11,
+   "width": 371,
+   "height": 439,
+   "file": "hmi-images/S2-p011-1.webp"
+  },
+  {
+   "id": "S2-p012-1",
+   "page": 12,
+   "width": 371,
+   "height": 268,
+   "file": "hmi-images/S2-p012-1.webp"
+  },
+  {
+   "id": "S2-p012-2",
+   "page": 12,
+   "width": 371,
+   "height": 100,
+   "file": "hmi-images/S2-p012-2.webp"
+  },
+  {
+   "id": "S2-p012-3",
+   "page": 12,
+   "width": 371,
+   "height": 93,
+   "file": "hmi-images/S2-p012-3.webp"
+  },
+  {
+   "id": "S2-p012-4",
+   "page": 12,
+   "width": 371,
+   "height": 89,
+   "file": "hmi-images/S2-p012-4.webp"
+  },
+  {
+   "id": "S2-p013-1",
+   "page": 13,
+   "width": 900,
+   "height": 674,
+   "file": "hmi-images/S2-p013-1.webp"
+  },
+  {
+   "id": "S2-p014-1",
+   "page": 14,
+   "width": 900,
+   "height": 675,
+   "file": "hmi-images/S2-p014-1.webp"
+  },
+  {
+   "id": "S2-p017-1",
+   "page": 17,
+   "width": 900,
+   "height": 675,
+   "file": "hmi-images/S2-p017-1.webp"
+  },
+  {
+   "id": "S2-p018-1",
+   "page": 18,
+   "width": 900,
+   "height": 675,
+   "file": "hmi-images/S2-p018-1.webp"
+  },
+  {
+   "id": "S2-p022-1",
+   "page": 22,
+   "width": 900,
+   "height": 676,
+   "file": "hmi-images/S2-p022-1.webp"
+  },
+  {
+   "id": "S2-p023-1",
+   "page": 23,
+   "width": 900,
+   "height": 673,
+   "file": "hmi-images/S2-p023-1.webp"
+  },
+  {
+   "id": "S2-p025-1",
+   "page": 25,
+   "width": 900,
+   "height": 672,
+   "file": "hmi-images/S2-p025-1.webp"
+  },
+  {
+   "id": "S2-p026-1",
+   "page": 26,
+   "width": 900,
+   "height": 674,
+   "file": "hmi-images/S2-p026-1.webp"
+  },
+  {
+   "id": "S2-p027-1",
+   "page": 27,
+   "width": 900,
+   "height": 674,
+   "file": "hmi-images/S2-p027-1.webp"
+  },
+  {
+   "id": "S2-p028-1",
+   "page": 28,
+   "width": 900,
+   "height": 675,
+   "file": "hmi-images/S2-p028-1.webp"
+  },
+  {
+   "id": "S2-p029-1",
+   "page": 29,
+   "width": 900,
+   "height": 674,
+   "file": "hmi-images/S2-p029-1.webp"
+  },
+  {
+   "id": "S2-p030-1",
+   "page": 30,
+   "width": 900,
+   "height": 671,
+   "file": "hmi-images/S2-p030-1.webp"
+  },
+  {
+   "id": "S2-p032-1",
+   "page": 32,
+   "width": 900,
+   "height": 675,
+   "file": "hmi-images/S2-p032-1.webp"
+  },
+  {
+   "id": "S2-p034-1",
+   "page": 34,
+   "width": 900,
+   "height": 675,
+   "file": "hmi-images/S2-p034-1.webp"
+  },
+  {
+   "id": "S2-p036-1",
+   "page": 36,
+   "width": 900,
+   "height": 675,
+   "file": "hmi-images/S2-p036-1.webp"
+  },
+  {
+   "id": "S2-p040-1",
+   "page": 40,
+   "width": 900,
+   "height": 676,
+   "file": "hmi-images/S2-p040-1.webp"
+  },
+  {
+   "id": "S2-p041-1",
+   "page": 41,
+   "width": 593,
+   "height": 403,
+   "file": "hmi-images/S2-p041-1.webp"
+  },
+  {
+   "id": "S2-p041-2",
+   "page": 41,
+   "width": 575,
+   "height": 312,
+   "file": "hmi-images/S2-p041-2.webp"
+  },
+  {
+   "id": "S2-p043-1",
+   "page": 43,
+   "width": 900,
+   "height": 674,
+   "file": "hmi-images/S2-p043-1.webp"
+  },
+  {
+   "id": "S2-p044-1",
+   "page": 44,
+   "width": 900,
+   "height": 675,
+   "file": "hmi-images/S2-p044-1.webp"
+  },
+  {
+   "id": "S2-p046-1",
+   "page": 46,
+   "width": 900,
+   "height": 674,
+   "file": "hmi-images/S2-p046-1.webp"
+  },
+  {
+   "id": "S2-p048-1",
+   "page": 48,
+   "width": 900,
+   "height": 673,
+   "file": "hmi-images/S2-p048-1.webp"
+  },
+  {
+   "id": "S2-p050-1",
+   "page": 50,
+   "width": 900,
+   "height": 675,
+   "file": "hmi-images/S2-p050-1.webp"
+  },
+  {
+   "id": "S2-p052-1",
+   "page": 52,
+   "width": 900,
+   "height": 675,
+   "file": "hmi-images/S2-p052-1.webp"
+  },
+  {
+   "id": "S2-p054-1",
+   "page": 54,
+   "width": 900,
+   "height": 676,
+   "file": "hmi-images/S2-p054-1.webp"
+  },
+  {
+   "id": "S2-p057-1",
+   "page": 57,
+   "width": 900,
+   "height": 1061,
+   "file": "hmi-images/S2-p057-1.webp"
+  }
+ ]
+}

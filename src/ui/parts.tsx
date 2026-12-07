@@ -72,12 +72,24 @@ export function Tag({ children, tone = 'mute' }: { children: ReactNode; tone?: '
   return <span className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2.5 py-0.5 text-[13px] font-medium ${t}`}>{children}</span>;
 }
 
+/** Manufacturer manuals published with the site (Meni, 7.12.2026). Keyed by the start of documentId. */
+const MANUALS: [string, string][] = [
+  ['S3', 'LAMTEC_ETAMATIC_OEM_Manual_DLT2008-16-aEN-067.pdf'],
+  ['S2', 'UNICAL_DE3-8000_HMI_Operating_Instructions_00340127.pdf'],
+];
+export const manualHref = (documentId: string, pdfPage: number): string | null => {
+  const f = MANUALS.find(([k]) => documentId.startsWith(`${k} `) || documentId === k)?.[1];
+  return f ? `${import.meta.env.BASE_URL ?? './'}manuals/${f}#page=${pdfPage}` : null;
+};
+
 export function SourceChip({ s }: { s: SourceRef }) {
+  const href = manualHref(s.documentId, s.pdfPage);
   return (
     <div className="row flex flex-wrap items-center gap-x-2 gap-y-1 text-sm bg-bg/60 border border-line rounded-xl px-3 py-2">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-accent shrink-0"><path d="M4 4h11l5 5v11H4z" /><path d="M15 4v5h5" /></svg>
       <Ltr className="font-medium">{s.documentId} · {s.section}</Ltr>
       <span className="text-mute">עמוד מודפס <Ltr>{s.printedPage}</Ltr> · <Ltr>PDF {s.pdfPage}</Ltr></span>
+      {href && <a href={href} target="_blank" rel="noopener" className="ms-auto text-accent font-bold underline underline-offset-2">פתח בספר</a>}
     </div>
   );
 }
