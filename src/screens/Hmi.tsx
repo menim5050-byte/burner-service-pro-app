@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { HmiCatalog, HmiGuide, HmiImage, HmiItem, HmiKind } from '../hmi/types';
 import { imagePages, searchHmi, showHebrew } from '../hmi/logic';
-import { SCREEN_NAMES } from '../hmi/screens';
+import { BOOK_PAGES, SCREEN_NAMES, SHOW_WITH, bookPageFile } from '../hmi/screens';
 import { Accordion, Btn, Card, Ltr, SafetyNote, SourceChip, Tag, TopBar } from '../ui/parts';
 
 type Tab = HmiKind | 'guide';
@@ -38,6 +38,33 @@ function BookImage({ id, load }: { id: string; load: Loader }) {
         <div className="fixed inset-0 z-50 bg-black/90 flex flex-col" onClick={() => setZoom(false)} role="dialog" aria-label="תמונה מוגדלת">
           <div className="p-3 text-left"><button type="button" className="text-white text-lg px-3 py-1 rounded-lg bg-white/10">סגור ✕</button></div>
           <div className="flex-1 overflow-auto"><img src={im.src} alt="" className="min-w-[160%] sm:min-w-0 sm:w-full h-auto" /></div>
+        </div>
+      )}
+    </figure>
+  );
+}
+
+/** The whole book page as a picture (with every small picture and key on it). Arrows flip through the book. Tap to enlarge. */
+function BookPage({ page }: { page: number }) {
+  const [p, setP] = useState(page);
+  const [zoom, setZoom] = useState(false);
+  useEffect(() => { setP(page); }, [page]);
+  const src = `${import.meta.env.BASE_URL ?? './'}${bookPageFile(p)}`;
+  return (
+    <figure className="space-y-2 rounded-xl border border-line bg-bg/60 p-2">
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" disabled={p <= 1} onClick={() => setP(p - 1)} className="px-3 py-1 rounded-lg bg-card2 disabled:opacity-40" aria-label="העמוד הקודם בספר">→</button>
+        <div className="text-sm font-semibold text-center">העמוד בספר: עמוד <Ltr>{p}</Ltr>{p !== page && <span className="text-mute"> (הצעד מפנה לעמוד <Ltr>{page}</Ltr>)</span>}</div>
+        <button type="button" disabled={p >= BOOK_PAGES} onClick={() => setP(p + 1)} className="px-3 py-1 rounded-lg bg-card2 disabled:opacity-40" aria-label="העמוד הבא בספר">←</button>
+      </div>
+      <button type="button" onClick={() => setZoom(true)} className="block w-full rounded-lg overflow-hidden bg-white" aria-label="הגדלת עמוד הספר">
+        <img src={src} width={1000} height={1414} alt={`עמוד ${p} בספר ההפעלה`} className="w-full h-auto" loading="lazy" />
+      </button>
+      <figcaption className="text-[13px] text-mute">כל העמוד מספר ההפעלה (<Ltr>S2</Ltr>), עם כל התמונות והמקשים שבו. לחיצה מגדילה, החצים מדפדפים.</figcaption>
+      {zoom && (
+        <div className="fixed inset-0 z-50 bg-black/90 flex flex-col" onClick={() => setZoom(false)} role="dialog" aria-label="עמוד מוגדל">
+          <div className="p-3 text-left"><button type="button" className="text-white text-lg px-3 py-1 rounded-lg bg-white/10">סגור ✕</button></div>
+          <div className="flex-1 overflow-auto"><img src={src} alt="" className="min-w-[180%] sm:min-w-0 sm:w-full h-auto" /></div>
         </div>
       )}
     </figure>
@@ -86,7 +113,9 @@ function GuideView({ g, load, onClose }: { g: HmiGuide; load?: Loader | undefine
           <span className="shrink-0 w-9 h-9 rounded-full bg-accent text-white font-extrabold grid place-items-center">{n + 1}</span>
           <p className="text-lg leading-relaxed"><BidiText text={st.he} /></p>
         </div>
+        {st.image && load && SHOW_WITH[st.image] && <BookImage id={SHOW_WITH[st.image]!} load={load} />}
         {st.image && load && <BookImage id={st.image} load={load} />}
+        <BookPage page={st.page} />
         <SourceChip s={src(st.page)} />
       </Card>
       <div className="grid grid-cols-2 gap-2">
@@ -170,6 +199,7 @@ function Detail({ i, onBurner, cat, loadImages }: { i: HmiItem; onBurner: () => 
         <div className="mt-3"><SourceChip s={src} /></div>
       </Card>
       {loadImages && <Screens cat={cat} i={i} load={loadImages} />}
+      <Card><BookPage page={i.printedPage} /></Card>
       {i.id === 'HMI-AL-21' && (
         <button onClick={onBurner} className="w-full text-start rounded-2xl p-4 bg-card border border-accent/50 hover:border-accent">
           <div className="font-bold">יש קוד בצג של בקר המבער?</div>

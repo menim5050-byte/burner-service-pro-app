@@ -74,3 +74,9 @@
 ## 2026-12-07 19:00 – שרטוט חזית הלוח
 - מני ביקש תמונה של המפתח בלוח. בספר יש שרטוט חזית הלוח (עמוד 57, S2-p057-1) עם בורר המפתח TEST SICUREZZE (מס׳ 12). נוסף לצעדים 1, 2 ו־7 של בדיקת 72 שעות, להתראות AL-03/04/19 ולשמות המסכים. פערים שסומנו: נורה אדומה אחת בשרטוט מול "6 נורות" בטקסט; אין בורר שעון בשרטוט.
 - נבדק: tsc, 62/62, md5 שרת = מקומי.
+
+## 2026-12-07 – Every book picture shown (Meni: "יש בספר הכל תשתמש בצילומים")
+- Built: all 64 pages of book S2 rendered as pictures (public/hmi-images/pages/S2-page-NNN.webp, 110 dpi, 4.7 MB). Every guide step and every HMI item now shows its full book page (with the small key icons) under the screenshot, with arrows to flip through the book and tap to zoom (`BookPage` in src/screens/Hmi.tsx).
+- Added the p.56 panel front picture (S2-p056-1: TEST SICUREZZE key, buttons, lights). It is shown together with the numbered drawing p.57 (`SHOW_WITH` in src/hmi/screens.ts) in the 72h guide and in alarms AL-03/04/19.
+- Checked: tsc, 62/62 vitest, build, e2e (new check: step 2 of the level guide shows book page 41).
+- Open: none from this step.
