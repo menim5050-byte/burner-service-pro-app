@@ -49,7 +49,7 @@ function SignedIn({ session }: { session: Session }) {
   const [cat, setCat] = useState<Load<{ catalog: CatalogSnapshot; fromCache: string | null }>>({ s: 'loading' });
   const [retry, setRetry] = useState(0);
   // HMI failing to load must not block the burner module: an empty HMI catalog shows its own empty state.
-  const [hmi, setHmi] = useState<{ hmi: HmiCatalog; fromCache: string | null }>({ hmi: { contentVersion: '', items: [], gaps: [] }, fromCache: null });
+  const [hmi, setHmi] = useState<{ hmi: HmiCatalog; rwf: HmiCatalog; fromCache: string | null }>({ hmi: { contentVersion: '', items: [], gaps: [] }, rwf: { contentVersion: '', items: [], gaps: [] }, fromCache: null });
 
   useEffect(() => {
     let alive = true;   // answers from an older run (before a retry) are ignored
@@ -57,7 +57,7 @@ function SignedIn({ session }: { session: Session }) {
     loadUnits(uid).then(({ units: list, fromCache }) => { if (!alive) return; setUnits({ s: 'ok', v: { list, fromCache } }); if (list.length === 1) setUnit(list[0]!); })
       .catch(() => { if (alive) setUnits({ s: 'error', msg: 'לא ניתן לטעון את רשימת היחידות.' }); });
     loadHmi(uid).then((v) => { if (alive) setHmi(v); })
-      .catch(() => { if (alive) setHmi({ hmi: { contentVersion: '', items: [], gaps: ['לא ניתן לטעון את תוכן ה־HMI מהשרת. בדוק חיבור ונסה שוב.'] }, fromCache: null }); });
+      .catch(() => { if (alive) { const err = { contentVersion: '', items: [], gaps: ['לא ניתן לטעון את התוכן מהשרת. בדוק חיבור ונסה שוב.'] }; setHmi({ hmi: err, rwf: err, fromCache: null }); } });
     loadCatalog(uid).then((v) => { if (alive) setCat({ s: 'ok', v }); })
       .catch(() => { if (alive) setCat({ s: 'error', msg: 'לא ניתן לטעון את רשימת הקודים, ואין עותק שמור במכשיר.' }); });
     return () => { alive = false; };
@@ -70,7 +70,7 @@ function SignedIn({ session }: { session: Session }) {
     if (!unit || cat.s !== 'ok') return null;
     const { catalog, fromCache } = cat.v;
     return {
-      live: true, catalog, hmi: hmi.hmi, unitTag: unit.tag, siteName: unit.sites?.name, sitePhone: unit.sites?.phone ?? undefined, onSignOut: out, loadHmiImages,
+      live: true, catalog, hmi: hmi.hmi, rwf: hmi.rwf, unitTag: unit.tag, siteName: unit.sites?.name, sitePhone: unit.sites?.phone ?? undefined, onSignOut: out, loadHmiImages,
       makeProfile: (variant) => unitToProfile(unit, variant),
       saveEvent: (clientRequestId, input, decision) => saveEvent({ clientRequestId, siteId: unit.site_id, unitId: unit.id, input, decision }),
       loadLog: async () => (await loadEvents(unit.id)).map((e) => ({

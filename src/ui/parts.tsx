@@ -76,6 +76,7 @@ export function Tag({ children, tone = 'mute' }: { children: ReactNode; tone?: '
 const MANUALS: [string, string][] = [
   ['S3', 'LAMTEC_ETAMATIC_OEM_Manual_DLT2008-16-aEN-067.pdf'],
   ['S2', 'UNICAL_DE3-8000_HMI_Operating_Instructions_00340127.pdf'],
+  ['S4', 'SIEMENS_RWF55_Manual_CC1U7867en.pdf'],
 ];
 export const manualHref = (documentId: string, pdfPage: number): string | null => {
   const f = MANUALS.find(([k]) => documentId.startsWith(`${k} `) || documentId === k)?.[1];

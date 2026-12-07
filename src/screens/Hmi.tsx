@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { HmiCatalog, HmiGuide, HmiImage, HmiItem, HmiKind } from '../hmi/types';
 import { imagePages, searchHmi, showHebrew } from '../hmi/logic';
-import { BOOK_PAGES, SCREEN_NAMES, SHOW_WITH, bookPageFile } from '../hmi/screens';
+import { HMI_BOOK, SCREEN_NAMES, SHOW_WITH, type BookConfig } from '../hmi/screens';
 import { Accordion, Btn, Card, Ltr, SafetyNote, SourceChip, Tag, TopBar } from '../ui/parts';
 
 type Tab = HmiKind | 'guide';
-const TABS: [Tab, string][] = [['guide', 'איך עושים'], ['alarm', 'התראות'], ['parameter', 'פרמטרים'], ['page', 'מסכים']];
+const tabs = (b: BookConfig): [Tab, string][] => [['guide', 'איך עושים'], ['alarm', b.alarmTab], ['parameter', 'פרמטרים'], ['page', b.doc === 'S2' ? 'מסכים' : 'פרקים']];
+/** The book this screen shows (boiler panel S2 or Siemens RWF55 S4). */
+const Book = createContext<BookConfig>(HMI_BOOK);
 type Loader = (from: number, to: number) => Promise<HmiImage[]>;
 
 /** Hebrew text with English panel words isolated left-to-right, so a line like "the field WORKING WATER LEVEL SETPOINT" keeps its order. */
@@ -16,6 +18,7 @@ function BidiText({ text }: { text: string }) {
 
 /** One book screenshot by id, with its panel name and page. Tap to enlarge. */
 function BookImage({ id, load }: { id: string; load: Loader }) {
+  const book = useContext(Book);
   const [st, setSt] = useState<{ s: 'loading' } | { s: 'error' } | { s: 'ok'; im: HmiImage | null }>({ s: 'loading' });
   const [zoom, setZoom] = useState(false);
   useEffect(() => {
@@ -33,7 +36,7 @@ function BookImage({ id, load }: { id: string; load: Loader }) {
       <button type="button" onClick={() => setZoom(true)} className="block w-full rounded-xl overflow-hidden border border-line bg-white" aria-label="הגדלת התמונה">
         <img src={im.src} width={im.width} height={im.height} alt={`צילום מסך מהספר, עמוד ${im.printedPage}`} className="w-full h-auto" />
       </button>
-      <figcaption className="text-[13px] text-mute">מתוך ספר ההפעלה (<Ltr>S2</Ltr>), עמוד <Ltr>{im.printedPage}</Ltr>. לחיצה מגדילה.</figcaption>
+      <figcaption className="text-[13px] text-mute">מתוך הספר (<Ltr>{book.doc}</Ltr>), עמוד <Ltr>{im.printedPage}</Ltr>. לחיצה מגדילה.</figcaption>
       {zoom && (
         <div className="fixed inset-0 z-50 bg-black/90 flex flex-col" onClick={() => setZoom(false)} role="dialog" aria-label="תמונה מוגדלת">
           <div className="p-3 text-left"><button type="button" className="text-white text-lg px-3 py-1 rounded-lg bg-white/10">סגור ✕</button></div>
@@ -46,21 +49,22 @@ function BookImage({ id, load }: { id: string; load: Loader }) {
 
 /** The whole book page as a picture (with every small picture and key on it). Arrows flip through the book. Tap to enlarge. */
 function BookPage({ page }: { page: number }) {
+  const book = useContext(Book);
   const [p, setP] = useState(page);
   const [zoom, setZoom] = useState(false);
   useEffect(() => { setP(page); }, [page]);
-  const src = `${import.meta.env.BASE_URL ?? './'}${bookPageFile(p)}`;
+  const src = `${import.meta.env.BASE_URL ?? './'}${book.pageFile(p)}`;
   return (
     <figure className="space-y-2 rounded-xl border border-line bg-bg/60 p-2">
       <div className="flex items-center justify-between gap-2">
         <button type="button" disabled={p <= 1} onClick={() => setP(p - 1)} className="px-3 py-1 rounded-lg bg-card2 disabled:opacity-40" aria-label="העמוד הקודם בספר">→</button>
         <div className="text-sm font-semibold text-center">העמוד בספר: עמוד <Ltr>{p}</Ltr>{p !== page && <span className="text-mute"> (הצעד מפנה לעמוד <Ltr>{page}</Ltr>)</span>}</div>
-        <button type="button" disabled={p >= BOOK_PAGES} onClick={() => setP(p + 1)} className="px-3 py-1 rounded-lg bg-card2 disabled:opacity-40" aria-label="העמוד הבא בספר">←</button>
+        <button type="button" disabled={p >= book.pages} onClick={() => setP(p + 1)} className="px-3 py-1 rounded-lg bg-card2 disabled:opacity-40" aria-label="העמוד הבא בספר">←</button>
       </div>
       <button type="button" onClick={() => setZoom(true)} className="block w-full rounded-lg overflow-hidden bg-white" aria-label="הגדלת עמוד הספר">
-        <img src={src} width={1000} height={1414} alt={`עמוד ${p} בספר ההפעלה`} className="w-full h-auto" loading="lazy" />
+        <img src={src} width={1000} height={1414} alt={`עמוד ${p} בספר ${book.doc}`} className="w-full h-auto" loading="lazy" />
       </button>
-      <figcaption className="text-[13px] text-mute">כל העמוד מספר ההפעלה (<Ltr>S2</Ltr>), עם כל התמונות והמקשים שבו. לחיצה מגדילה, החצים מדפדפים.</figcaption>
+      <figcaption className="text-[13px] text-mute">כל העמוד מהספר (<Ltr>{book.doc}</Ltr>), עם כל התמונות והמקשים שבו. לחיצה מגדילה, החצים מדפדפים.</figcaption>
       {zoom && (
         <div className="fixed inset-0 z-50 bg-black/90 flex flex-col" onClick={() => setZoom(false)} role="dialog" aria-label="עמוד מוגדל">
           <div className="p-3 text-left"><button type="button" className="text-white text-lg px-3 py-1 rounded-lg bg-white/10">סגור ✕</button></div>
@@ -138,13 +142,14 @@ function StatusTag({ i }: { i: HmiItem }) {
 
 /** Screenshots of the panel from the book, with page. Tap to enlarge. */
 function Screens({ cat, i, load }: { cat: HmiCatalog; i: HmiItem; load: (from: number, to: number) => Promise<HmiImage[]> }) {
+  const book = useContext(Book);
   const range = imagePages(cat, i);
   const [st, setSt] = useState<{ s: 'loading' } | { s: 'error' } | { s: 'ok'; v: HmiImage[] }>({ s: 'loading' });
   const [zoom, setZoom] = useState<HmiImage | null>(null);
   useEffect(() => {
     if (!range) return;
     let alive = true; setSt({ s: 'loading' });
-    load(range.from, range.to).then((v) => { if (alive) setSt({ s: 'ok', v: range.ids ? range.ids.flatMap((id) => v.filter((m) => m.id === id)) : v }); }).catch(() => { if (alive) setSt({ s: 'error' }); });
+    load(range.from, range.to).then((v) => { if (alive) setSt({ s: 'ok', v: range.ids ? range.ids.flatMap((id) => v.filter((m) => m.id === id)) : v.filter((m) => m.id.startsWith(`${book.doc}-`)) }); }).catch(() => { if (alive) setSt({ s: 'error' }); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [i.id]);
@@ -154,14 +159,14 @@ function Screens({ cat, i, load }: { cat: HmiCatalog; i: HmiItem; load: (from: n
   if (st.v.length === 0) return null;
   return (
     <Card className="space-y-3">
-      <div className="font-bold">{i.kind === 'parameter' ? 'המסך בפאנל שבו נמצא השדה' : i.kind === 'alarm' ? 'המסכים בפאנל שקשורים להתראה' : 'כך זה נראה בפאנל'}</div>
+      <div className="font-bold">{book.doc !== 'S2' ? 'התמונות מהספר לנושא הזה' : i.kind === 'parameter' ? 'המסך בפאנל שבו נמצא השדה' : i.kind === 'alarm' ? 'המסכים בפאנל שקשורים להתראה' : 'כך זה נראה בפאנל'}</div>
       {st.v.map((im) => (
         <figure key={im.id} className="space-y-1">
           {SCREEN_NAMES[im.id] && <div className="text-sm font-semibold">{SCREEN_NAMES[im.id]}</div>}
           <button type="button" onClick={() => setZoom(im)} className="block w-full rounded-xl overflow-hidden border border-line bg-white" aria-label="הגדלת התמונה">
             <img src={im.src} width={im.width} height={im.height} alt={`צילום מסך מהספר, עמוד ${im.printedPage}`} className="w-full h-auto" loading="lazy" />
           </button>
-          <figcaption className="text-[13px] text-mute">מתוך ספר ההפעלה (<Ltr>S2</Ltr>), עמוד מודפס {im.printedPage} / <Ltr>PDF</Ltr> {im.pdfPage}. לחיצה מגדילה.</figcaption>
+          <figcaption className="text-[13px] text-mute">מתוך הספר (<Ltr>{book.doc}</Ltr>), עמוד מודפס {im.printedPage} / <Ltr>PDF</Ltr> {im.pdfPage}. לחיצה מגדילה.</figcaption>
         </figure>
       ))}
       {zoom && (
@@ -175,8 +180,11 @@ function Screens({ cat, i, load }: { cat: HmiCatalog; i: HmiItem; load: (from: n
 }
 
 function Detail({ i, onBurner, cat, loadImages }: { i: HmiItem; onBurner: () => void; cat: HmiCatalog; loadImages?: ((from: number, to: number) => Promise<HmiImage[]>) | undefined }) {
+  const book = useContext(Book);
   const he = showHebrew(i);
-  const src = { documentId: i.documentId, section: i.kind === 'alarm' ? '§6' : i.kind === 'page' ? `§${i.section}` : '§4.7', printedPage: i.printedPage, pdfPage: i.pdfPage, kind: 'code_definition' as const };
+  const sec = i.kind === 'page' ? `§${i.section}` : book.doc === 'S2' ? (i.kind === 'alarm' ? '§6' : '§4.7')
+    : i.kind === 'alarm' ? (i.printedPage === 76 ? '§13' : '§6.1') : i.id.startsWith('RWF-PA') ? '§7' : '§8';
+  const src = { documentId: i.documentId, section: sec, printedPage: i.printedPage, pdfPage: i.pdfPage, kind: 'code_definition' as const };
   return (
     <div className="space-y-3">
       <Card className={i.status === 'verified' ? 'border-ok/40' : 'border-steam/40'}>
@@ -192,7 +200,7 @@ function Detail({ i, onBurner, cat, loadImages }: { i: HmiItem; onBurner: () => 
         )}
         {i.kind === 'alarm' && (
           <div className="mt-3">
-            <div className="font-bold mb-1">מה המערכת עושה</div>
+            <div className="font-bold mb-1">{book.effectLabel}</div>
             {he && i.effectHe ? <p>{i.effectHe}</p> : <p dir="ltr" className="font-mono text-sm text-left">{i.effectEn}</p>}
           </div>
         )}
@@ -208,7 +216,7 @@ function Detail({ i, onBurner, cat, loadImages }: { i: HmiItem; onBurner: () => 
       )}
       {i.kind === 'alarm' && (
         <Card className="border-warn/40">
-          <p className="text-sm">ספר הדוד כולל גם הוראות טיפול ושחרור התראה. הן לא מוצגות כאן. כל טיפול בציוד נעשה לפי נוהל האתר ועל ידי איש מוסמך.</p>
+          <p className="text-sm">{book.alarmNote}</p>
         </Card>
       )}
       {i.kind === 'parameter' && i.access === 'write' && (
@@ -218,7 +226,12 @@ function Detail({ i, onBurner, cat, loadImages }: { i: HmiItem; onBurner: () => 
   );
 }
 
-export function Hmi({ catalog, onBack, onBurner, loadImages }: { catalog: HmiCatalog; onBack: () => void; onBurner: () => void; loadImages?: ((from: number, to: number) => Promise<HmiImage[]>) | undefined }) {
+export function Hmi(props: { catalog: HmiCatalog; onBack: () => void; onBurner: () => void; loadImages?: ((from: number, to: number) => Promise<HmiImage[]>) | undefined; book?: BookConfig }) {
+  const book = props.book ?? HMI_BOOK;
+  return <Book.Provider value={book}><BookModule {...props} book={book} /></Book.Provider>;
+}
+
+function BookModule({ catalog, onBack, onBurner, loadImages, book }: { catalog: HmiCatalog; onBack: () => void; onBurner: () => void; loadImages?: ((from: number, to: number) => Promise<HmiImage[]>) | undefined; book: BookConfig }) {
   const guides = catalog.guides ?? [];
   const [tab, setTab] = useState<Tab>(guides.length ? 'guide' : 'alarm');
   const [q, setQ] = useState('');
@@ -243,7 +256,7 @@ export function Hmi({ catalog, onBack, onBurner, loadImages }: { catalog: HmiCat
   if (open) {
     return (
       <div className="enter">
-        <TopBar title="בקר HMI" onBack={() => setOpen(null)} />
+        <TopBar title={book.title} onBack={() => setOpen(null)} />
         <div className="px-4 pt-4 space-y-3"><Detail i={open} onBurner={onBurner} cat={catalog} loadImages={loadImages} /><SafetyNote /></div>
       </div>
     );
@@ -251,18 +264,18 @@ export function Hmi({ catalog, onBack, onBurner, loadImages }: { catalog: HmiCat
 
   return (
     <div className="enter">
-      <TopBar title="בקר HMI" onBack={onBack} />
+      <TopBar title={book.title} onBack={onBack} />
       <div className="px-4 pt-4 space-y-3">
-        <p className="text-sm text-mute">לוח ההפעלה של הדוד: <Ltr>Weintek MT8090XE</Ltr> + <Ltr>PLC</Ltr>, לפי ספר ההפעלה של <Ltr>UNICAL DE 3 8000</Ltr>.</p>
+        <p className="text-sm text-mute"><BidiText text={book.intro} /></p>
         {pending > 0 && <p className="text-[13px] text-steam">{pending} תרגומים עדיין לא אושרו על ידי מני, ומסומנים כך. הנוסח מהספר מופיע מתחת לכל הסבר.</p>}
         <div role="tablist" className="grid grid-cols-4 gap-1 bg-card border border-line rounded-2xl p-1">
-          {TABS.map(([k, label]) => (
+          {tabs(book).map(([k, label]) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
               className={`min-h-11 rounded-xl text-sm font-bold ${tab === k ? 'bg-accent text-white' : 'text-mute'}`}>{label}</button>
           ))}
         </div>
-        <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="חיפוש ב־HMI"
-          placeholder={tab === 'guide' ? 'מה רוצים לעשות? למשל מפלס, 72' : tab === 'alarm' ? 'מילה מההודעה בפאנל, למשל WATER LEVEL' : 'חיפוש לפי שם'}
+        <input value={q} onChange={(e) => setQ(e.target.value)} aria-label={book.doc === 'S2' ? 'חיפוש ב־HMI' : 'חיפוש ב־RWF55'}
+          placeholder={tab === 'guide' ? book.guidePlaceholder : tab === 'alarm' ? book.alarmPlaceholder : 'חיפוש לפי שם'}
           className="w-full h-12 px-4 rounded-xl bg-card border border-line outline-none focus:border-accent" />
         {tab === 'guide' ? (
           guideHits.length === 0 ? <Card><p className="text-mute">לא נמצא מדריך מתאים. נסה מילה אחרת.</p></Card> : (

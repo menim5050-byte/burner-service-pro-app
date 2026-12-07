@@ -34,6 +34,34 @@ export const SCREEN_NAMES: Record<string, string> = {
   'S2-p054-1': 'הגדרות דוד 8 מתוך 8: מכל קונדנס ו־DCS',
   'S2-p056-1': 'חזית לוח הדוד כפי שהיא נראית: המפתח TEST SICUREZZE, הלחצנים והנורות (עמוד 56)',
   'S2-p057-1': 'חזית לוח הדוד: מפסקים, בוררים, לחצנים ונורות (סעיף 5.1)',
+  // Siemens RWF55 (S4)
+  'S4-p011-1': 'תווית לדוגמה מהספר: RWF55.60A9 (עם Profibus). בדוד שלכם: RWF55.50A9 (בלי Profibus)',
+  'S4-p020-1': 'בקר חימום: הדלקה ב־HYS1 וכיבוי ב־HYS3 (איור 6)',
+  'S4-p020-2': 'בקר קירור: HYS4 ו־HYS6 (איור 7)',
+  'S4-p021-1': 'מבער מווסת, מוצא 3 מצבים: אזורים 1, 2, 3 (איור 8)',
+  'S4-p022-1': 'מבער מווסת, מוצא אנלוגי (איור 9)',
+  'S4-p023-1': 'מבער דו־דרגתי, מוצא 3 מצבים (איור 10)',
+  'S4-p024-1': 'מבער דו־דרגתי, מוצא אנלוגי (איור 11)',
+  'S4-p027-1': 'החלפת נקודת עבודה SP1/SP2 או הזזה אנלוגית (איור 12)',
+  'S4-p031-1': 'עקומת חימום לפי טמפרטורת חוץ: At1/Ht1, At2/Ht2 (איור 16)',
+  'S4-p032-1': 'סף התגובה q (איור 17)',
+  'S4-p033-1': 'התנעה קרה של המתקן (איור 18)',
+  'S4-p035-1': 'הגנה מהלם תרמי TSS (איור 19)',
+  'S4-p054-1': 'פונקציות התראה lk1 עד lk6 ביחס לנקודת העבודה (איור 28)',
+  'S4-p054-2': 'פונקציות התראה lk7 ו־lk8, ערך גבול קבוע (איור 29)',
+  'S4-p060-1': 'איך עובד הכיוונון העצמי (איור 30)',
+  'S4-p062-1': 'עקומות התנעה: Pb קטן/גדול, rt/dt קטן/גדול, כיוון אופטימלי (איורים 33 עד 37)',
+  'S4-p036-1': 'חזית הבקר: צגים, נוריות ומקשים (איור 20)',
+  'S4-p038-1': 'הצג בהדלקה: מקפים כ־5 שניות (איור 21)',
+  'S4-p038-2': 'התצוגה הבסיסית והמעבר בין הרמות (איור 22)',
+  'S4-p042-1': 'כיוונון עצמי: tUnE בצג הירוק (איור 23)',
+  'S4-p043-1': 'גרסת תוכנה (איור 24)',
+  'S4-p043-2': 'בדיקת צג: כל המקטעים דולקים (איור 25)',
+  'S4-p044-1': 'הרמות OPr, PArA ו־ConF ומקשי הניווט (איור 26)',
+  'S4-p045-1': 'תצוגת פרמטר: שם בירוק, ערך באדום',
+  'S4-p076-1': '9999 מהבהב בצג העליון',
+  'S4-p076-2': 'סמל התקשורת מהבהב',
+  'S4-p076-3': 'הנקודה העשרונית הימנית דולקת (USB)',
 };
 
 /** A drawing that is always shown together with another one (the numbered panel drawing goes with the real panel picture). */
@@ -42,6 +70,34 @@ export const SHOW_WITH: Record<string, string> = { 'S2-p057-1': 'S2-p056-1' };
 /** The full book page as a picture, so every picture on it (key icons too) is seen. */
 export const bookPageFile = (page: number) => `hmi-images/pages/S2-page-${String(page).padStart(3, '0')}.webp`;
 export const BOOK_PAGES = 64;
+
+/** What differs between the two book modules that share the HMI screens: the boiler panel (S2) and the Siemens RWF55 load controller (S4). */
+export interface BookConfig {
+  doc: 'S2' | 'S4';
+  title: string;
+  intro: string;
+  pageFile: (page: number) => string;
+  pages: number;
+  alarmTab: string;
+  alarmPlaceholder: string;
+  guidePlaceholder: string;
+  effectLabel: string;
+  alarmNote: string;
+}
+export const HMI_BOOK: BookConfig = {
+  doc: 'S2', title: 'בקר HMI', intro: 'לוח ההפעלה של הדוד: Weintek MT8090XE + PLC, לפי ספר ההפעלה של UNICAL DE 3 8000.',
+  pageFile: bookPageFile, pages: BOOK_PAGES, alarmTab: 'התראות',
+  alarmPlaceholder: 'מילה מההודעה בפאנל, למשל WATER LEVEL', guidePlaceholder: 'מה רוצים לעשות? למשל מפלס, 72',
+  effectLabel: 'מה המערכת עושה',
+  alarmNote: 'ספר הדוד כולל גם הוראות טיפול ושחרור התראה. הן לא מוצגות כאן. כל טיפול בציוד נעשה לפי נוהל האתר ועל ידי איש מוסמך.',
+};
+export const RWF_BOOK: BookConfig = {
+  doc: 'S4', title: 'בקר עומס RWF55', intro: 'בקר העומס של המבער Siemens RWF55 (בדוד: RWF55.50A9CB), לפי ספר המשתמש CC1U7867en.',
+  pageFile: (page) => `rwf-images/pages/S4-page-${String(page).padStart(3, '0')}.webp`, pages: 92, alarmTab: 'הודעות בצג',
+  alarmPlaceholder: 'מה רואים בצג, למשל 9999 או HAnd', guidePlaceholder: 'מה רוצים לעשות? למשל נקודת עבודה, ידני',
+  effectLabel: 'מה הספר אומר לעשות',
+  alarmNote: 'בדיקה או טיפול בבקר, בחיישנים ובחיווט נעשים רק על ידי איש מוסמך לפי נוהל האתר.',
+};
 
 const ALARMS = 'S2-p005-1';
 const GENERAL = 'S2-p018-1';
@@ -91,3 +147,30 @@ export const ITEM_SCREENS: Record<string, string[]> = {
   'HMI-AL-29': [PRESS, ALARMS],                             // steam pressure analogue signal
   'HMI-AL-30': ['S2-p040-1', GENERAL, ALARMS],              // water level analogue signal
 };
+
+// Siemens RWF55 (S4). Every RWF item is listed (an empty list = no cut-out picture; the full book page is still shown),
+// so the page-range fallback never mixes in pictures from the other book.
+const RP = 'S4-p036-1', RNAV = 'S4-p038-2', RLEV = 'S4-p044-1', RPAR = 'S4-p045-1';
+const RWF_SCREENS: Record<string, string[]> = {
+  'RWF-MS-01': ['S4-p076-1', RP], 'RWF-MS-02': ['S4-p076-1', RP], 'RWF-MS-03': ['S4-p076-2'], 'RWF-MS-04': ['S4-p076-3'],
+  'RWF-MS-05': [RP], 'RWF-MS-06': ['S4-p042-1'], 'RWF-MS-07': ['S4-p038-1'],
+  'RWF-PG-1.3': [RP], 'RWF-PG-2.1': ['S4-p011-1'], 'RWF-PG-5.1': ['S4-p020-1', 'S4-p020-2'],
+  'RWF-PG-5.2': ['S4-p021-1', 'S4-p022-1', 'S4-p023-1', 'S4-p024-1'], 'RWF-PG-5.3': [], 'RWF-PG-5.4': ['S4-p027-1'],
+  'RWF-PG-5.5': ['S4-p031-1'], 'RWF-PG-5.6': ['S4-p032-1'], 'RWF-PG-5.7': ['S4-p033-1'], 'RWF-PG-5.8': ['S4-p035-1'],
+  'RWF-PG-6.1': [RP], 'RWF-PG-6.2': ['S4-p038-1', RNAV], 'RWF-PG-6.3': [RNAV, RP],
+  'RWF-PG-6.4': [RP], 'RWF-PG-6.5': [RP], 'RWF-PG-6.6': ['S4-p042-1'], 'RWF-PG-6.7': ['S4-p043-1', 'S4-p043-2'], 'RWF-PG-7': [RLEV, RPAR],
+  'RWF-PG-8': [RLEV], 'RWF-PG-9.1': ['S4-p060-1', 'S4-p042-1'], 'RWF-PG-9.2': ['S4-p062-1'], 'RWF-PG-13': ['S4-p076-1', 'S4-p076-2', 'S4-p076-3'],
+};
+for (let n = 1; n <= 16; n++) RWF_SCREENS[`RWF-PA-${String(n).padStart(2, '0')}`] = [RPAR, RLEV];
+for (let n = 1; n <= 42; n++) RWF_SCREENS[`RWF-CF-${String(n).padStart(2, '0')}`] = [RLEV];
+// Parameters whose meaning the book draws in a figure: show that figure first (Meni: the picture of the topic).
+const RWF_TOPIC: Record<string, string[]> = {
+  'RWF-PA-01': ['S4-p062-1'], 'RWF-PA-02': ['S4-p062-1'], 'RWF-PA-03': ['S4-p062-1'], 'RWF-PA-04': ['S4-p021-1'],
+  'RWF-PA-06': ['S4-p020-1'], 'RWF-PA-07': ['S4-p023-1'], 'RWF-PA-08': ['S4-p020-1'], 'RWF-PA-09': ['S4-p020-2'],
+  'RWF-PA-10': ['S4-p020-2'], 'RWF-PA-11': ['S4-p020-2'], 'RWF-PA-12': ['S4-p032-1'],
+  'RWF-PA-13': ['S4-p031-1'], 'RWF-PA-14': ['S4-p031-1'], 'RWF-PA-15': ['S4-p031-1'], 'RWF-PA-16': ['S4-p031-1'],
+  'RWF-CF-17': ['S4-p060-1'], 'RWF-CF-20': ['S4-p035-1'], 'RWF-CF-21': ['S4-p035-1'], 'RWF-CF-22': ['S4-p035-1'], 'RWF-CF-23': ['S4-p035-1'],
+  'RWF-CF-24': ['S4-p054-1', 'S4-p054-2'], 'RWF-CF-25': ['S4-p054-1', 'S4-p054-2'], 'RWF-CF-26': ['S4-p054-1', 'S4-p054-2'],
+};
+for (const [id, figs] of Object.entries(RWF_TOPIC)) RWF_SCREENS[id] = [...figs, ...RWF_SCREENS[id]!];
+Object.assign(ITEM_SCREENS, RWF_SCREENS);

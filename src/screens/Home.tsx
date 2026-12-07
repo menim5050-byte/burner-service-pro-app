@@ -3,9 +3,9 @@ import { DemoBanner, Ltr, SafetyNote } from '../ui/parts';
 import type { LogEntry } from './Log';
 import { STATE_HE } from './Result';
 
-export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel, onUnit, onFault, onLearn, onSearch, recent, onLog, onHmi }: {
+export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel, onUnit, onFault, onLearn, onSearch, recent, onLog, onHmi, onRwf }: {
   siteName?: string | undefined; sitePhone?: string | undefined; unitTag?: string; unitLabel: string; onUnit: () => void; onFault: () => void; onLearn: () => void;
-  onSearch: (q: string) => void; recent: LogEntry[]; onLog: () => void; onHmi: () => void;
+  onSearch: (q: string) => void; recent: LogEntry[]; onLog: () => void; onHmi: () => void; onRwf?: () => void;
 }) {
   const [q, setQ] = useState('');
   return (
@@ -75,6 +75,21 @@ export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel,
             </div>
           </div>
         </button>
+
+        {onRwf && (
+          <button onClick={onRwf} className="w-full text-start rounded-3xl p-5 bg-card border border-line hover:border-accent">
+            <div className="flex items-center gap-4">
+              <div className="h-14 w-14 rounded-2xl bg-steam/15 grid place-items-center text-steam shrink-0">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="7" y="2" width="10" height="20" rx="1.5" /><path d="M9.5 6h5M9.5 9h5M10 15.5h.01M14 15.5h.01M10 18.5h.01M14 18.5h.01" /></svg>
+              </div>
+              <div>
+                <div className="text-[13px] font-bold text-steam">בקר עומס · <bdi dir="ltr">Siemens RWF55</bdi></div>
+                <div className="text-xl font-extrabold">בקר עומס <span dir="ltr">RWF55</span></div>
+                <div className="text-sm text-slate-300">הצג, המקשים, נקודת עבודה, הפעלה ידנית, פרמטרים והודעות</div>
+              </div>
+            </div>
+          </button>
+        )}
 
         {recent.length > 0 && (
           <div>

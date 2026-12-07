@@ -2,6 +2,7 @@
 import type { CatalogSnapshot, Decision, UserInput } from '../engine/types';
 import type { HmiCatalog } from '../hmi/types';
 import hmiGaps from '../hmi/gaps.json';
+import rwfGaps from '../hmi/gaps-rwf.json';
 import { supabase } from './client';
 import { rowsToCatalog, rowsToGuides, rowsToHmi, type HmiGuideRow, type HmiRow, type FaultCodeRow, type SourceDocRow, type UnitRow } from './mappers';
 
@@ -119,7 +120,13 @@ export async function loadEvents(unitId: string): Promise<EventRow[]> {
 }
 
 /** HMI content (S2). Book gaps travel with the app; rows come from the server, with an offline copy. */
-export async function loadHmi(uid: string): Promise<{ hmi: HmiCatalog; fromCache: string | null }> {
+/** Rows of both book modules share the tables; they are split by source document: S2 boiler panel, S4 Siemens RWF55. */
+function splitBooks(r: HmiRow[], d: SourceDocRow[], g: HmiGuideRow[], gaps: string[]): { hmi: HmiCatalog; rwf: HmiCatalog } {
+  const of = (doc: string, gp: string[]) => ({ ...rowsToHmi(r.filter((x) => x.source_document_id === doc), d, gp), guides: rowsToGuides(g.filter((x) => x.source_document_id === doc), d) });
+  return { hmi: of('S2', gaps), rwf: of('S4', rwfGaps as string[]) };
+}
+
+export async function loadHmi(uid: string): Promise<{ hmi: HmiCatalog; rwf: HmiCatalog; fromCache: string | null }> {
   const gaps = hmiGaps as string[];
   try {
     online();
@@ -133,13 +140,13 @@ export async function loadHmi(uid: string): Promise<{ hmi: HmiCatalog; fromCache
     if (docs.error) throw new NetError(docs.error.message);
     if (guides.error) throw new NetError(guides.error.message);
     const r = rows.data as HmiRow[]; const d = docs.data as SourceDocRow[]; const g = guides.data as HmiGuideRow[];
-    const hmi = { ...rowsToHmi(r, d, gaps), guides: rowsToGuides(g, d) };
+    const books = splitBooks(r, d, g, gaps);
     writeCache(uid, 'hmi', { savedAt: new Date().toISOString(), rows: r, docs: d, guides: g });
-    return { hmi, fromCache: null };
+    return { ...books, fromCache: null };
   } catch (e) {
     const c = isNetworkFailure(e) ? readCache<{ savedAt: string; rows: HmiRow[]; docs: SourceDocRow[]; guides?: HmiGuideRow[] }>(uid, 'hmi') : null;
     if (!c) throw e;
-    return { hmi: { ...rowsToHmi(c.rows, c.docs, gaps), guides: rowsToGuides(c.guides ?? [], c.docs) }, fromCache: c.savedAt };
+    return { ...splitBooks(c.rows, c.docs, c.guides ?? [], gaps), fromCache: c.savedAt };
   }
 }
 
