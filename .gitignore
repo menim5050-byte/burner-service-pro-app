@@ -4,3 +4,5 @@ dist/
 .env.*
 *.tsbuildinfo
 !.env.example
+__pycache__/
+*.pyc
