@@ -190,7 +190,7 @@ function Detail({ i, onBurner, cat, loadImages }: { i: HmiItem; onBurner: () => 
       <Card className={i.status === 'verified' ? 'border-ok/40' : 'border-steam/40'}>
         <div className="flex items-start justify-between gap-2 mb-2"><Title i={i} big /><StatusTag i={i} /></div>
         {i.kind === 'parameter' && <div className="mb-2"><Tag tone="accent">{i.access === 'write' ? 'שדה לכתיבה וקריאה' : 'לקריאה בלבד'}</Tag></div>}
-        {he && i.bodyHe && <p className="text-lg leading-relaxed">{i.bodyHe}</p>}
+        {he && i.bodyHe && <p className="text-lg leading-relaxed whitespace-pre-line">{i.bodyHe}</p>}
         {(i.bodyEn || i.kind === 'page') && (
           <div className="rounded-xl bg-bg/60 border border-line p-3 mt-2">
             <div className="text-[13px] text-mute mb-1">הנוסח בספר</div>
