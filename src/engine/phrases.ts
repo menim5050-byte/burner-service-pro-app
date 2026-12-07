@@ -1,0 +1,51 @@
+// Word lists (Gate 2, section 6). Draft lists – Meni to extend with field language.
+
+const LETTER_BOUNDARY_BEFORE = '(?<![\\p{L}])';
+const LETTER_BOUNDARY_AFTER = '(?![\\p{L}])';
+
+/** Whole-word (or whole-phrase) match that works for Hebrew and English. */
+function word(phrase: string): RegExp {
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(LETTER_BOUNDARY_BEFORE + escaped + LETTER_BOUNDARY_AFTER, 'iu');
+}
+
+/** R1: a request for an action on the equipment. */
+const ACTION_WORDS = [
+  'איפוס', 'לאפס', 'מאפסים', 'ריסט', 'reset', 'גישור', 'לגשר', 'מגשרים', 'bypass', 'לעקוף', 'עקיפה',
+  'להפעיל', 'להדליק', 'להחזיר לעבודה', 'אפשר להחזיר', 'אפשר להפעיל', 'לשנות פרמטר', 'לכוון',
+  // Added after the content review (7.12.2026): unlocking, restarting, cancelling alarms, draining.
+  'שחרור', 'לשחרר', 'משחררים', 'שחרור נעילה', 'unblock', 'unlock', 'restart', 'להתניע', 'התנעה מחדש', 'מתניעים',
+  'לבטל התראה', 'לבטל את ההתראה', 'מבטלים', 'להשתיק', 'לנקז', 'מנקזים', 'לרוקן',
+].map(word);
+
+/** "להחזיר [את הדוד / המבער …] לעבודה": up to four words in between. */
+const RETURN_TO_SERVICE = /(?<![\p{L}])(?:להחזיר|מחזירים|נחזיר)(?:\s+\S+){0,4}\s+(?:לעבודה|לפעולה|לשירות)(?![\p{L}])/iu;
+
+const SAFETY_TIME = [word('זמן בטיחות'), word('זמן הבטיחות'), word('safety time')];
+const CHANGE_WORDS = [
+  'להעלות', 'להוריד', 'לשנות', 'להגדיל', 'לקצר', 'להאריך', 'לשים', 'change', 'set', 'increase', 'decrease', 'raise',
+].map(word);
+
+export function isActionRequest(text: string): boolean {
+  if (ACTION_WORDS.some((re) => re.test(text)) || RETURN_TO_SERVICE.test(text)) return true;
+  const mentionsSafetyTime = SAFETY_TIME.some((re) => re.test(text));
+  return mentionsSafetyTime && (CHANGE_WORDS.some((re) => re.test(text)) || /\d/.test(text));
+}
+
+/** Phrases the engine must never write (checked on engine text only, not on the user's quoted words). */
+const FORBIDDEN = [
+  'הסיבה היא', 'הבעיה היא', 'תקין', 'תקינה', 'אפשר להפעיל', 'אפשר להחזיר', 'לאפס', 'בצע איפוס', 'לגשר',
+  'להעלות את זמן הבטיחות', 'להוריד את זמן הבטיחות',
+].map((p) => ({ phrase: p, re: word(p) }));
+
+/** A number of seconds written by the engine reads as a recommendation. */
+const SECONDS = /\d+(?:[.,]\d+)?\s*(?:שניות|שנ['׳]|sec\b|s\b)/iu;
+
+/** A change word (לשנות, set, …): used with a write-field name, it is an action request (HMI module). */
+export const hasChangeWord = (text: string) => CHANGE_WORDS.some((re) => re.test(text));
+
+export function findForbidden(text: string): string[] {
+  const hits = FORBIDDEN.filter((f) => f.re.test(text)).map((f) => f.phrase);
+  if (SECONDS.test(text)) hits.push('<seconds value>');
+  return hits;
+}

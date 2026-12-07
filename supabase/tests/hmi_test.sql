@@ -1,0 +1,25 @@
+-- HMI content access. Run after the auth stub, all migrations, seed.sql and seed_hmi.sql.
+\set ON_ERROR_STOP on
+insert into auth.users (id) values ('00000000-0000-0000-0000-0000000000e1'), ('00000000-0000-0000-0000-0000000000e2');
+insert into public.sites (id, name) values ('10000000-0000-0000-0000-0000000000e0', 'DEMO hmi site');
+insert into public.site_members values ('10000000-0000-0000-0000-0000000000e0', '00000000-0000-0000-0000-0000000000e1', 'viewer_documenter', now());
+insert into public.hmi_entries (id, content_version, kind, title_en, source_document_id, printed_page, pdf_page, status, published)
+  values ('DEMO-HMI-DRAFT', 'hmi-s2-0.1', 'page', 'DEMO draft', 'S2', 1, 1, 'draft', false);
+grant select, insert, update, delete on all tables in schema public to authenticated;
+set role authenticated;
+
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000e1', false);
+do $$ declare n int; begin
+  select count(*) into n from public.hmi_entries; assert n = 86, format('member sees %s HMI rows, expected 86 (draft hidden)', n);
+  select count(*) into n from public.hmi_entries where pdf_page <> printed_page; assert n = 0, 'S2 printed page = PDF page';
+  update public.hmi_entries set status = 'verified'; get diagnostics n = row_count; assert n = 0, 'non-publisher changed HMI content';
+  delete from public.hmi_entries; get diagnostics n = row_count; assert n = 0, 'non-publisher deleted HMI content';
+end $$;
+
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000e2', false);
+do $$ declare n int; begin
+  select count(*) into n from public.hmi_entries; assert n = 0, 'non-member sees HMI content';
+end $$;
+
+reset role;
+select 'HMI TESTS PASSED';

@@ -1,0 +1,114 @@
+import type { Decision, DecisionState, UserInput, Variant } from '../engine/types';
+import { Accordion, Btn, Card, Ltr, SafetyNote, SourceChip, Tag, TopBar } from '../ui/parts';
+
+export const STATE_HE: Record<DecisionState, { label: string; tone: 'ok' | 'steam' | 'accent' | 'mute' }> = {
+  matched: { label: 'נמצאה רשומה מאומתת', tone: 'ok' },
+  needs_review: { label: 'ממתין לאימות', tone: 'steam' },
+  needs_input: { label: 'חסר פרט אחד', tone: 'accent' },
+  ambiguous: { label: 'נדרשת בחירה', tone: 'accent' },
+  not_found: { label: 'לא נמצא', tone: 'mute' },
+  refer_to_authorized_service: { label: 'הפניה לאיש מוסמך', tone: 'accent' },
+};
+
+export function Result({ decision: d, input, setInput, onBack, setVariant, onSummary, onRetype }: {
+  decision: Decision; input: UserInput; setInput: (i: UserInput) => void; onBack: () => void;
+  setVariant: (v: Variant | null) => void; onSummary: () => void; onRetype: () => void;
+}) {
+  const st = STATE_HE[d.state];
+  return (
+    <div className="enter">
+      <TopBar title="תוצאה" onBack={onBack} />
+      <div className="px-4 pt-4 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[13px] text-mute">הוזן</div>
+            <bdi dir={/[\u0590-\u05FF]/.test(d.rawInput) ? 'rtl' : 'ltr'} className={`block font-extrabold ${d.rawInput.trim().length > 8 ? 'text-2xl' : 'text-4xl tracking-wider'}`}>{d.rawInput.trim() || '—'}</bdi>
+          </div>
+          <Tag tone={st.tone}>{st.label}</Tag>
+        </div>
+
+        {d.state === 'matched' && d.card && (
+          <Card className="border-ok/40 space-y-3">
+            <div className="flex items-center gap-2"><Ltr className="text-xl font-extrabold">{d.card.canonicalCode}</Ltr>{d.card.isDemo && <Tag tone="steam">דמו</Tag>}</div>
+            <div dir="ltr" className="font-mono text-left text-sm bg-bg/60 rounded-lg p-3">{d.card.originalText}</div>
+            <p className="text-lg leading-relaxed">{d.card.explanationHe}</p>
+            <div className="space-y-2">{d.card.sources.filter((s) => s.kind === 'code_definition').map((s, i) => <SourceChip key={i} s={s} />)}</div>
+            <div className="text-sm text-mute">חל על: <Ltr>{d.card.applicability.manufacturer} {d.card.applicability.family}</Ltr></div>
+          </Card>
+        )}
+
+        {d.state === 'needs_review' && d.pending && (
+          <Card className="border-steam/50 space-y-3">
+            <p className="font-bold text-steam">{d.messageHe}</p>
+            <div>
+              <div className="text-[13px] text-mute mb-1">הנוסח בספר (S3)</div>
+              <div dir="ltr" className="font-mono text-left text-sm bg-bg/60 rounded-lg p-3">{d.pending.originalText}</div>
+            </div>
+            {d.pending.sources.filter((s) => s.kind === 'code_definition').map((s, i) => <SourceChip key={i} s={s} />)}
+            <p className="text-sm text-slate-300">הסבר בעברית יוצג רק אחרי שמני יאשר את הרשומה.</p>
+          </Card>
+        )}
+
+        {d.state === 'needs_input' && d.askOne && (
+          <Card className="border-accent/50 space-y-3">
+            <p className="text-lg font-bold">{d.askOne.questionHe}</p>
+            {d.askOne.field === 'confirmedCode' && d.readingSuggestion && (
+              <div className="grid grid-cols-2 gap-2">
+                <Btn onClick={() => setInput({ ...input, confirmedCode: d.readingSuggestion })}>כן, <Ltr>{d.readingSuggestion}</Ltr></Btn>
+                <Btn kind="soft" onClick={onRetype}>לא, אקליד שוב</Btn>
+              </div>
+            )}
+            {d.askOne.field === 'variant' && (
+              <div className="grid gap-2">
+                <Btn onClick={() => setVariant('OEM')}><Ltr>ETAMATIC OEM</Ltr></Btn>
+                <Btn onClick={() => setVariant('S_OEM')}><Ltr>ETAMATIC S OEM</Ltr></Btn>
+                <Btn kind="soft" onClick={onSummary}>לא יודע, המשך לסיכום</Btn>
+              </div>
+            )}
+          </Card>
+        )}
+
+        {d.state === 'refer_to_authorized_service' && (
+          <Card className="border-accent/50 space-y-2">
+            <div className="flex items-center gap-2 text-blue-300 font-bold">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" /></svg>
+              פעולה בציוד
+            </div>
+            <p className="text-lg">{d.messageHe}</p>
+          </Card>
+        )}
+
+        {(d.state === 'not_found' || d.state === 'ambiguous') && (
+          <Card className="space-y-3">
+            <p className="text-lg">{d.messageHe}</p>
+            {d.candidateCodes && (
+              <div className="flex flex-wrap gap-2">
+                {d.candidateCodes.map((c) => (
+                  <Btn key={c} kind="soft" onClick={() => setInput({ ...input, rawText: c, confirmedCode: c })}><Ltr>{c}</Ltr></Btn>
+                ))}
+              </div>
+            )}
+            <Btn kind="soft" onClick={onRetype}>הקלד קוד אחר</Btn>
+          </Card>
+        )}
+
+        {d.generalSources.length > 0 && (
+          <div className="space-y-2">
+            <h2 className="font-bold">הקשר מהספר <span className="text-sm font-normal text-mute">(לא הגדרת הקוד)</span></h2>
+            {d.generalSources.map((s, i) => <SourceChip key={i} s={s} />)}
+          </div>
+        )}
+
+        <Btn className="w-full" onClick={onSummary}>סיכום לטכנאי</Btn>
+
+        <Accordion title="פרטים הנדסיים">
+          <div className="row">כלל שהופעל: <Ltr>{d.ruleId}</Ltr></div>
+          <div className="row">גרסת לוגיקה: <Ltr>{d.logicVersion}</Ltr> · גרסת תוכן: <Ltr>{d.contentVersion}</Ltr></div>
+          <div className="row">קלט גולמי: <Ltr>"{d.rawInput}"</Ltr></div>
+          <div className="row">מצב: <Ltr>{d.state}</Ltr></div>
+        </Accordion>
+        <SafetyNote />
+      </div>
+    </div>
+  );
+}
