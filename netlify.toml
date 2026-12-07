@@ -1,0 +1,21 @@
+# Netlify (free plan, private repository). The two VITE_SUPABASE_* values are set in
+# Netlify → Site configuration → Environment variables, never in this file.
+[build]
+  command = "npx tsc -b && npx vitest run && npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Single-page app: every path serves index.html.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# The site holds no manual files: content comes from Supabase after sign-in.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Referrer-Policy = "strict-origin-when-cross-origin"
