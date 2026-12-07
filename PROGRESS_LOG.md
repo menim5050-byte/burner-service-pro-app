@@ -87,8 +87,8 @@
 - Checked: all 5 DB test files pass on fresh local DBs; tsc; build; e2e; SW test: app opens offline after one visit, manifest valid.
 - Open: apply the migration live; Meni's real save from the phone; controller type plate photo; UNICAL book = pilot boiler.
 
-## 2026-12-07 – Company name in the unit pill (Meni: "שיא הגאי")
-- Units are loaded with `sites(name)`; Home shows the site name above the unit tag. Live site renamed from "אתר פיילוט" to "שיא הגאי" (SQL update, reversible). e2e checks the name is shown.
+## 2026-12-07 – Company name in the unit pill (Meni: "שיא הגיא")
+- Units are loaded with `sites(name)`; Home shows the site name above the unit tag. Live site renamed from "אתר פיילוט" to "שיא הגיא" (SQL update, reversible). e2e checks the name is shown.
 
-- Pill: "וריאנט לא ידוע" replaced by company phone (sites.phone, migration 20261207080000_site_phone.sql applied live with SQL; phone 0543322888 set on "שיא הגאי"). Variant is still chosen in the unit sheet.
+- Pill: "וריאנט לא ידוע" replaced by company phone (sites.phone, migration 20261207080000_site_phone.sql applied live with SQL; phone 0543322888 set on "שיא הגיא"). Variant is still chosen in the unit sheet.
 - Home: "בקר להבה · LAMTEC ETAMATIC" above "יש תקלה" (Meni).

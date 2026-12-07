@@ -12,6 +12,9 @@ export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel,
     <div className="enter">
       <DemoBanner />
       <div className="px-4 pt-5 space-y-5">
+        <div className="rounded-2xl bg-[#E8E8F8] px-4 py-2.5 flex justify-center">
+          <img src={`${import.meta.env.BASE_URL ?? './'}brand/schuster.webp`} width={600} height={91} alt="schuster" className="h-7 w-auto" />
+        </div>
         <div className="flex items-center justify-between gap-3">
           <div>
             <div className="text-[13px] text-mute">Burner Service Pro</div>
