@@ -80,3 +80,9 @@
 - Added the p.56 panel front picture (S2-p056-1: TEST SICUREZZE key, buttons, lights). It is shown together with the numbered drawing p.57 (`SHOW_WITH` in src/hmi/screens.ts) in the 72h guide and in alarms AL-03/04/19.
 - Checked: tsc, 62/62 vitest, build, e2e (new check: step 2 of the level guide shows book page 41).
 - Open: none from this step.
+
+## 2026-12-07 – Shared password lock + installable app (Meni: "בצע את כל השלבים מאשר")
+- Built: migration 20261207070000_shared_login_fixed.sql (trigger on auth.users: the shared field account cannot change its password, e-mail or phone through the sign-in API; changes as `postgres` still apply, so Meni sends a new password and Claude sets it). Test supabase/tests/shared_login_test.sql. NOT yet live: the Supabase apply step waits for Meni's approval in the connector.
+- Built: PWA. public/manifest.webmanifest, icons (public/icons), public/sw.js (page network-first, hashed assets cache-first, book pictures/manuals cached on use; no server data). Registered in src/main.tsx for live builds only.
+- Checked: all 5 DB test files pass on fresh local DBs; tsc; build; e2e; SW test: app opens offline after one visit, manifest valid.
+- Open: apply the migration live; Meni's real save from the phone; controller type plate photo; UNICAL book = pilot boiler.

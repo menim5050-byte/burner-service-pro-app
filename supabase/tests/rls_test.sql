@@ -18,7 +18,7 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
 do $$ declare n int; begin
   select count(*) into n from public.fault_codes; assert n = 256, format('A sees %s codes, expected 256 (draft hidden)', n);
-  select count(*) into n from public.fault_codes where status = 'verified'; assert n = 47, '47 verified codes (H009 + batch of 46)';
+  select count(*) into n from public.fault_codes where status = 'verified'; assert n = 256, '256 verified codes (Meni: everything in the book is verified)';
   select count(*) into n from public.units; assert n = 1, 'A sees only its own unit';
 end $$;
 insert into public.events (client_request_id, site_id, unit_id, raw_input, decision_state, rule_id, logic_version, content_version, input, summary)

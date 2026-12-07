@@ -6,6 +6,9 @@ insert into public.site_members values
   ('10000000-0000-0000-0000-0000000000f0', '00000000-0000-0000-0000-0000000000f1', 'publisher', now()),
   ('10000000-0000-0000-0000-0000000000f0', '00000000-0000-0000-0000-0000000000f2', 'publisher', now());
 insert into public.app_owners (user_id, label) values ('00000000-0000-0000-0000-0000000000f2', 'DEMO-OWNER');
+-- Since Meni marked everything verified (7.12.2026) the seeds have no unverified rows: make two test rows unverified first (local test DB only).
+update public.fault_codes set status = 'partially_verified', verified_by = null, verified_at = null where canonical_code = 'H010';
+update public.hmi_entries set status = 'partially_verified', verified_by = null, verified_at = null where id = 'HMI-AL-01';
 grant select, insert, update, delete on all tables in schema public to authenticated;
 set role authenticated;
 

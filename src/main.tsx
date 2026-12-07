@@ -19,3 +19,8 @@ createRoot(document.getElementById('root') as HTMLElement).render(
     <Suspense fallback={null}><Root /></Suspense>
   </StrictMode>,
 );
+
+// Installed app (icon on the phone) and opening without signal: live builds only, never in the demo.
+if (!demo && import.meta.env.PROD && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => { /* app works without it */ }); });
+}
