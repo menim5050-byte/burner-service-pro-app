@@ -97,7 +97,7 @@ function SignedIn({ session }: { session: Session }) {
       <Shell title="אין עדיין הרשאה לאתר" onSignOut={out}>
         <Card className="space-y-2">
           <p>נכנסת בהצלחה, אבל החשבון עדיין לא שויך לאף אתר.</p>
-          <p className="text-sm text-mute">בקש ממנהל האתר להזמין את המייל <bdi dir="ltr">{session.user.email}</bdi>, ואז לחץ "בדוק שוב".</p>
+          <p className="text-sm text-mute">החשבון <bdi dir="ltr">{session.user.email}</bdi> עדיין לא שויך לאתר. פנה למנהל האתר, ואז לחץ "בדוק שוב".</p>
           <Btn className="w-full" onClick={() => setRetry((r) => r + 1)}>בדוק שוב</Btn>
         </Card>
       </Shell>

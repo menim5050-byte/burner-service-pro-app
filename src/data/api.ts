@@ -36,7 +36,12 @@ export function clearCaches(): void {
   } catch { /* storage unavailable */ }
 }
 
-/** Sign-in with e-mail and password (Meni, 7.12.2026). Accounts are created by the site owner in Supabase; there is no sign-up in the app. */
+/** The shared field account (Meni, 7.12.2026): one password, given by Meni, opens the app.
+ *  The password is checked by Supabase Auth on the server; it is never in this code. Meni changes it in the dashboard. */
+export const SHARED_LOGIN_EMAIL = 'field.technician@example.com';
+export const signInShared = (password: string) => signInPassword(SHARED_LOGIN_EMAIL, password);
+
+/** Sign-in with e-mail and password (admin entry). Accounts are created by the site owner in Supabase; there is no sign-up in the app. */
 export async function signInPassword(email: string, password: string): Promise<void> {
   const { error } = await db().auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
   if (error) throw new NetError(error.message);

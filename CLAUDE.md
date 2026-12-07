@@ -35,7 +35,7 @@ The product spec is `BURNER_SERVICE_PRO_SPEC.md`. Gate documents live in `docs/`
 ## Tech
 
 - React + TypeScript + Vite + Tailwind CSS, PWA later. Supabase with RLS on every table.
-- Access requires sign-in and site membership. No open-link entry (unlike `uv-rz104`'s `OPEN_ACCESS`).
+- Access (Meni, 7.12.2026): field users enter with ONE shared password, checked by Supabase Auth on the server (shared account `field.technician@example.com`, member of the pilot site as viewer_documenter). The password is never in the code. Meni changes it in the Supabase dashboard. The owner enters through "כניסת מנהל" (e-mail + password). Still no open-link entry and no password in the bundle.
 - Hebrew RTL UI. Wrap codes, units and English terms in LTR.
 - Theme: Dark Industrial – bg #0F172A, cards #1E293B, accent #3B82F6; red for warnings only.
 - Bash only (no PowerShell).
