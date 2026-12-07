@@ -56,7 +56,7 @@ export async function loadUnits(uid: string): Promise<{ units: UnitRow[]; fromCa
     const c = db();
     const claim = await c.rpc('claim_my_invites');
     if (claim.error) throw new NetError(claim.error.message);
-    const { data, error } = await c.from('units').select('*').order('tag').abortSignal(readSignal());
+    const { data, error } = await c.from('units').select('*, sites(name)').order('tag').abortSignal(readSignal());
     if (error) throw new NetError(error.message);
     const units = (data ?? []) as UnitRow[];
     writeCache(uid, 'units', { savedAt: new Date().toISOString(), units });

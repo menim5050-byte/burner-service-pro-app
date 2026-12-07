@@ -3,8 +3,8 @@ import { DemoBanner, Ltr, SafetyNote } from '../ui/parts';
 import type { LogEntry } from './Log';
 import { STATE_HE } from './Result';
 
-export function Home({ unitTag = 'DEMO-UNIT-01', unitLabel, onUnit, onFault, onLearn, onSearch, recent, onLog, onHmi }: {
-  unitTag?: string; unitLabel: string; onUnit: () => void; onFault: () => void; onLearn: () => void;
+export function Home({ siteName, unitTag = 'DEMO-UNIT-01', unitLabel, onUnit, onFault, onLearn, onSearch, recent, onLog, onHmi }: {
+  siteName?: string | undefined; unitTag?: string; unitLabel: string; onUnit: () => void; onFault: () => void; onLearn: () => void;
   onSearch: (q: string) => void; recent: LogEntry[]; onLog: () => void; onHmi: () => void;
 }) {
   const [q, setQ] = useState('');
@@ -18,6 +18,7 @@ export function Home({ unitTag = 'DEMO-UNIT-01', unitLabel, onUnit, onFault, onL
             <div className="text-2xl font-extrabold leading-tight">עוזר בקר מבער</div>
           </div>
           <button onClick={onUnit} className="min-h-11 max-w-[60%] rounded-full border border-line bg-card px-3 text-sm text-start">
+            {siteName && <span className="block truncate text-[13px] font-bold text-accent">{siteName}</span>}
             <span className="block text-[12px] text-mute">יחידה <bdi>{unitTag}</bdi></span>
             <span className="block truncate font-medium"><bdi>{unitLabel}</bdi></span>
           </button>

@@ -86,3 +86,6 @@
 - Built: PWA. public/manifest.webmanifest, icons (public/icons), public/sw.js (page network-first, hashed assets cache-first, book pictures/manuals cached on use; no server data). Registered in src/main.tsx for live builds only.
 - Checked: all 5 DB test files pass on fresh local DBs; tsc; build; e2e; SW test: app opens offline after one visit, manifest valid.
 - Open: apply the migration live; Meni's real save from the phone; controller type plate photo; UNICAL book = pilot boiler.
+
+## 2026-12-07 – Company name in the unit pill (Meni: "שיא הגאי")
+- Units are loaded with `sites(name)`; Home shows the site name above the unit tag. Live site renamed from "אתר פיילוט" to "שיא הגאי" (SQL update, reversible). e2e checks the name is shown.
