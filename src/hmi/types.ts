@@ -30,7 +30,28 @@ export interface HmiCatalog {
   contentVersion: string;
   items: HmiItem[];
   gaps: string[];
+  /** Step-by-step guides (how to set, operate, check). */
+  guides?: HmiGuide[];
 }
 
 /** A panel screenshot from the book (S2), served from the protected server. */
 export interface HmiImage { id: string; printedPage: number; pdfPage: number; width: number; height: number; src: string }
+
+/** One step of a guide: Hebrew text, the book screenshot (or none), and the printed page it comes from. */
+export interface HmiGuideStep { he: string; image: string | null; page: number }
+
+/** A step-by-step guide built from the boiler book (S2). */
+export interface HmiGuide {
+  id: string;
+  titleHe: string;
+  /** The book's own heading. */
+  titleEn: string;
+  introHe: string;
+  warningHe: string;
+  steps: HmiGuideStep[];
+  section: string;
+  documentId: string;
+  printedPage: number;
+  pdfPage: number;
+  status: RecordStatus;
+}

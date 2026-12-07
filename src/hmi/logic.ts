@@ -1,3 +1,4 @@
+import { ITEM_SCREENS } from './screens';
 // Search and display rules for the HMI module. Same rules as the burner engine:
 // Hebrew text is shown only for verified items; otherwise the book's English text and page, marked pending.
 import { hasChangeWord, isActionRequest } from '../engine/phrases';
@@ -36,13 +37,13 @@ export const HMI_DOC = 'S2 UNICAL 00340127';  // same label the live mapper buil
 
 /** Book pages whose screenshots belong to an item: a panel page covers its pages up to the next section;
  *  a setting field shows the nearest screen at or before its page (§4.7 has one screen every 2–3 pages). */
-export function imagePages(cat: HmiCatalog, i: HmiItem): { from: number; to: number; pick: 'all' | 'last' } | null {
+/** The book screenshots for an item: an explicit list (see screens.ts), or for a panel page every picture up to the next page. */
+export function imagePages(cat: HmiCatalog, i: HmiItem): { from: number; to: number; ids?: string[] } | null {
+  const ids = ITEM_SCREENS[i.id];
+  if (ids) return { from: 1, to: 999, ids };
   if (i.kind === 'page') {
     const next = cat.items.filter((p) => p.kind === 'page' && p.printedPage > i.printedPage).map((p) => p.printedPage).sort((a, b) => a - b)[0];
-    return { from: i.printedPage, to: (next ?? i.printedPage + 3) - 1, pick: 'all' };
+    return { from: i.printedPage, to: (next ?? i.printedPage + 3) - 1 };
   }
-  if (i.kind === 'parameter') return { from: Math.max(1, i.printedPage - 3), to: i.printedPage, pick: 'last' };
-  // An alarm has no screenshot of its own in the book: show the panel's alarm page, where it appears.
-  const alarmPage = cat.items.find((p) => p.kind === 'page' && p.titleEn.trim().toUpperCase() === 'ALARM PAGE');
-  return alarmPage ? { from: alarmPage.printedPage, to: alarmPage.printedPage, pick: 'all' } : null;
+  return null; // no mapped screenshot: show none rather than a guess
 }

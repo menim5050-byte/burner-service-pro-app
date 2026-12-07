@@ -1,4 +1,4 @@
--- HMI content access. Run after the auth stub, all migrations, seed.sql and seed_hmi.sql.
+-- HMI content access. Run after the auth stub, all migrations, seed.sql, seed_hmi.sql and seed_hmi_guides.sql.
 \set ON_ERROR_STOP on
 insert into auth.users (id) values ('00000000-0000-0000-0000-0000000000e1'), ('00000000-0000-0000-0000-0000000000e2');
 insert into public.sites (id, name) values ('10000000-0000-0000-0000-0000000000e0', 'DEMO hmi site');
@@ -14,11 +14,14 @@ do $$ declare n int; begin
   select count(*) into n from public.hmi_entries where pdf_page <> printed_page; assert n = 0, 'S2 printed page = PDF page';
   update public.hmi_entries set status = 'verified'; get diagnostics n = row_count; assert n = 0, 'non-publisher changed HMI content';
   delete from public.hmi_entries; get diagnostics n = row_count; assert n = 0, 'non-publisher deleted HMI content';
+  select count(*) into n from public.hmi_guides; assert n = 4, format('member sees %s guides, expected 4', n);
+  update public.hmi_guides set status = 'verified'; get diagnostics n = row_count; assert n = 0, 'non-publisher changed a guide';
 end $$;
 
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000e2', false);
 do $$ declare n int; begin
   select count(*) into n from public.hmi_entries; assert n = 0, 'non-member sees HMI content';
+  select count(*) into n from public.hmi_guides; assert n = 0, 'non-member sees guides';
 end $$;
 
 reset role;

@@ -1,5 +1,5 @@
 // Pure mapping from DB rows to engine types. No network here, so it is unit-tested.
-import type { HmiCatalog, HmiItem } from '../hmi/types';
+import type { HmiCatalog, HmiGuide, HmiItem } from '../hmi/types';
 import type { CatalogRecord, CatalogSnapshot, Fuel, Known, SourceRef, UnitProfile, Variant } from '../engine/types';
 
 export interface SourceDocRow { id: string; title: string; publication_no: string | null; pdf_page_offset: number }
@@ -93,4 +93,25 @@ export function rowsToHmi(rows: HmiRow[], docs: SourceDocRow[], gaps: string[] =
     };
   });
   return { contentVersion: rows[0]!.content_version, items, gaps };
+}
+
+export interface HmiGuideRow {
+  id: string; content_version: string; title_he: string; title_en: string; intro_he: string; warning_he: string;
+  steps: { he: string; image: string | null; page: number }[]; section: string; source_document_id: string;
+  printed_page: number; pdf_page: number; sort: number; status: HmiItem['status']; published: boolean;
+}
+
+export function rowsToGuides(rows: HmiGuideRow[], docs: SourceDocRow[]): HmiGuide[] {
+  const byId = new Map(docs.map((d) => [d.id, d]));
+  return [...rows].sort((a, b) => a.sort - b.sort).map((r) => {
+    if (!Array.isArray(r.steps) || r.steps.length === 0) throw new CatalogIntegrityError(`${r.id}: guide without steps`);
+    for (const s of r.steps) {
+      if (typeof s.he !== 'string' || s.he.trim() === '' || typeof s.page !== 'number') throw new CatalogIntegrityError(`${r.id}: bad step`);
+    }
+    return {
+      id: r.id, titleHe: r.title_he, titleEn: r.title_en, introHe: r.intro_he ?? '', warningHe: r.warning_he ?? '',
+      steps: r.steps.map((s) => ({ he: s.he, image: s.image ?? null, page: s.page })), section: r.section,
+      documentId: docLabel(byId.get(r.source_document_id), r.source_document_id), printedPage: r.printed_page, pdfPage: r.pdf_page, status: r.status,
+    };
+  });
 }

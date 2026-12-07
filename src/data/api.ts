@@ -3,7 +3,7 @@ import type { CatalogSnapshot, Decision, UserInput } from '../engine/types';
 import type { HmiCatalog } from '../hmi/types';
 import hmiGaps from '../hmi/gaps.json';
 import { supabase } from './client';
-import { rowsToCatalog, rowsToHmi, type HmiRow, type FaultCodeRow, type SourceDocRow, type UnitRow } from './mappers';
+import { rowsToCatalog, rowsToGuides, rowsToHmi, type HmiGuideRow, type HmiRow, type FaultCodeRow, type SourceDocRow, type UnitRow } from './mappers';
 
 export class NetError extends Error {}
 const db = () => { if (!supabase) throw new NetError('demo'); return supabase; };
@@ -124,20 +124,22 @@ export async function loadHmi(uid: string): Promise<{ hmi: HmiCatalog; fromCache
   try {
     online();
     const c = db();
-    const [rows, docs] = await Promise.all([
+    const [rows, docs, guides] = await Promise.all([
       c.from('hmi_entries').select('*').eq('published', true).in('status', VISIBLE).order('id').abortSignal(readSignal()),
       c.from('source_documents').select('id,title,publication_no,pdf_page_offset').abortSignal(readSignal()),
+      c.from('hmi_guides').select('*').eq('published', true).in('status', VISIBLE).order('sort').abortSignal(readSignal()),
     ]);
     if (rows.error) throw new NetError(rows.error.message);
     if (docs.error) throw new NetError(docs.error.message);
-    const r = rows.data as HmiRow[]; const d = docs.data as SourceDocRow[];
-    const hmi = rowsToHmi(r, d, gaps);
-    writeCache(uid, 'hmi', { savedAt: new Date().toISOString(), rows: r, docs: d });
+    if (guides.error) throw new NetError(guides.error.message);
+    const r = rows.data as HmiRow[]; const d = docs.data as SourceDocRow[]; const g = guides.data as HmiGuideRow[];
+    const hmi = { ...rowsToHmi(r, d, gaps), guides: rowsToGuides(g, d) };
+    writeCache(uid, 'hmi', { savedAt: new Date().toISOString(), rows: r, docs: d, guides: g });
     return { hmi, fromCache: null };
   } catch (e) {
-    const c = isNetworkFailure(e) ? readCache<{ savedAt: string; rows: HmiRow[]; docs: SourceDocRow[] }>(uid, 'hmi') : null;
+    const c = isNetworkFailure(e) ? readCache<{ savedAt: string; rows: HmiRow[]; docs: SourceDocRow[]; guides?: HmiGuideRow[] }>(uid, 'hmi') : null;
     if (!c) throw e;
-    return { hmi: rowsToHmi(c.rows, c.docs, gaps), fromCache: c.savedAt };
+    return { hmi: { ...rowsToHmi(c.rows, c.docs, gaps), guides: rowsToGuides(c.guides ?? [], c.docs) }, fromCache: c.savedAt };
   }
 }
 

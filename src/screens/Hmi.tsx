@@ -1,9 +1,101 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { HmiCatalog, HmiImage, HmiItem, HmiKind } from '../hmi/types';
+import type { HmiCatalog, HmiGuide, HmiImage, HmiItem, HmiKind } from '../hmi/types';
 import { imagePages, searchHmi, showHebrew } from '../hmi/logic';
-import { Accordion, Card, Ltr, SafetyNote, SourceChip, Tag, TopBar } from '../ui/parts';
+import { SCREEN_NAMES } from '../hmi/screens';
+import { Accordion, Btn, Card, Ltr, SafetyNote, SourceChip, Tag, TopBar } from '../ui/parts';
 
-const TABS: [HmiKind, string][] = [['alarm', 'התראות'], ['parameter', 'פרמטרים'], ['page', 'מסכי הפאנל']];
+type Tab = HmiKind | 'guide';
+const TABS: [Tab, string][] = [['guide', 'איך עושים'], ['alarm', 'התראות'], ['parameter', 'פרמטרים'], ['page', 'מסכים']];
+type Loader = (from: number, to: number) => Promise<HmiImage[]>;
+
+/** Hebrew text with English panel words isolated left-to-right, so a line like "the field WORKING WATER LEVEL SETPOINT" keeps its order. */
+const LATIN_RUN = /((?:[A-Za-z][\w+\-/()]*(?:\.\d+)?)(?:[ ]+(?:[A-Za-z0-9][\w+\-/()]*(?:\.\d+)?|[+\-−/]))*)/g;
+function BidiText({ text }: { text: string }) {
+  return <>{text.split(LATIN_RUN).map((part, k) => (k % 2 === 1 ? <bdi key={k} dir="ltr">{part}</bdi> : part))}</>;
+}
+
+/** One book screenshot by id, with its panel name and page. Tap to enlarge. */
+function BookImage({ id, load }: { id: string; load: Loader }) {
+  const [st, setSt] = useState<{ s: 'loading' } | { s: 'error' } | { s: 'ok'; im: HmiImage | null }>({ s: 'loading' });
+  const [zoom, setZoom] = useState(false);
+  useEffect(() => {
+    let alive = true; setSt({ s: 'loading' });
+    load(1, 999).then((v) => { if (alive) setSt({ s: 'ok', im: v.find((m) => m.id === id) ?? null }); }).catch(() => { if (alive) setSt({ s: 'error' }); });
+    return () => { alive = false; };
+  }, [id, load]);
+  if (st.s === 'loading') return <div className="aspect-[4/3] rounded-xl bg-card2 animate-pulse" />;
+  if (st.s === 'error') return <p className="text-sm text-mute">לא ניתן לטעון את צילום המסך. בדוק חיבור לאינטרנט.</p>;
+  if (!st.im) return null;
+  const im = st.im;
+  return (
+    <figure className="space-y-1">
+      {SCREEN_NAMES[im.id] && <div className="text-sm font-semibold">{SCREEN_NAMES[im.id]}</div>}
+      <button type="button" onClick={() => setZoom(true)} className="block w-full rounded-xl overflow-hidden border border-line bg-white" aria-label="הגדלת התמונה">
+        <img src={im.src} width={im.width} height={im.height} alt={`צילום מסך מהספר, עמוד ${im.printedPage}`} className="w-full h-auto" />
+      </button>
+      <figcaption className="text-[13px] text-mute">מתוך ספר ההפעלה (<Ltr>S2</Ltr>), עמוד <Ltr>{im.printedPage}</Ltr>. לחיצה מגדילה.</figcaption>
+      {zoom && (
+        <div className="fixed inset-0 z-50 bg-black/90 flex flex-col" onClick={() => setZoom(false)} role="dialog" aria-label="תמונה מוגדלת">
+          <div className="p-3 text-left"><button type="button" className="text-white text-lg px-3 py-1 rounded-lg bg-white/10">סגור ✕</button></div>
+          <div className="flex-1 overflow-auto"><img src={im.src} alt="" className="min-w-[160%] sm:min-w-0 sm:w-full h-auto" /></div>
+        </div>
+      )}
+    </figure>
+  );
+}
+
+/** Step-by-step guide: intro and warning, then one step per screen with its book screenshot. */
+function GuideView({ g, load, onClose }: { g: HmiGuide; load?: Loader | undefined; onClose: () => void }) {
+  const [n, setN] = useState(-1); // -1 = intro
+  const total = g.steps.length;
+  const go = (k: number) => { setN(k); window.scrollTo(0, 0); };
+  const src = (page: number) => ({ documentId: g.documentId, section: `§${g.section}`, printedPage: page, pdfPage: page + (g.pdfPage - g.printedPage), kind: 'code_definition' as const });
+  if (n < 0) {
+    return (
+      <div className="space-y-3">
+        <Card className={g.status === 'verified' ? 'border-ok/40' : 'border-steam/40'}>
+          <div className="flex items-start justify-between gap-2 mb-2">
+            <span className="text-xl font-extrabold">{g.titleHe}</span>
+            {g.status === 'verified' ? <Tag tone="ok">אומת</Tag> : <Tag tone="steam">מדריך חדש, טרם נבדק</Tag>}
+          </div>
+          <p className="text-lg leading-relaxed"><BidiText text={g.introHe} /></p>
+          <p className="text-[13px] text-mute mt-2">בספר: <Ltr>§{g.section} {g.titleEn}</Ltr></p>
+          <div className="mt-3"><SourceChip s={src(g.printedPage)} /></div>
+        </Card>
+        {g.warningHe && <Card className="border-warn/50"><p className="font-bold mb-1">לפני שמתחילים</p><p className="text-sm leading-relaxed"><BidiText text={g.warningHe} /></p></Card>}
+        <Btn onClick={() => go(0)} className="w-full">התחל: {total} צעדים</Btn>
+      </div>
+    );
+  }
+  if (n >= total) {
+    return (
+      <div className="space-y-3">
+        <Card className="border-ok/40"><p className="text-xl font-extrabold mb-1">סיימת את המדריך</p><p>{g.titleHe}</p></Card>
+        <Btn onClick={() => go(0)} kind="soft" className="w-full">חזרה לצעד הראשון</Btn>
+        <Btn onClick={onClose} className="w-full">חזרה לרשימת המדריכים</Btn>
+      </div>
+    );
+  }
+  const st = g.steps[n]!;
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between text-sm"><span className="font-bold">{g.titleHe}</span><span className="text-mute">צעד {n + 1} מתוך {total}</span></div>
+      <div className="h-1.5 rounded-full bg-card2 overflow-hidden"><div className="h-full bg-accent" style={{ width: `${((n + 1) / total) * 100}%` }} /></div>
+      <Card className="space-y-3">
+        <div className="flex gap-3 items-start">
+          <span className="shrink-0 w-9 h-9 rounded-full bg-accent text-white font-extrabold grid place-items-center">{n + 1}</span>
+          <p className="text-lg leading-relaxed"><BidiText text={st.he} /></p>
+        </div>
+        {st.image && load && <BookImage id={st.image} load={load} />}
+        <SourceChip s={src(st.page)} />
+      </Card>
+      <div className="grid grid-cols-2 gap-2">
+        <Btn onClick={() => go(n - 1)} kind="soft">הקודם</Btn>
+        <Btn onClick={() => go(n + 1)}>{n + 1 === total ? 'סיום' : 'הבא'}</Btn>
+      </div>
+    </div>
+  );
+}
 
 function Title({ i, big }: { i: HmiItem; big?: boolean }) {
   return showHebrew(i)
@@ -23,7 +115,7 @@ function Screens({ cat, i, load }: { cat: HmiCatalog; i: HmiItem; load: (from: n
   useEffect(() => {
     if (!range) return;
     let alive = true; setSt({ s: 'loading' });
-    load(range.from, range.to).then((v) => { if (alive) setSt({ s: 'ok', v: range.pick === 'last' ? v.slice(-1) : v }); }).catch(() => { if (alive) setSt({ s: 'error' }); });
+    load(range.from, range.to).then((v) => { if (alive) setSt({ s: 'ok', v: range.ids ? range.ids.flatMap((id) => v.filter((m) => m.id === id)) : v }); }).catch(() => { if (alive) setSt({ s: 'error' }); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [i.id]);
@@ -33,9 +125,10 @@ function Screens({ cat, i, load }: { cat: HmiCatalog; i: HmiItem; load: (from: n
   if (st.v.length === 0) return null;
   return (
     <Card className="space-y-3">
-      <div className="font-bold">{i.kind === 'parameter' ? 'המסך בפאנל שבו נמצא השדה' : i.kind === 'alarm' ? 'מסך ההתראות בפאנל, שבו מופיעה ההתראה' : 'כך זה נראה בפאנל'}</div>
+      <div className="font-bold">{i.kind === 'parameter' ? 'המסך בפאנל שבו נמצא השדה' : i.kind === 'alarm' ? 'המסכים בפאנל שקשורים להתראה' : 'כך זה נראה בפאנל'}</div>
       {st.v.map((im) => (
         <figure key={im.id} className="space-y-1">
+          {SCREEN_NAMES[im.id] && <div className="text-sm font-semibold">{SCREEN_NAMES[im.id]}</div>}
           <button type="button" onClick={() => setZoom(im)} className="block w-full rounded-xl overflow-hidden border border-line bg-white" aria-label="הגדלת התמונה">
             <img src={im.src} width={im.width} height={im.height} alt={`צילום מסך מהספר, עמוד ${im.printedPage}`} className="w-full h-auto" loading="lazy" />
           </button>
@@ -96,10 +189,25 @@ function Detail({ i, onBurner, cat, loadImages }: { i: HmiItem; onBurner: () => 
 }
 
 export function Hmi({ catalog, onBack, onBurner, loadImages }: { catalog: HmiCatalog; onBack: () => void; onBurner: () => void; loadImages?: ((from: number, to: number) => Promise<HmiImage[]>) | undefined }) {
-  const [tab, setTab] = useState<HmiKind>('alarm');
+  const guides = catalog.guides ?? [];
+  const [tab, setTab] = useState<Tab>(guides.length ? 'guide' : 'alarm');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<HmiItem | null>(null);
-  const res = useMemo(() => searchHmi(catalog, q, tab), [catalog, q, tab]);
+  const [guide, setGuide] = useState<HmiGuide | null>(null);
+  const res = useMemo(() => searchHmi(catalog, q, tab === 'guide' ? 'alarm' : tab), [catalog, q, tab]);
+  const guideHits = useMemo(() => {
+    const w = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return guides.filter((g) => w.every((x) => `${g.titleHe} ${g.titleEn} ${g.introHe}`.toLowerCase().includes(x)));
+  }, [guides, q]);
+
+  if (guide) {
+    return (
+      <div className="enter">
+        <TopBar title="איך עושים" onBack={() => setGuide(null)} />
+        <div className="px-4 pt-4 space-y-3"><GuideView key={guide.id} g={guide} load={loadImages} onClose={() => setGuide(null)} /><SafetyNote /></div>
+      </div>
+    );
+  }
   const pending = catalog.items.filter((i) => i.status !== 'verified').length;
 
   if (open) {
@@ -117,16 +225,29 @@ export function Hmi({ catalog, onBack, onBurner, loadImages }: { catalog: HmiCat
       <div className="px-4 pt-4 space-y-3">
         <p className="text-sm text-mute">לוח ההפעלה של הדוד: <Ltr>Weintek MT8090XE</Ltr> + <Ltr>PLC</Ltr>, לפי ספר ההפעלה של <Ltr>UNICAL DE 3 8000</Ltr>.</p>
         {pending > 0 && <p className="text-[13px] text-steam">{pending} תרגומים עדיין לא אושרו על ידי מני, ומסומנים כך. הנוסח מהספר מופיע מתחת לכל הסבר.</p>}
-        <div role="tablist" className="grid grid-cols-3 gap-1 bg-card border border-line rounded-2xl p-1">
+        <div role="tablist" className="grid grid-cols-4 gap-1 bg-card border border-line rounded-2xl p-1">
           {TABS.map(([k, label]) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
               className={`min-h-11 rounded-xl text-sm font-bold ${tab === k ? 'bg-accent text-white' : 'text-mute'}`}>{label}</button>
           ))}
         </div>
         <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="חיפוש ב־HMI"
-          placeholder={tab === 'alarm' ? 'מילה מההודעה בפאנל, למשל WATER LEVEL' : 'חיפוש לפי שם'}
+          placeholder={tab === 'guide' ? 'מה רוצים לעשות? למשל מפלס, 72' : tab === 'alarm' ? 'מילה מההודעה בפאנל, למשל WATER LEVEL' : 'חיפוש לפי שם'}
           className="w-full h-12 px-4 rounded-xl bg-card border border-line outline-none focus:border-accent" />
-        {res.kind === 'refer' ? (
+        {tab === 'guide' ? (
+          guideHits.length === 0 ? <Card><p className="text-mute">לא נמצא מדריך מתאים. נסה מילה אחרת.</p></Card> : (
+            <ul className="space-y-2">
+              {guideHits.map((g) => (
+                <li key={g.id}>
+                  <button onClick={() => { setGuide(g); window.scrollTo(0, 0); }} className="w-full text-start bg-card border border-line rounded-xl px-4 py-3 hover:border-accent">
+                    <div className="flex items-start justify-between gap-2"><span className="font-bold">{g.titleHe}</span>{g.status === 'verified' ? <Tag tone="ok">אומת</Tag> : <Tag tone="steam">טרם נבדק</Tag>}</div>
+                    <div className="text-[13px] text-mute mt-1">{g.steps.length} צעדים עם תמונות · עמוד <Ltr>{g.printedPage}</Ltr></div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : res.kind === 'refer' ? (
           <Card className="border-warn/50 space-y-1">
             <p className="font-bold">בקשה לפעולה בציוד</p>
             <p className="text-sm">האפליקציה לא מנחה לאפס, לגשר או לשנות הגדרות. פנה לאיש מוסמך ופעל לפי נוהל האתר. אפשר לתעד את האירוע ביומן.</p>
