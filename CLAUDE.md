@@ -1,5 +1,7 @@
 # CLAUDE.md – Burner Service Pro
 
+> **This is the PUBLIC code repository.** It is generated from the private repository with `scripts/export_public.sh`. Make changes in the private repository and export again; never add manuals, `content/`, seeds or `src/private/` here.
+
 Field assistant in Hebrew for operators and technicians of steam-boiler burner controllers. Pilot: one boiler, one controller (LAMTEC ETAMATIC OEM family, exact variant pending). Owner and professional authority: Meni.
 The product spec is `BURNER_SERVICE_PRO_SPEC.md`. Gate documents live in `docs/` (Gate 1: `GATE1_SCOPE.md`).
 
