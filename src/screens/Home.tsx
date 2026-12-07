@@ -41,6 +41,7 @@ export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel,
               <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3s5 5 5 10a5 5 0 01-10 0c0-2 1-4 2-5 0 2 1 3 2 3 0-3 1-6 1-8z" /></svg>
             </div>
             <div>
+              <div className="text-[13px] font-bold text-steam">בקר להבה · <bdi dir="ltr">LAMTEC ETAMATIC</bdi></div>
               <div className="text-xl font-extrabold">יש תקלה</div>
               <div className="text-sm text-slate-300">הקלד את הקוד מהצג, תעד מה ראית וקבל סיכום לטכנאי</div>
             </div>
