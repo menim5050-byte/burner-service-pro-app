@@ -120,8 +120,8 @@ export function SafetyNote() {
 
 const OWNER_PHONE = '0528280234';
 /** Footer on every screen (Meni, 8.12.2026): his copyright on the app and its translations, and an "about" window. */
-/** Demo video (demo data only), public with the site: <site>/demo.mp4. */
-const DEMO_VIDEO = `${import.meta.env.BASE_URL}demo.mp4`;
+/** Demo video (demo data only), public with the site: <site>/demo.html plays demo.mp4 full screen. */
+const DEMO_VIDEO = `${import.meta.env.BASE_URL}demo.html`;
 
 export function Footer() {
   const [open, setOpen] = useState(false);

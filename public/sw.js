@@ -30,7 +30,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
   // The demo video (opened directly, played with range requests): straight to the network.
-  if (/\.mp4$/i.test(url.pathname)) return;
+  if (/\.mp4$|\/demo\.html$/i.test(url.pathname)) return;
   if (req.mode === 'navigate') {
     e.respondWith((async () => {
       try {
