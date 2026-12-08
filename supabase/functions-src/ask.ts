@@ -6,9 +6,11 @@
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import mmtGaps from '../../src/hmi/gaps-mmt.json';
+import hmiGaps from '../../src/hmi/gaps.json';
+import rwfGaps from '../../src/hmi/gaps-rwf.json';
 import {
-  ANSWER_SCHEMA, MODEL, QUESTION_MAX, REFER_TEXT, lamtecCatalog, mmtCatalog, needsReferral, systemPrompt, validateAnswer,
-  type AskAnswer, type AskTopic, type Catalog, type CodeRow, type MmtEntryRow, type MmtGuideRow,
+  ANSWER_SCHEMA, MODEL, QUESTION_MAX, REFER_TEXT, allCatalog, bookCatalog, lamtecCatalog, needsReferral, systemPrompt, validateAnswer,
+  type AskAnswer, type AskTopic, type Catalog, type CodeRow, type BookEntryRow, type BookGuideRow,
 } from '../../src/ai/core';
 
 declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: Request) => Response | Promise<Response>): void };
@@ -30,8 +32,8 @@ Deno.serve(async (req) => {
   let topic: AskTopic; let question: string;
   try {
     const b = await req.json() as { topic?: unknown; question?: unknown };
-    if (b.topic !== 'mmt' && b.topic !== 'lamtec') return json({ error: 'topic' }, 400);
-    topic = b.topic;
+    topic = (b.topic ?? 'all') as AskTopic;
+    if (!['all', 'mmt', 'lamtec', 'hmi', 'rwf'].includes(topic)) return json({ error: 'topic' }, 400);
     question = typeof b.question === 'string' ? b.question.replace(/\s+/g, ' ').trim() : '';
   } catch { return json({ error: 'body' }, 400); }
   if (question.length < 2 || question.length > QUESTION_MAX) return json({ error: 'length' }, 400);
@@ -60,19 +62,23 @@ Deno.serve(async (req) => {
 
   // Verified content only, read with the user's sign-in.
   let catalog: Catalog;
-  if (topic === 'mmt') {
-    const [g, e] = await Promise.all([
-      db.from('hmi_guides').select('id,title_he,intro_he,warning_he,steps,printed_page').eq('source_document_id', 'S5').eq('published', true).in('status', VISIBLE).order('sort'),
-      db.from('hmi_entries').select('id,kind,title_he,body_he,effect_he,printed_page').eq('source_document_id', 'S5').eq('published', true).in('status', VISIBLE).order('id'),
-    ]);
-    if (g.error || e.error) { await db.rpc('ai_refund_quota'); return json({ error: 'content' }, 502); }
-    catalog = mmtCatalog(g.data as MmtGuideRow[], e.data as MmtEntryRow[], mmtGaps as string[]);
-  } else {
-    const c = await db.from('fault_codes').select('id,canonical_code,original_text,explanation_he,printed_page,fault_code_checks(text_he)')
-      .eq('published', true).in('status', VISIBLE).order('canonical_code');
-    if (c.error) { await db.rpc('ai_refund_quota'); return json({ error: 'content' }, 502); }
-    catalog = lamtecCatalog(c.data as unknown as CodeRow[], question);
-  }
+  const GAPS = { mmt: mmtGaps, hmi: hmiGaps, rwf: rwfGaps } as Record<'mmt' | 'hmi' | 'rwf', string[]>;
+  const DOC_TOPIC: Record<string, 'mmt' | 'hmi' | 'rwf'> = { S5: 'mmt', S2: 'hmi', S4: 'rwf' };
+  const [g, e, c] = await Promise.all([
+    topic === 'lamtec' ? null : db.from('hmi_guides').select('id,title_he,intro_he,warning_he,steps,printed_page,source_document_id').eq('published', true).in('status', VISIBLE).order('sort').order('id'),
+    topic === 'lamtec' ? null : db.from('hmi_entries').select('id,kind,title_he,body_he,effect_he,printed_page,source_document_id').eq('published', true).in('status', VISIBLE).order('id'),
+    topic === 'all' || topic === 'lamtec' ? db.from('fault_codes').select('id,canonical_code,original_text,explanation_he,printed_page,fault_code_checks(text_he)').eq('published', true).in('status', VISIBLE).order('canonical_code') : null,
+  ]);
+  if (g?.error || e?.error || c?.error) { await db.rpc('ai_refund_quota'); return json({ error: 'content' }, 502); }
+  const rowsOf = (t: 'mmt' | 'hmi' | 'rwf') => ({
+    guides: ((g?.data ?? []) as (BookGuideRow & { source_document_id: string })[]).filter((x) => DOC_TOPIC[x.source_document_id] === t),
+    entries: ((e?.data ?? []) as (BookEntryRow & { source_document_id: string })[]).filter((x) => DOC_TOPIC[x.source_document_id] === t),
+    gaps: GAPS[t],
+  });
+  const codes = (c?.data ?? []) as unknown as CodeRow[];
+  if (topic === 'all') catalog = allCatalog({ mmt: rowsOf('mmt'), hmi: rowsOf('hmi'), rwf: rowsOf('rwf') }, codes, question);
+  else if (topic === 'lamtec') catalog = lamtecCatalog(codes, question);
+  else { const r = rowsOf(topic); catalog = bookCatalog(topic, r.guides, r.entries, r.gaps); }
   if (catalog.ids.size === 0) { await db.rpc('ai_refund_quota'); return json({ error: 'content' }, 502); }
 
   try {
@@ -85,9 +91,9 @@ Deno.serve(async (req) => {
       output_config: { effort: 'medium', format: { type: 'json_schema', schema: ANSWER_SCHEMA } },
       system: [
         { type: 'text', text: systemPrompt(topic) },
-        { type: 'text', text: `CATALOG\n${catalog.text}`, cache_control: { type: 'ephemeral' } },
+        { type: 'text', text: `CATALOG\n${catalog.text}`, cache_control: { type: 'ephemeral', ttl: '1h' } },
       ],
-      messages: [{ role: 'user', content: `שאלת הטכנאי:\n${question}` }],
+      messages: [{ role: 'user', content: `${catalog.detail ? `${catalog.detail}\n\n` : ''}שאלת הטכנאי:\n${question}` }],
     } as never) as unknown as { stop_reason: string; content: { type: string; text?: string }[]; usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }; model: string };
 
     const inT = res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + (res.usage.cache_creation_input_tokens ?? 0);

@@ -22,6 +22,10 @@ export const emptyInput = (rawText = ''): UserInput => ({
   rawText, displayKind: 'unknown', stage: 'unknown', fieldReports: [], hypotheses: [],
 });
 
+const EMPTY: HmiCatalog = { contentVersion: '', items: [], gaps: [] };
+/** Words without any digit cannot be a display code: with the assistant on, they go to the assistant (Meni, 8.12.2026). */
+export const isFreeQuestion = (raw: string) => /[\u0590-\u05FF]/.test(raw) && !/\d/.test(raw) && raw.trim().split(/\s+/).length >= 2;
+
 const LOG_KEY = 'bsp-demo-log';
 function loadLog(): LogEntry[] {
   try { return JSON.parse(localStorage.getItem(LOG_KEY) ?? '[]') as LogEntry[]; } catch { return []; }
@@ -86,6 +90,8 @@ export default function App({ env }: { env: AppEnv }) {
 
   const startFault = (raw = '') => { setInput(emptyInput(raw)); go('fault'); };
   const searchNow = (raw: string) => { setInput(emptyInput(raw)); go('result'); };
+  const [askQ, setAskQ] = useState('');
+  const homeSearch = (raw: string) => { if (env.ask && isFreeQuestion(raw)) { setAskQ(raw.trim()); go('ask'); } else searchNow(raw); };
 
   const save = async (requestId: string) => {
     if (env.saveEvent) { await env.saveEvent(requestId, input, decision); refreshLog(); return; }
@@ -100,7 +106,7 @@ export default function App({ env }: { env: AppEnv }) {
       {env.banner}
       {screen === 'home' && (
         <Home siteName={env.siteName} sitePhone={env.sitePhone} unitTag={env.unitTag} unitLabel={unitLabel} onUnit={() => setUnitOpen(true)} onFault={() => startFault()} onLearn={() => go('learn')}
-          onSearch={searchNow} recent={log.slice(0, 3)} onLog={() => go('log')} onHmi={() => go('hmi')} onRwf={() => go('rwf')} onMmt={env.mmt ? () => go('mmt') : undefined} onAsk={env.ask ? () => go('ask') : undefined} />
+          onSearch={homeSearch} recent={log.slice(0, 3)} onLog={() => go('log')} onHmi={() => go('hmi')} onRwf={() => go('rwf')} onMmt={env.mmt ? () => go('mmt') : undefined} onAsk={env.ask ? () => { setAskQ(''); go('ask'); } : undefined} />
       )}
       {screen === 'fault' && (
         <FaultFlow input={input} setInput={setInput} onBack={back} onDone={() => go('result')} />
@@ -117,7 +123,7 @@ export default function App({ env }: { env: AppEnv }) {
       {screen === 'mmt' && <Hmi book={MMT_BOOK} catalog={env.mmt ?? { contentVersion: '', items: [], gaps: [] }} onBack={back} onBurner={home} loadImages={env.loadHmiImages} />}
       {screen === 'rwf' && <Hmi book={RWF_BOOK} catalog={env.rwf ?? { contentVersion: '', items: [], gaps: [] }} onBack={back} onBurner={home} loadImages={env.loadHmiImages} />}
       {screen === 'ask' && env.ask && (
-        <Ask ask={env.ask} catalog={env.catalog} mmt={env.mmt ?? { contentVersion: '', items: [], gaps: [] }} loadImages={env.loadHmiImages} onBack={back} onCode={searchNow} />
+        <Ask key={askQ} ask={env.ask} catalog={env.catalog} books={{ mmt: env.mmt ?? EMPTY, hmi: env.hmi, rwf: env.rwf ?? EMPTY }} loadImages={env.loadHmiImages} onBack={back} onCode={searchNow} onHome={home} initialQuestion={askQ} />
       )}
       {screen === 'sources' && env.admin && <div className="px-4 pt-2">{env.admin}</div>}
       {screen === 'sources' && env.onSignOut && (

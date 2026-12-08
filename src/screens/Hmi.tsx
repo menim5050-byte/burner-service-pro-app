@@ -179,7 +179,7 @@ function Screens({ cat, i, load }: { cat: HmiCatalog; i: HmiItem; load: (from: n
   );
 }
 
-function Detail({ i, onBurner, cat, loadImages }: { i: HmiItem; onBurner: () => void; cat: HmiCatalog; loadImages?: ((from: number, to: number) => Promise<HmiImage[]>) | undefined }) {
+export function Detail({ i, onBurner, cat, loadImages }: { i: HmiItem; onBurner: () => void; cat: HmiCatalog; loadImages?: ((from: number, to: number) => Promise<HmiImage[]>) | undefined }) {
   const book = useContext(Book);
   const he = showHebrew(i);
   const sec = i.kind === 'page' ? `§${i.section}` : book.sectionOf ? book.sectionOf(i) : book.doc === 'S2' ? (i.kind === 'alarm' ? '§6' : '§4.7')

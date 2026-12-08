@@ -2,20 +2,30 @@
 // pointing at items that are already verified. Every pointed item is rendered HERE from the app's own verified copy
 // (text, book picture, page). Only short connecting notes come from the AI, shown apart and labelled.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { AskAnswer, AskBlock, AskTopic } from '../ai/core';
+import { REFER_TEXT, type AskAnswer, type AskBlock, type AskTopic } from '../ai/core';
 import type { CatalogSnapshot } from '../engine/types';
-import { MMT_BOOK } from '../hmi/screens';
+import { HMI_BOOK, MMT_BOOK, RWF_BOOK, SHOW_WITH, type BookConfig } from '../hmi/screens';
 import type { HmiCatalog, HmiImage } from '../hmi/types';
 import { Accordion, Btn, Card, Choice, Ltr, SourceChip, Tag, TopBar } from '../ui/parts';
-import { BidiText, Book, BookImage } from './Hmi';
+import { BidiText, Book, BookImage, Detail } from './Hmi';
 import { BookChecks } from './Result';
 
 type Loader = (from: number, to: number) => Promise<HmiImage[]>;
 
-const TOPICS: { id: AskTopic; label: ReactNode; sub: string; examples: string[] }[] = [
-  { id: 'mmt', label: <>מד המפלס (<Ltr>MMT 452</Ltr>)</>, sub: 'כיול, נורית, לחצנים', examples: ['איך מכיילים את מד המפלס?', 'הנורית אדומה, מה זה אומר?', 'לחצתי על MODE ולא קורה כלום'] },
-  { id: 'lamtec', label: <>קודי תקלה (<Ltr>LAMTEC</Ltr>)</>, sub: 'מה אומר הקוד ומה הספר אומר לבדוק', examples: ['מופיע H009 בצג', 'מה זה 603?', 'הלהבה לא נדלקת, איזה קוד זה יכול להיות?'] },
-];
+/** Questions a technician might ask, one from each book. */
+const EXAMPLES = ['איך רואים את פעילות המבער?', 'איך מכיילים את מד המפלס?', 'מופיע H009 בצג', 'איך עוברים להפעלה ידנית בבקר העומס?', 'איך עושים איפוס 72 שעות?'];
+type BookTopic = 'mmt' | 'hmi' | 'rwf';
+const BOOKS: Record<BookTopic, BookConfig> = { mmt: MMT_BOOK, hmi: HMI_BOOK, rwf: RWF_BOOK };
+export type AskBooks = Record<BookTopic, HmiCatalog>;
+/** The book module that holds a step or item id. */
+function bookOf(books: AskBooks, ref: string): BookTopic | null {
+  const [kind, ...rest] = ref.split(':');
+  const id = kind === 'step' ? rest.slice(0, -1).join(':') : rest.join(':');
+  for (const t of ['hmi', 'rwf', 'mmt'] as const) {
+    if (kind === 'step' ? books[t].guides?.some((g) => g.id === id) : books[t].items.some((i) => i.id === id)) return t;
+  }
+  return null;
+}
 
 const STATUS: Record<AskAnswer['status'], { label: string; tone: 'ok' | 'mute' | 'accent' | 'steam' }> = {
   answered: { label: 'מתוך ספר היצרן', tone: 'ok' },
@@ -33,22 +43,20 @@ const ERRORS: Record<string, string> = {
   failed: 'משהו השתבש. נסה שוב.',
 };
 
-export function Ask({ ask, catalog, mmt, loadImages, onBack, onCode }: {
+export function Ask({ ask, catalog, books, loadImages, onBack, onCode, onHome, initialQuestion = '' }: {
   ask: (topic: AskTopic, question: string) => Promise<AskAnswer>;
-  catalog: CatalogSnapshot; mmt: HmiCatalog; loadImages?: Loader | undefined; onBack: () => void; onCode: (code: string) => void;
+  catalog: CatalogSnapshot; books: AskBooks; loadImages?: Loader | undefined; onBack: () => void; onCode: (code: string) => void; onHome: () => void; initialQuestion?: string;
 }) {
-  const [topic, setTopic] = useState<AskTopic | null>(null);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(initialQuestion);
   const [st, setSt] = useState<{ s: 'idle' } | { s: 'busy' } | { s: 'error'; msg: string } | { s: 'ok'; a: AskAnswer; q: string }>({ s: 'idle' });
-  const t = TOPICS.find((x) => x.id === topic);
   const result = useRef<HTMLDivElement>(null);
   // The answer opens below the form: bring it into view when it arrives.
   useEffect(() => { if (st.s !== 'idle') result.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [st.s]);
 
   const send = (question: string) => {
-    if (!topic || !question.trim()) return;
+    if (!question.trim()) return;
     setSt({ s: 'busy' });
-    ask(topic, question.trim())
+    ask('all', question.trim())
       .then((a) => setSt({ s: 'ok', a, q: question.trim() }))
       .catch((e: unknown) => setSt({ s: 'error', msg: ERRORS[e instanceof Error ? e.message : ''] ?? ERRORS.failed! }));
   };
@@ -58,21 +66,17 @@ export function Ask({ ask, catalog, mmt, loadImages, onBack, onCode }: {
       <TopBar title="שאל את העוזר" onBack={onBack} />
       <div className="px-4 pt-4 space-y-4">
         <Card className="space-y-1">
-          <p className="leading-relaxed">כתוב שאלה במילים שלך. העוזר עונה <b>רק מתוך ספרי היצרן</b> שבאפליקציה, ומציג כל צעד כמו שהוא בספר, עם התמונה ומספר העמוד.</p>
+          <p className="leading-relaxed">כתוב שאלה במילים שלך. העוזר מחפש בעצמו בכל ארבעת הספרים (לוח הדוד, בקר העומס, בקר המבער ומד המפלס), עונה <b>רק מתוך ספרי היצרן</b>, ומציג כל צעד כמו שהוא בספר, עם התמונה ומספר העמוד.</p>
           <p className="text-[13px] text-mute">פיילוט · צריך קליטה · עד 20 שאלות ביום</p>
+          {initialQuestion && <p className="text-sm text-accent">מה שכתבת בחיפוש הוא שאלה, לא קוד, אז העברנו אותה לעוזר.</p>}
         </Card>
 
-        <div className="space-y-2">
-          <h2 className="font-bold">על מה השאלה?</h2>
-          {TOPICS.map((x) => <Choice key={x.id} label={x.label} sub={x.sub} selected={topic === x.id} onClick={() => { setTopic(x.id); setSt({ s: 'idle' }); }} />)}
-        </div>
-
-        {t && (
+        {(
           <form onSubmit={(e) => { e.preventDefault(); send(q); }} className="space-y-2">
             <textarea value={q} onChange={(e) => setQ(e.target.value)} maxLength={500} rows={3} placeholder="למשל: איך מכיילים את מד המפלס?"
               className="w-full bg-card border border-line rounded-2xl p-3 outline-none focus:border-accent placeholder:text-slate-500" aria-label="השאלה" />
             <div className="flex flex-wrap gap-2">
-              {t.examples.map((ex) => (
+              {EXAMPLES.map((ex) => (
                 <button key={ex} type="button" onClick={() => { setQ(ex); send(ex); }} className="min-h-11 px-3 rounded-full border border-line bg-card2 text-sm text-start">
                   <BidiText text={ex} />
                 </button>
@@ -85,14 +89,14 @@ export function Ask({ ask, catalog, mmt, loadImages, onBack, onCode }: {
         <div ref={result} className="scroll-mt-16" />
         {st.s === 'busy' && <Card><div className="h-5 w-2/3 rounded bg-card2 animate-pulse" /><div className="h-5 w-1/2 rounded bg-card2 animate-pulse mt-3" /><p className="text-sm text-mute mt-3">מחפש בספר. זה לוקח בערך 5 עד 20 שניות.</p></Card>}
         {st.s === 'error' && <Card className="border-steam/40"><p>{st.msg}</p></Card>}
-        {st.s === 'ok' && <AnswerView a={st.a} q={st.q} catalog={catalog} mmt={mmt} loadImages={loadImages} onCode={onCode} />}
+        {st.s === 'ok' && <AnswerView a={st.a} q={st.q} catalog={catalog} books={books} loadImages={loadImages} onCode={onCode} onHome={onHome} />}
       </div>
     </div>
   );
 }
 
-function AnswerView({ a, q, catalog, mmt, loadImages, onCode }: {
-  a: AskAnswer; q: string; catalog: CatalogSnapshot; mmt: HmiCatalog; loadImages?: Loader | undefined; onCode: (code: string) => void;
+function AnswerView({ a, q, catalog, books, loadImages, onCode, onHome }: {
+  a: AskAnswer; q: string; catalog: CatalogSnapshot; books: AskBooks; loadImages?: Loader | undefined; onCode: (code: string) => void; onHome: () => void;
 }) {
   const s = STATUS[a.status];
   const hasNote = a.blocks.some((b) => b.kind === 'note');
@@ -104,9 +108,13 @@ function AnswerView({ a, q, catalog, mmt, loadImages, onCode }: {
       </div>
       {a.status === 'not_in_book' && !hasNote && <Note text="התשובה לא מופיעה בספרים שבאפליקציה. זה נעשה רק לפי נוהל האתר ועל ידי איש מוסמך." />}
       {a.status === 'error' && <Card><p>לא הצלחתי לענות על השאלה הזו. נסה לנסח אחרת, או חפש במסכים הרגילים.</p></Card>}
-      <Book.Provider value={MMT_BOOK}>
-        {a.blocks.map((b, k) => <BlockView key={k} b={b} catalog={catalog} mmt={mmt} loadImages={loadImages} onCode={onCode} />)}
-      </Book.Provider>
+      {a.status === 'refer' && <Card className="border-accent/50"><p className="font-bold">{REFER_TEXT}</p></Card>}
+      {a.blocks.map((b, k) => {
+        if (b.kind === 'note' && b.text === REFER_TEXT) return null;
+        const t = b.kind === 'ref' ? bookOf(books, b.ref) : null;
+        const view = <BlockView key={k} b={b} catalog={catalog} book={t ? books[t] : books.mmt} loadImages={loadImages} onCode={onCode} onHome={onHome} />;
+        return t ? <Book.Provider key={k} value={BOOKS[t]}>{view}</Book.Provider> : view;
+      })}
       {(a.status === 'answered' || a.status === 'refer') && (
         <Card className="border-warn/50"><p className="text-sm leading-relaxed">כל עבודה על הדוד, המבער והבקרים נעשית רק על ידי בעל מקצוע מוסמך, לפי נוהל האתר והיצרן.</p></Card>
       )}
@@ -124,14 +132,14 @@ function Note({ text }: { text: string }) {
   );
 }
 
-function BlockView({ b, catalog, mmt, loadImages, onCode }: {
-  b: AskBlock; catalog: CatalogSnapshot; mmt: HmiCatalog; loadImages?: Loader | undefined; onCode: (code: string) => void;
+function BlockView({ b, catalog, book, loadImages, onCode, onHome }: {
+  b: AskBlock; catalog: CatalogSnapshot; book: HmiCatalog; loadImages?: Loader | undefined; onCode: (code: string) => void; onHome: () => void;
 }) {
   if (b.kind === 'note') return <Note text={b.text} />;
   const [kind, ...rest] = b.ref.split(':');
   if (kind === 'step') {
     const n = Number(rest[rest.length - 1]); const gid = rest.slice(0, -1).join(':');
-    const g = mmt.guides?.find((x) => x.id === gid); const step = g?.steps[n - 1];
+    const g = book.guides?.find((x) => x.id === gid); const step = g?.steps[n - 1];
     if (!g || !step) return null;
     return (
       <Card className="space-y-3">
@@ -140,22 +148,16 @@ function BlockView({ b, catalog, mmt, loadImages, onCode }: {
           <span className="shrink-0 w-9 h-9 rounded-full bg-accent text-white font-extrabold grid place-items-center">{n}</span>
           <p className="text-lg leading-relaxed"><BidiText text={step.he} /></p>
         </div>
+        {step.image && loadImages && SHOW_WITH[step.image] && <BookImage id={SHOW_WITH[step.image]!} load={loadImages} />}
         {step.image && loadImages && <BookImage id={step.image} load={loadImages} />}
         <SourceChip s={{ documentId: g.documentId, section: `§${g.section}`, printedPage: step.page, pdfPage: step.page + (g.pdfPage - g.printedPage), kind: 'code_definition' }} />
       </Card>
     );
   }
   if (kind === 'item') {
-    const i = mmt.items.find((x) => x.id === rest.join(':'));
+    const i = book.items.find((x) => x.id === rest.join(':'));
     if (!i) return null;
-    return (
-      <Card className="space-y-2">
-        <div className="text-lg font-extrabold"><BidiText text={i.titleHe || i.titleEn} /></div>
-        {i.bodyHe && <p className="leading-relaxed"><BidiText text={i.bodyHe} /></p>}
-        {i.effectHe && <p className="leading-relaxed"><b>מה עושים: </b><BidiText text={i.effectHe} /></p>}
-        <SourceChip s={{ documentId: i.documentId, section: MMT_BOOK.sectionOf?.(i) ?? '', printedPage: i.printedPage, pdfPage: i.pdfPage, kind: 'code_definition' }} />
-      </Card>
-    );
+    return <Detail i={i} cat={book} loadImages={loadImages} onBurner={onHome} />;
   }
   if (kind === 'code') {
     const r = catalog.records.find((x) => x.recordId === rest.join(':'));

@@ -8,6 +8,21 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 // src/hmi/gaps-mmt.json
 var gaps_mmt_default = ['חסר בספר: איך מביאים את הדוד למצב "ריק" (האלקטרודה כולה מחוץ למים) ולמצב "מלא" (האלקטרודה כולה במים). זה נעשה רק לפי נוהל האתר ועל ידי איש מוסמך.', "החוברת היא לדגם 452_5xy. עדיין לא אומת שהבדיקה בדוד שלכם היא מהדגם הזה (צריך צילום של התווית).", "החוברת באיטלקית. התרגום לעברית נעשה על ידינו מהטקסט המקורי, שמוצג מתחת לכל פריט.", "חסר בספר: אורך הבדיקה שלכם (נדרש כדי לדעת מה זה 5% מאורך הבדיקה)."];
 
+// src/hmi/gaps.json
+var gaps_default = [
+  `חסר בספר: התראות 72 שעות מפנות ל"פסקה 4.9", אבל הנוהל מופיע בפועל ב־4.6.1 (עמ' 38).`,
+  "חסר בספר: תוכן העניינים מציין עמודים (למשל 73 לרשימת ההתראות) שאינם תואמים את הקובץ (59). המספרים באפליקציה לפי הקובץ.",
+  "לא אומת: שספר זה (DE 3 8000) מתאים לדוד בפיילוט.",
+  `חסר בספר: לשדות "Boiler Top Blowdown" ו־"Intermittence Top Boiler Blowdown" (עמ' 48) יש בספר אותו תיאור בדיוק. ההבדל ביניהם לא מוסבר.`
+];
+
+// src/hmi/gaps-rwf.json
+var gaps_rwf_default = [
+  "חסר בספר: הסיומת CB במספר הדגם שעל התווית (RWF55.50A9CB) לא מוסברת. הספר מתאר את RWF55.50A9.",
+  "הספר מתאר תוכנה בגרסה XXX.01.01. את הגרסה בבקר בודקים לפי סעיף 6.7.",
+  "הערכים בספר הם ברירות מחדל של היצרן, לא ההגדרות של הדוד שלכם."
+];
+
 // src/engine/phrases.ts
 var LETTER_BOUNDARY_BEFORE = "(?<![\\p{L}])";
 var LETTER_BOUNDARY_AFTER = "(?![\\p{L}])";
@@ -95,14 +110,19 @@ function findForbidden(text) {
 }
 
 // src/ai/core.ts
+var BOOK_HEADER = {
+  mmt: "ספר: M.M.T. 452 (בדיקת מפלס קיבולית), חוברת הכיול, עמודים 4-5.",
+  hmi: "ספר: UNICAL DE 3 8000, הוראות הפעלה של לוח הדוד (HMI, Weintek MT8090XE + PLC), 00340127.",
+  rwf: "ספר: Siemens RWF55, בקר העומס של המבער (בדוד: RWF55.50A9CB, בלי Profibus), CC1U7867en."
+};
 var QUESTION_MAX = 500;
 var MODEL = "claude-opus-5-5";
 var REFER_TEXT = "פעולה בציוד נעשית רק על ידי איש שירות מוסמך, לפי נוהל האתר. אפשר לתעד את השאלה.";
 var stepRef = (guide, n) => `step:${guide}:${n}`;
 var oneLine = (s) => (s ?? "").replace(/\s+/g, " ").trim();
-function mmtCatalog(guides, entries, gaps) {
+function bookCatalog(topic, guides, entries, gaps) {
   const ids = /* @__PURE__ */ new Set();
-  const out = ["ספר: M.M.T. 452 (בדיקת מפלס קיבולית), חוברת הכיול, עמודים 4-5.", ""];
+  const out = [BOOK_HEADER[topic], ""];
   for (const g of guides) {
     out.push(`מדריך: ${oneLine(g.title_he)} (עמ' ${g.printed_page})`);
     if (g.intro_he) out.push(`  פתיחה: ${oneLine(g.intro_he)}`);
@@ -143,25 +163,42 @@ function lamtecCatalog(rows, question, maxDetailed = 6) {
     const words = stems(`${r.explanation_he} ${r.fault_code_checks?.text_he ?? ""} ${r.original_text}`);
     return words.filter((w) => qs.has(w)).length;
   };
-  const detailed = new Set([...rows].map((r) => ({ r, s: score(r) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, maxDetailed).map((x) => x.r.id));
-  const out = ["ספר: LAMTEC ETAMATIC OEM, פרק 10.4 קודי תקלה. כל שורה: מזהה, הקוד בצג, הטקסט באנגלית מהספר, עמוד.", ""];
+  const out = ["ספר: LAMTEC ETAMATIC OEM (בקר המבער), פרק 10.4 קודי תקלה. כל שורה: מזהה, הקוד בצג, הטקסט באנגלית מהספר, עמוד.", ""];
   for (const r of rows) {
     const id = `code:${r.id}`;
     ids.add(id);
     out.push(`[${id}] ${r.canonical_code} | ${oneLine(r.original_text)} | עמ' ${r.printed_page}`);
-    if (detailed.has(r.id)) {
-      out.push(`  בעברית: ${oneLine(r.explanation_he)}`);
-      if (r.fault_code_checks?.text_he) out.push(`  מה הספר אומר לבדוק: ${oneLine(r.fault_code_checks.text_he).slice(0, 900)}`);
-    }
   }
-  return { text: out.join("\n"), ids };
+  const detail = [...rows].map((r) => ({ r, s: score(r) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, maxDetailed).map(({ r }) => [
+    `[code:${r.id}] ${r.canonical_code} בעברית: ${oneLine(r.explanation_he)}`,
+    ...r.fault_code_checks?.text_he ? [`  מה הספר אומר לבדוק: ${oneLine(r.fault_code_checks.text_he).slice(0, 900)}`] : []
+  ].join("\n"));
+  return { text: out.join("\n"), ids, detail: detail.length ? `פרטים על קודי LAMTEC שאולי קשורים לשאלה:
+${detail.join("\n")}` : "" };
+}
+function allCatalog(books, codes, question) {
+  const parts = ["hmi", "rwf", "mmt"].map((t) => bookCatalog(t, books[t].guides, books[t].entries, books[t].gaps));
+  const l = lamtecCatalog(codes, question);
+  const ids = /* @__PURE__ */ new Set([...parts.flatMap((c) => [...c.ids]), ...l.ids]);
+  return { text: [...parts.map((c) => c.text), l.text].join("\n\n════════\n\n"), ids, detail: l.detail ?? "" };
 }
 var MMT_ALLOWED = /(?<![\p{L}])(?:לכוון|להפעיל|להדליק)(?![\p{L}])/gu;
+var BYPASS = /(?<![\p{L}])(?:גישור|לגשר|מגשרים|bypass|לעקוף|עקיפה|לנטרל|ניטרול|מנטרלים)(?![\p{L}])/iu;
+var RETURN = /(?<![\p{L}])(?:להחזיר|מחזירים|נחזיר)(?:\s+\S+){0,4}\s+(?:לעבודה|לפעולה|לשירות)(?![\p{L}])/iu;
+var SAFETY_TIME2 = /(?<![\p{L}])(?:זמן ה?בטיחות|safety time)(?![\p{L}])/iu;
 function needsReferral(topic, question) {
-  return isActionRequest(topic === "mmt" ? question.replace(MMT_ALLOWED, " ") : question);
+  if (topic === "lamtec") return isActionRequest(question);
+  if (topic === "mmt") return isActionRequest(question.replace(MMT_ALLOWED, " "));
+  return BYPASS.test(question) || RETURN.test(question) || SAFETY_TIME2.test(question) && isActionRequest(question);
 }
 function systemPrompt(topic) {
-  const what = topic === "mmt" ? "the calibration booklet of the M.M.T. 452 capacitive water-level probe of the boiler" : "the fault codes chapter (10.4) of the LAMTEC ETAMATIC OEM burner controller manual";
+  const what = {
+    all: "four manufacturer books of the same steam boiler: the boiler control panel (UNICAL DE 3 8000 HMI: alarms, settings, screens, trends, burner and pump status), the Siemens RWF55 burner load controller, the LAMTEC ETAMATIC OEM burner controller fault codes, and the M.M.T. 452 water-level probe calibration. Find the right book yourself; the technician does not say which one",
+    mmt: "the calibration booklet of the M.M.T. 452 capacitive water-level probe of the boiler",
+    lamtec: "the fault codes chapter (10.4) of the LAMTEC ETAMATIC OEM burner controller manual",
+    hmi: "the operating instructions of the boiler control panel (UNICAL DE 3 8000 HMI): alarms, settings, screens, trends, burner and pump status",
+    rwf: "the user manual of the Siemens RWF55 burner load controller: display, keys, set point, manual mode, parameters, messages"
+  }[topic];
   return [
     `You help field technicians of a steam boiler in Israel. You answer questions about ${what}.`,
     "You answer ONLY by choosing entries from the CATALOG. Every catalog entry was translated from the manufacturer book and checked. You never write technical content yourself.",
@@ -171,6 +208,7 @@ function systemPrompt(topic) {
     "Notes must never contain a technical fact, number, value, time, setting, cause or instruction that is not written in an entry you reference. When in doubt, leave the note out.",
     "For a procedure, reference every step of it in order. For a fault code, reference the code entry. Reference only what answers the question.",
     "Never suggest resetting, bridging, bypassing, changing safety times or any parameter, or returning the boiler to service.",
+    'If the question asks how to reset or unlock a burner fault or lockout, bridge or bypass anything, change a safety time, or return the boiler to service: status "refer"; you may reference the related fault code or alarm entry so the technician sees what the book says, but add no instructions. Operating procedures that are themselves catalog guides (for example the 72 h exemption on the panel) are normal answers.',
     'status "answered": the catalog answers the question. status "not_in_book": the catalog does not answer it (including what is listed as missing in the book); then add one note saying it is not in the book and is done only by an authorized person according to the site procedure, and reference related entries only if they truly help. status "out_of_scope": the question is not about this equipment; one short Hebrew note.',
     "The technician may write with spelling mistakes, slang or English words. Answer in Hebrew."
   ].join("\n");
@@ -180,7 +218,7 @@ var ANSWER_SCHEMA = {
   additionalProperties: false,
   required: ["status", "blocks"],
   properties: {
-    status: { type: "string", enum: ["answered", "not_in_book", "out_of_scope"] },
+    status: { type: "string", enum: ["answered", "not_in_book", "out_of_scope", "refer"] },
     blocks: {
       type: "array",
       items: {
@@ -195,7 +233,7 @@ var ANSWER_SCHEMA = {
 var NOTE_MAX = 300;
 function validateAnswer(raw, ids) {
   const r = raw ?? {};
-  let status = r.status === "answered" || r.status === "not_in_book" || r.status === "out_of_scope" ? r.status : "error";
+  let status = r.status === "answered" || r.status === "not_in_book" || r.status === "out_of_scope" || r.status === "refer" ? r.status : "error";
   if (status === "error") return { status, blocks: [] };
   const seen = /* @__PURE__ */ new Set();
   const blocks = [];
@@ -234,8 +272,8 @@ Deno.serve(async (req) => {
   let question;
   try {
     const b = await req.json();
-    if (b.topic !== "mmt" && b.topic !== "lamtec") return json({ error: "topic" }, 400);
-    topic = b.topic;
+    topic = b.topic ?? "all";
+    if (!["all", "mmt", "lamtec", "hmi", "rwf"].includes(topic)) return json({ error: "topic" }, 400);
     question = typeof b.question === "string" ? b.question.replace(/\s+/g, " ").trim() : "";
   } catch {
     return json({ error: "body" }, 400);
@@ -266,23 +304,28 @@ Deno.serve(async (req) => {
     return json({ ...a, left: left + 1 });
   }
   let catalog;
-  if (topic === "mmt") {
-    const [g, e] = await Promise.all([
-      db.from("hmi_guides").select("id,title_he,intro_he,warning_he,steps,printed_page").eq("source_document_id", "S5").eq("published", true).in("status", VISIBLE).order("sort"),
-      db.from("hmi_entries").select("id,kind,title_he,body_he,effect_he,printed_page").eq("source_document_id", "S5").eq("published", true).in("status", VISIBLE).order("id")
-    ]);
-    if (g.error || e.error) {
-      await db.rpc("ai_refund_quota");
-      return json({ error: "content" }, 502);
-    }
-    catalog = mmtCatalog(g.data, e.data, gaps_mmt_default);
-  } else {
-    const c = await db.from("fault_codes").select("id,canonical_code,original_text,explanation_he,printed_page,fault_code_checks(text_he)").eq("published", true).in("status", VISIBLE).order("canonical_code");
-    if (c.error) {
-      await db.rpc("ai_refund_quota");
-      return json({ error: "content" }, 502);
-    }
-    catalog = lamtecCatalog(c.data, question);
+  const GAPS = { mmt: gaps_mmt_default, hmi: gaps_default, rwf: gaps_rwf_default };
+  const DOC_TOPIC = { S5: "mmt", S2: "hmi", S4: "rwf" };
+  const [g, e, c] = await Promise.all([
+    topic === "lamtec" ? null : db.from("hmi_guides").select("id,title_he,intro_he,warning_he,steps,printed_page,source_document_id").eq("published", true).in("status", VISIBLE).order("sort").order("id"),
+    topic === "lamtec" ? null : db.from("hmi_entries").select("id,kind,title_he,body_he,effect_he,printed_page,source_document_id").eq("published", true).in("status", VISIBLE).order("id"),
+    topic === "all" || topic === "lamtec" ? db.from("fault_codes").select("id,canonical_code,original_text,explanation_he,printed_page,fault_code_checks(text_he)").eq("published", true).in("status", VISIBLE).order("canonical_code") : null
+  ]);
+  if (g?.error || e?.error || c?.error) {
+    await db.rpc("ai_refund_quota");
+    return json({ error: "content" }, 502);
+  }
+  const rowsOf = (t) => ({
+    guides: (g?.data ?? []).filter((x) => DOC_TOPIC[x.source_document_id] === t),
+    entries: (e?.data ?? []).filter((x) => DOC_TOPIC[x.source_document_id] === t),
+    gaps: GAPS[t]
+  });
+  const codes = c?.data ?? [];
+  if (topic === "all") catalog = allCatalog({ mmt: rowsOf("mmt"), hmi: rowsOf("hmi"), rwf: rowsOf("rwf") }, codes, question);
+  else if (topic === "lamtec") catalog = lamtecCatalog(codes, question);
+  else {
+    const r = rowsOf(topic);
+    catalog = bookCatalog(topic, r.guides, r.entries, r.gaps);
   }
   if (catalog.ids.size === 0) {
     await db.rpc("ai_refund_quota");
@@ -299,9 +342,11 @@ Deno.serve(async (req) => {
       system: [
         { type: "text", text: systemPrompt(topic) },
         { type: "text", text: `CATALOG
-${catalog.text}`, cache_control: { type: "ephemeral" } }
+${catalog.text}`, cache_control: { type: "ephemeral", ttl: "1h" } }
       ],
-      messages: [{ role: "user", content: `שאלת הטכנאי:
+      messages: [{ role: "user", content: `${catalog.detail ? `${catalog.detail}
+
+` : ""}שאלת הטכנאי:
 ${question}` }]
     });
     const inT = res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + (res.usage.cache_creation_input_tokens ?? 0);

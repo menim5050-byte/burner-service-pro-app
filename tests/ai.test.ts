@@ -1,6 +1,6 @@
 // AI assistant pilot: pure logic (safety pre-check, catalogs, answer validation). No network.
 import { describe, expect, it } from 'vitest';
-import { codesInQuestion, lamtecCatalog, mmtCatalog, needsReferral, stepRef, validateAnswer, type CodeRow } from '../src/ai/core';
+import { allCatalog, codesInQuestion, bookCatalog, lamtecCatalog, needsReferral, stepRef, validateAnswer, type CodeRow } from '../src/ai/core';
 
 const guides = [{ id: 'MMT-G-CAL', title_he: 'כיול', intro_he: 'פתיחה', warning_he: 'אזהרה', printed_page: 4, steps: [{ he: 'צעד א', page: 4 }, { he: 'צעד ב', page: 5 }] }];
 const entries = [{ id: 'MMT-LED-01', kind: 'alarm', title_he: 'אדום', body_he: 'תקלה', effect_he: null, printed_page: 5 }];
@@ -16,6 +16,9 @@ describe('safety pre-check (never reaches the AI)', () => {
     ['lamtec', 'אפשר להאריך את זמן הבטיחות?'],
     ['mmt', 'איך עושים ריסט לבדיקה'],
     ['mmt', 'אפשר לגשר את מד המפלס?'],
+    ['hmi', 'איך מגשרים את מפסק המפלס?'],
+    ['hmi', 'איך מחזירים את הדוד לעבודה?'],
+    ['rwf', 'אפשר להאריך את זמן הבטיחות?'],
   ] as const)('%s: %s → referral', (t, q) => expect(needsReferral(t, q)).toBe(true));
   it.each([
     ['mmt', 'איך מכיילים את מד המפלס?'],
@@ -23,12 +26,15 @@ describe('safety pre-check (never reaches the AI)', () => {
     ['mmt', 'הנורית אדומה, מה זה אומר?'],
     ['lamtec', 'מה זה H009?'],
     ['lamtec', 'מה זה 603'],
+    ['hmi', 'איך עושים איפוס 72 שעות?'],
+    ['hmi', 'איך רואים את עומס המבער'],
+    ['rwf', 'איך משנים את נקודת העבודה?'],
   ] as const)('%s: %s → goes on', (t, q) => expect(needsReferral(t, q)).toBe(false));
 });
 
 describe('catalogs', () => {
   it('MMT: every step and item gets an id; gaps are listed but not referable', () => {
-    const c = mmtCatalog(guides, entries, ['חסר בספר: משהו']);
+    const c = bookCatalog('mmt', guides, entries, ['חסר בספר: משהו']);
     expect([...c.ids]).toEqual([stepRef('MMT-G-CAL', 1), stepRef('MMT-G-CAL', 2), 'item:MMT-LED-01']);
     expect(c.text).toContain('[step:MMT-G-CAL:2] (עמ\' 5) צעד ב');
     expect(c.text).toContain('- חסר בספר: משהו');
@@ -40,9 +46,30 @@ describe('catalogs', () => {
   it('LAMTEC: all codes listed; the asked code gets its Hebrew text and book checks', () => {
     const c = lamtecCatalog(codes, 'מופיע H009');
     expect(c.ids.size).toBe(2);
-    expect(c.text).toContain('בעברית: אות הלהבה לא הופיע בזמן הבטיחות.');
-    expect(c.text).toContain('מה הספר אומר לבדוק: בדוק את גלאי הלהבה');
-    expect(c.text).not.toContain('בעברית: יש לנקז');
+    expect(c.text).not.toContain('בעברית');   // the cached part never depends on the question
+    expect(c.detail).toContain('H009 בעברית: אות הלהבה לא הופיע בזמן הבטיחות.');
+    expect(c.detail).toContain('מה הספר אומר לבדוק: בדוק את גלאי הלהבה');
+    expect(c.detail).not.toContain('יש לנקז');
+  });
+});
+
+describe('one entry point (all books)', () => {
+  it('joins every book and the codes; the stable text is the same for any question', () => {
+    const empty = { guides: [], entries: [], gaps: [] };
+    const books = { mmt: { guides, entries, gaps: [] }, hmi: { ...empty, entries: [{ id: 'HMI-AL-01', kind: 'alarm', title_he: 'מפלס', body_he: 'נמוך', effect_he: null, printed_page: 60 }] }, rwf: empty };
+    const a = allCatalog(books, codes, 'מופיע H009'); const b = allCatalog(books, codes, 'איך מכיילים');
+    expect(a.ids.has('item:HMI-AL-01') && a.ids.has('step:MMT-G-CAL:2') && a.ids.has('code:LAMTEC-ETA-603')).toBe(true);
+    expect(a.text).toBe(b.text);
+    expect(a.detail).toContain('H009');
+  });
+  it('"all": bypass / return to service refused before the AI; the 72 h guide and calibration go on', () => {
+    expect(needsReferral('all', 'איך מגשרים את הגלאי?')).toBe(true);
+    expect(needsReferral('all', 'איך מחזירים את הדוד לעבודה?')).toBe(true);
+    expect(needsReferral('all', 'איך עושים איפוס 72 שעות?')).toBe(false);
+    expect(needsReferral('all', 'איך לכוון את מד המפלס')).toBe(false);
+  });
+  it('the model may answer "refer"', () => {
+    expect(validateAnswer({ status: 'refer', blocks: [] }, new Set()).status).toBe('refer');
   });
 });
 
