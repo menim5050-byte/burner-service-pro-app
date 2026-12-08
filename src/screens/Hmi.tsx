@@ -5,7 +5,7 @@ import { HMI_BOOK, SCREEN_NAMES, SHOW_WITH, type BookConfig } from '../hmi/scree
 import { Accordion, Btn, Card, Ltr, SafetyNote, SourceChip, Tag, TopBar } from '../ui/parts';
 
 type Tab = HmiKind | 'guide';
-const tabs = (b: BookConfig): [Tab, string][] => [['guide', 'איך עושים'], ['alarm', b.alarmTab], ['parameter', 'פרמטרים'], ['page', b.doc === 'S2' ? 'מסכים' : 'פרקים']];
+const tabs = (b: BookConfig): [Tab, string][] => [['guide', 'איך עושים'], ['alarm', b.alarmTab], ['parameter', b.parameterTab ?? 'פרמטרים'], ['page', b.doc === 'S2' ? 'מסכים' : 'פרקים']];
 /** The book this screen shows (boiler panel S2 or Siemens RWF55 S4). */
 const Book = createContext<BookConfig>(HMI_BOOK);
 type Loader = (from: number, to: number) => Promise<HmiImage[]>;
@@ -57,7 +57,7 @@ function BookPage({ page }: { page: number }) {
   return (
     <figure className="space-y-2 rounded-xl border border-line bg-bg/60 p-2">
       <div className="flex items-center justify-between gap-2">
-        <button type="button" disabled={p <= 1} onClick={() => setP(p - 1)} className="px-3 py-1 rounded-lg bg-card2 disabled:opacity-40" aria-label="העמוד הקודם בספר">→</button>
+        <button type="button" disabled={p <= (book.firstPage ?? 1)} onClick={() => setP(p - 1)} className="px-3 py-1 rounded-lg bg-card2 disabled:opacity-40" aria-label="העמוד הקודם בספר">→</button>
         <div className="text-sm font-semibold text-center">העמוד בספר: עמוד <Ltr>{p}</Ltr>{p !== page && <span className="text-mute"> (הצעד מפנה לעמוד <Ltr>{page}</Ltr>)</span>}</div>
         <button type="button" disabled={p >= book.pages} onClick={() => setP(p + 1)} className="px-3 py-1 rounded-lg bg-card2 disabled:opacity-40" aria-label="העמוד הבא בספר">←</button>
       </div>
@@ -166,7 +166,7 @@ function Screens({ cat, i, load }: { cat: HmiCatalog; i: HmiItem; load: (from: n
           <button type="button" onClick={() => setZoom(im)} className="block w-full rounded-xl overflow-hidden border border-line bg-white" aria-label="הגדלת התמונה">
             <img src={im.src} width={im.width} height={im.height} alt={`צילום מסך מהספר, עמוד ${im.printedPage}`} className="w-full h-auto" loading="lazy" />
           </button>
-          <figcaption className="text-[13px] text-mute">מתוך הספר (<Ltr>{book.doc}</Ltr>), עמוד מודפס {im.printedPage} / <Ltr>PDF</Ltr> {im.pdfPage}. לחיצה מגדילה.</figcaption>
+          <figcaption className="text-[13px] text-mute">מתוך הספר (<Ltr>{book.doc}</Ltr>), עמוד מודפס {im.printedPage} / <Ltr>PDF</Ltr> {im.printedPage + (book.pdfOffset ?? 0)}. לחיצה מגדילה.</figcaption>
         </figure>
       ))}
       {zoom && (
@@ -182,7 +182,7 @@ function Screens({ cat, i, load }: { cat: HmiCatalog; i: HmiItem; load: (from: n
 function Detail({ i, onBurner, cat, loadImages }: { i: HmiItem; onBurner: () => void; cat: HmiCatalog; loadImages?: ((from: number, to: number) => Promise<HmiImage[]>) | undefined }) {
   const book = useContext(Book);
   const he = showHebrew(i);
-  const sec = i.kind === 'page' ? `§${i.section}` : book.doc === 'S2' ? (i.kind === 'alarm' ? '§6' : '§4.7')
+  const sec = i.kind === 'page' ? `§${i.section}` : book.sectionOf ? book.sectionOf(i) : book.doc === 'S2' ? (i.kind === 'alarm' ? '§6' : '§4.7')
     : i.kind === 'alarm' ? (i.printedPage === 76 ? '§13' : '§6.1') : i.id.startsWith('RWF-PA') ? '§7' : '§8';
   const src = { documentId: i.documentId, section: sec, printedPage: i.printedPage, pdfPage: i.pdfPage, kind: 'code_definition' as const };
   return (
@@ -220,7 +220,7 @@ function Detail({ i, onBurner, cat, loadImages }: { i: HmiItem; onBurner: () => 
         </Card>
       )}
       {i.kind === 'parameter' && i.access === 'write' && (
-        <Card className="border-warn/40"><p className="text-sm">האפליקציה לא ממליצה על ערכים. שינוי הגדרה בפאנל נעשה רק על ידי איש מוסמך לפי נוהל האתר.</p></Card>
+        <Card className="border-warn/40"><p className="text-sm">האפליקציה לא ממליצה על ערכים. שינוי הגדרה בציוד נעשה רק על ידי איש מוסמך לפי נוהל האתר.</p></Card>
       )}
     </div>
   );
@@ -274,7 +274,7 @@ function BookModule({ catalog, onBack, onBurner, loadImages, book }: { catalog: 
               className={`min-h-11 rounded-xl text-sm font-bold ${tab === k ? 'bg-accent text-white' : 'text-mute'}`}>{label}</button>
           ))}
         </div>
-        <input value={q} onChange={(e) => setQ(e.target.value)} aria-label={book.doc === 'S2' ? 'חיפוש ב־HMI' : 'חיפוש ב־RWF55'}
+        <input value={q} onChange={(e) => setQ(e.target.value)} aria-label={book.searchLabel}
           placeholder={tab === 'guide' ? book.guidePlaceholder : tab === 'alarm' ? book.alarmPlaceholder : 'חיפוש לפי שם'}
           className="w-full h-12 px-4 rounded-xl bg-card border border-line outline-none focus:border-accent" />
         {tab === 'guide' ? (
@@ -284,7 +284,7 @@ function BookModule({ catalog, onBack, onBurner, loadImages, book }: { catalog: 
                 <li key={g.id}>
                   <button onClick={() => { setGuide(g); window.scrollTo(0, 0); }} className="w-full text-start bg-card border border-line rounded-xl px-4 py-3 hover:border-accent">
                     <div className="flex items-start justify-between gap-2"><span className="font-bold">{g.titleHe}</span>{g.status === 'verified' ? <Tag tone="ok">אומת</Tag> : <Tag tone="steam">טרם נבדק</Tag>}</div>
-                    <div className="text-[13px] text-mute mt-1">{g.steps.length} צעדים עם תמונות · עמוד <Ltr>{g.printedPage}</Ltr></div>
+                    <div className="text-[13px] text-mute mt-1">{g.steps.length} צעדים · עמוד <Ltr>{g.printedPage}</Ltr></div>
                   </button>
                 </li>
               ))}

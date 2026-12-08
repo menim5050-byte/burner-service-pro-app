@@ -3,9 +3,9 @@ import { DemoBanner, Ltr, SafetyNote } from '../ui/parts';
 import type { LogEntry } from './Log';
 import { STATE_HE } from './Result';
 
-export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel, onUnit, onFault, onLearn, onSearch, recent, onLog, onHmi, onRwf }: {
+export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel, onUnit, onFault, onLearn, onSearch, recent, onLog, onHmi, onRwf, onMmt }: {
   siteName?: string | undefined; sitePhone?: string | undefined; unitTag?: string; unitLabel: string; onUnit: () => void; onFault: () => void; onLearn: () => void;
-  onSearch: (q: string) => void; recent: LogEntry[]; onLog: () => void; onHmi: () => void; onRwf?: () => void;
+  onSearch: (q: string) => void; recent: LogEntry[]; onLog: () => void; onHmi: () => void; onRwf?: () => void; onMmt?: (() => void) | undefined;
 }) {
   const [q, setQ] = useState('');
   return (
@@ -86,6 +86,21 @@ export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel,
                 <div className="text-[13px] font-bold text-steam">בקר עומס · <bdi dir="ltr">Siemens RWF55</bdi></div>
                 <div className="text-xl font-extrabold">בקר עומס <span dir="ltr">RWF55</span></div>
                 <div className="text-sm text-slate-300">הצג, המקשים, נקודת עבודה, הפעלה ידנית, פרמטרים והודעות</div>
+              </div>
+            </div>
+          </button>
+        )}
+
+        {onMmt && (
+          <button onClick={onMmt} className="w-full text-start rounded-3xl p-5 bg-card border border-line hover:border-accent">
+            <div className="flex items-center gap-4">
+              <div className="h-14 w-14 rounded-2xl bg-accent/15 grid place-items-center text-accent shrink-0">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2v14" /><circle cx="12" cy="18" r="3" /><path d="M4 12h3M17 12h3M4 16h2M18 16h2" /></svg>
+              </div>
+              <div>
+                <div className="text-[13px] font-bold text-accent">מד מפלס קיבולי · <bdi dir="ltr">MMT 452</bdi></div>
+                <div className="text-xl font-extrabold">כיול מד המפלס</div>
+                <div className="text-sm text-slate-300">כיול צעד אחרי צעד: ריק, מלא, כיול, ומה אומר כל צבע של הנורית</div>
               </div>
             </div>
           </button>

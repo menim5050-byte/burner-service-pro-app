@@ -10,11 +10,11 @@ import { Log, type LogEntry } from './screens/Log';
 import { Sources } from './screens/Sources';
 import { UnitSheet } from './screens/UnitSheet';
 import { Hmi } from './screens/Hmi';
-import { RWF_BOOK } from './hmi/screens';
+import { MMT_BOOK, RWF_BOOK } from './hmi/screens';
 import type { HmiCatalog, HmiImage } from './hmi/types';
 import { Btn } from './ui/parts';
 
-export type Screen = 'home' | 'fault' | 'result' | 'summary' | 'learn' | 'log' | 'sources' | 'hmi' | 'rwf';
+export type Screen = 'home' | 'fault' | 'result' | 'summary' | 'learn' | 'log' | 'sources' | 'hmi' | 'rwf' | 'mmt';
 
 export const emptyInput = (rawText = ''): UserInput => ({
   rawText, displayKind: 'unknown', stage: 'unknown', fieldReports: [], hypotheses: [],
@@ -32,6 +32,8 @@ export interface AppEnv {
   hmi: HmiCatalog;
   /** Siemens RWF55 load controller (book S4). Same screens as the HMI module. */
   rwf?: HmiCatalog;
+  /** MMT 452 capacitive level probe calibration (book S5). Same screens as the HMI module. */
+  mmt?: HmiCatalog;
   makeProfile: (variant: Variant | null) => UnitProfile;
   unitTag: string;
   /** Live only: company / site name of the unit. */
@@ -92,7 +94,7 @@ export default function App({ env }: { env: AppEnv }) {
       {env.banner}
       {screen === 'home' && (
         <Home siteName={env.siteName} sitePhone={env.sitePhone} unitTag={env.unitTag} unitLabel={unitLabel} onUnit={() => setUnitOpen(true)} onFault={() => startFault()} onLearn={() => go('learn')}
-          onSearch={searchNow} recent={log.slice(0, 3)} onLog={() => go('log')} onHmi={() => go('hmi')} onRwf={() => go('rwf')} />
+          onSearch={searchNow} recent={log.slice(0, 3)} onLog={() => go('log')} onHmi={() => go('hmi')} onRwf={() => go('rwf')} onMmt={env.mmt ? () => go('mmt') : undefined} />
       )}
       {screen === 'fault' && (
         <FaultFlow input={input} setInput={setInput} onBack={back} onDone={() => go('result')} />
@@ -106,6 +108,7 @@ export default function App({ env }: { env: AppEnv }) {
       {screen === 'log' && <Log entries={log} onBack={back} live={env.live} status={logStatus} onClear={env.live ? undefined : () => setLog([])} />}
       {screen === 'sources' && <Sources onBack={back} />}
       {screen === 'hmi' && <Hmi catalog={env.hmi} onBack={back} onBurner={home} loadImages={env.loadHmiImages} />}
+      {screen === 'mmt' && <Hmi book={MMT_BOOK} catalog={env.mmt ?? { contentVersion: '', items: [], gaps: [] }} onBack={back} onBurner={home} loadImages={env.loadHmiImages} />}
       {screen === 'rwf' && <Hmi book={RWF_BOOK} catalog={env.rwf ?? { contentVersion: '', items: [], gaps: [] }} onBack={back} onBurner={home} loadImages={env.loadHmiImages} />}
       {screen === 'sources' && env.onSignOut && (
         <div className="px-4 pt-2"><Btn kind="ghost" className="w-full" onClick={env.onSignOut}>יציאה מהחשבון</Btn></div>

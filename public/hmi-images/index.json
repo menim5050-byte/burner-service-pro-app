@@ -455,6 +455,55 @@
    "width": 650,
    "height": 249,
    "file": "rwf-images/S4-p054-2.webp"
+  },
+  {
+   "id": "S5-p004-1",
+   "page": 4,
+   "width": 385,
+   "height": 367,
+   "file": "mmt-images/S5-p004-1.webp"
+  },
+  {
+   "id": "S5-p004-2",
+   "page": 4,
+   "width": 1050,
+   "height": 313,
+   "file": "mmt-images/S5-p004-2.webp"
+  },
+  {
+   "id": "S5-p004-3",
+   "page": 4,
+   "width": 1050,
+   "height": 255,
+   "file": "mmt-images/S5-p004-3.webp"
+  },
+  {
+   "id": "S5-p004-4",
+   "page": 4,
+   "width": 1050,
+   "height": 228,
+   "file": "mmt-images/S5-p004-4.webp"
+  },
+  {
+   "id": "S5-p005-1",
+   "page": 5,
+   "width": 1050,
+   "height": 245,
+   "file": "mmt-images/S5-p005-1.webp"
+  },
+  {
+   "id": "S5-p005-2",
+   "page": 5,
+   "width": 1050,
+   "height": 214,
+   "file": "mmt-images/S5-p005-2.webp"
+  },
+  {
+   "id": "S5-p004-5",
+   "page": 4,
+   "width": 1050,
+   "height": 208,
+   "file": "mmt-images/S5-p004-5.webp"
   }
  ]
 }

@@ -3,6 +3,7 @@ import type { CatalogSnapshot, Decision, UserInput } from '../engine/types';
 import type { HmiCatalog } from '../hmi/types';
 import hmiGaps from '../hmi/gaps.json';
 import rwfGaps from '../hmi/gaps-rwf.json';
+import mmtGaps from '../hmi/gaps-mmt.json';
 import { supabase } from './client';
 import { rowsToCatalog, rowsToGuides, rowsToHmi, type HmiGuideRow, type HmiRow, type FaultCodeRow, type SourceDocRow, type UnitRow } from './mappers';
 
@@ -120,13 +121,13 @@ export async function loadEvents(unitId: string): Promise<EventRow[]> {
 }
 
 /** HMI content (S2). Book gaps travel with the app; rows come from the server, with an offline copy. */
-/** Rows of both book modules share the tables; they are split by source document: S2 boiler panel, S4 Siemens RWF55. */
-function splitBooks(r: HmiRow[], d: SourceDocRow[], g: HmiGuideRow[], gaps: string[]): { hmi: HmiCatalog; rwf: HmiCatalog } {
+/** Rows of both book modules share the tables; they are split by source document: S2 boiler panel, S4 Siemens RWF55, S5 MMT 452 level probe. */
+function splitBooks(r: HmiRow[], d: SourceDocRow[], g: HmiGuideRow[], gaps: string[]): { hmi: HmiCatalog; rwf: HmiCatalog; mmt: HmiCatalog } {
   const of = (doc: string, gp: string[]) => ({ ...rowsToHmi(r.filter((x) => x.source_document_id === doc), d, gp), guides: rowsToGuides(g.filter((x) => x.source_document_id === doc), d) });
-  return { hmi: of('S2', gaps), rwf: of('S4', rwfGaps as string[]) };
+  return { hmi: of('S2', gaps), rwf: of('S4', rwfGaps as string[]), mmt: of('S5', mmtGaps as string[]) };
 }
 
-export async function loadHmi(uid: string): Promise<{ hmi: HmiCatalog; rwf: HmiCatalog; fromCache: string | null }> {
+export async function loadHmi(uid: string): Promise<{ hmi: HmiCatalog; rwf: HmiCatalog; mmt: HmiCatalog; fromCache: string | null }> {
   const gaps = hmiGaps as string[];
   try {
     online();

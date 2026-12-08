@@ -1,4 +1,5 @@
 -- Book sync gate, server side: run on the local DB loaded from the seeds AND on the live project; every line must match.
 select 'e:'||source_document_id k, md5(string_agg(id||'|'||title_he||'|'||body_he||'|'||coalesce(effect_he,'')||'|'||status, '#' order by id)) from public.hmi_entries group by 1
 union all select 'g:'||source_document_id, md5(string_agg(id||'|'||steps::text||'|'||status, '#' order by id)) from public.hmi_guides group by 1
-union all select 'codes', md5(string_agg(id||'|'||coalesce(explanation_he,'')||'|'||status||'|'||printed_page||'|'||pdf_page, '#' order by id)) from public.fault_codes order by 1;
+union all select 'codes', md5(string_agg(id||'|'||coalesce(explanation_he,'')||'|'||status||'|'||printed_page||'|'||pdf_page, '#' order by id)) from public.fault_codes
+union all select 'en:'||source_document_id, md5(string_agg(id||'|'||title_en||'|'||coalesce(body_en,'')||'|'||coalesce(effect_en,'')||'|'||pdf_page, '#' order by id)) from public.hmi_entries group by 1 order by 1;

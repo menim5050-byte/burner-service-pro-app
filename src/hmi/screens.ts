@@ -63,6 +63,14 @@ export const SCREEN_NAMES: Record<string, string> = {
   'S4-p076-1': '9999 מהבהב בצג העליון',
   'S4-p076-2': 'סמל התקשורת מהבהב',
   'S4-p076-3': 'הנקודה העשרונית הימנית דולקת (USB)',
+  // MMT 452 level probe (S5)
+  'S5-p004-5': 'פרק 4 בספר: הבדיקה מכוילת מהמפעל; ריק = \u20664mA\u2069, מלא = \u206620mA\u2069',
+  'S5-p004-1': 'ראש הבדיקה: הנורית, הלחצן MODE והלחצן OK',
+  'S5-p004-2': 'סעיף 4.1 בספר: לפני שמתחילים (סדר הצבעים, מצב המתנה, זיכרון)',
+  'S5-p004-3': 'סעיף 4.2 בספר: קליטת ריק, נורית ירוקה',
+  'S5-p004-4': 'סעיף 4.3 בספר: קליטת מלא, נורית כחולה',
+  'S5-p005-1': 'סעיף 4.4 בספר: כיול, נורית צהובה',
+  'S5-p005-2': 'סעיף 4.5 בספר: נורית אדומה, אזהרה או תקלה',
 };
 
 /** A drawing that is always shown together with another one (the numbered panel drawing goes with the real panel picture). */
@@ -74,7 +82,17 @@ export const BOOK_PAGES = 64;
 
 /** What differs between the two book modules that share the HMI screens: the boiler panel (S2) and the Siemens RWF55 load controller (S4). */
 export interface BookConfig {
-  doc: 'S2' | 'S4';
+  doc: 'S2' | 'S4' | 'S5';
+  /** aria-label of the search box. */
+  searchLabel: string;
+  /** Tab name for the 'parameter' items (default 'פרמטרים'). */
+  parameterTab?: string;
+  /** First printed page of the book file (default 1). */
+  firstPage?: number;
+  /** PDF page = printed page + pdfOffset (default 0). */
+  pdfOffset?: number;
+  /** Section label of an alarm or parameter item (default: the S2/S4 rules in Hmi.tsx). */
+  sectionOf?: (i: { section?: string | undefined; kind: string }) => string;
   title: string;
   intro: string;
   pageFile: (page: number) => string;
@@ -86,18 +104,28 @@ export interface BookConfig {
   alarmNote: string;
 }
 export const HMI_BOOK: BookConfig = {
-  doc: 'S2', title: 'בקר HMI', intro: 'לוח ההפעלה של הדוד: Weintek MT8090XE + PLC, לפי ספר ההפעלה של UNICAL DE 3 8000.',
+  doc: 'S2', searchLabel: 'חיפוש ב־HMI', title: 'בקר HMI', intro: 'לוח ההפעלה של הדוד: Weintek MT8090XE + PLC, לפי ספר ההפעלה של UNICAL DE 3 8000.',
   pageFile: bookPageFile, pages: BOOK_PAGES, alarmTab: 'התראות',
   alarmPlaceholder: 'מילה מההודעה בפאנל, למשל WATER LEVEL', guidePlaceholder: 'מה רוצים לעשות? למשל מפלס, 72',
   effectLabel: 'מה המערכת עושה',
   alarmNote: 'ספר הדוד כולל גם הוראות טיפול ושחרור התראה. הן לא מוצגות כאן. כל טיפול בציוד נעשה לפי נוהל האתר ועל ידי איש מוסמך.',
 };
 export const RWF_BOOK: BookConfig = {
-  doc: 'S4', title: 'בקר עומס RWF55', intro: 'בקר העומס של המבער Siemens RWF55 (בדוד: RWF55.50A9CB), לפי ספר המשתמש CC1U7867en.',
+  doc: 'S4', searchLabel: 'חיפוש ב־RWF55', title: 'בקר עומס RWF55', intro: 'בקר העומס של המבער Siemens RWF55 (בדוד: RWF55.50A9CB), לפי ספר המשתמש CC1U7867en.',
   pageFile: (page) => `rwf-images/pages/S4-page-${String(page).padStart(3, '0')}.webp`, pages: 92, alarmTab: 'הודעות בצג',
   alarmPlaceholder: 'מה רואים בצג, למשל 9999 או HAnd', guidePlaceholder: 'מה רוצים לעשות? למשל נקודת עבודה, ידני',
   effectLabel: 'מה הספר אומר לעשות',
   alarmNote: 'בדיקה או טיפול בבקר, בחיישנים ובחיווט נעשים רק על ידי איש מוסמך לפי נוהל האתר.',
+};
+export const MMT_BOOK: BookConfig = {
+  doc: 'S5', searchLabel: 'חיפוש ב־MMT452', title: 'כיול מד המפלס MMT 452',
+  intro: 'בדיקת מפלס קיבולית \u2066M.M.T. 452\u2069: איך מכיילים, צעד אחרי צעד, לפי חוברת היצרן (באיטלקית, \u2066452_5xy_man Rev. 2\u2069, פרק 4).',
+  pageFile: (page) => `mmt-images/pages/S5-page-${String(page).padStart(3, '0')}.webp`, pages: 5, firstPage: 4, pdfOffset: -3,
+  alarmTab: 'צבעי הנורית', parameterTab: 'לחצנים ומוצא',
+  alarmPlaceholder: 'איזה צבע רואים? למשל אדום, ירוק', guidePlaceholder: 'מה רוצים לעשות? למשל כיול',
+  effectLabel: 'מה עושים',
+  alarmNote: 'כל עבודה על בדיקת המפלס, וכל שינוי מפלס בדוד לצורך הכיול, נעשים רק על ידי איש מוסמך לפי נוהל האתר.',
+  sectionOf: (i) => `§${i.section ?? '4'}`,
 };
 
 const ALARMS = 'S2-p005-1';
@@ -175,3 +203,13 @@ const RWF_TOPIC: Record<string, string[]> = {
 };
 for (const [id, figs] of Object.entries(RWF_TOPIC)) RWF_SCREENS[id] = [...figs, ...RWF_SCREENS[id]!];
 Object.assign(ITEM_SCREENS, RWF_SCREENS);
+
+// MMT 452 level probe (S5): every item is listed, so pictures of the other books (same page numbers 4-5) never mix in.
+const M4 = 'S5-p004-5', M41 = 'S5-p004-2', M42 = 'S5-p004-3', M43 = 'S5-p004-4', M44 = 'S5-p005-1', M45 = 'S5-p005-2', MPH = 'S5-p004-1';
+Object.assign(ITEM_SCREENS, {
+  'MMT-PG-4': [M4], 'MMT-PG-4.1': [MPH, M41], 'MMT-PG-4.2': [M42], 'MMT-PG-4.3': [M43], 'MMT-PG-4.4': [M44], 'MMT-PG-4.5': [M45],
+  'MMT-LED-01': [M41], 'MMT-LED-02': [M42, M43, M44], 'MMT-LED-03': [M42], 'MMT-LED-04': [M43], 'MMT-LED-05': [M44],
+  'MMT-LED-06': [M45, M42, M44], 'MMT-LED-07': [M45], 'MMT-LED-08': [MPH, M41],
+  'MMT-F-01': [MPH, M41], 'MMT-F-02': [MPH, M42], 'MMT-F-03': [MPH, M41], 'MMT-F-04': [MPH, M41], 'MMT-F-05': [M41],
+  'MMT-F-06': [M4], 'MMT-F-07': [M4], 'MMT-F-08': [M41],
+} satisfies Record<string, string[]>);
