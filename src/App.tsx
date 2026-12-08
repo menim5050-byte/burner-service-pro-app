@@ -12,7 +12,7 @@ import { UnitSheet } from './screens/UnitSheet';
 import { Hmi } from './screens/Hmi';
 import { MMT_BOOK, RWF_BOOK } from './hmi/screens';
 import type { HmiCatalog, HmiImage } from './hmi/types';
-import { Btn } from './ui/parts';
+import { Btn, Footer } from './ui/parts';
 
 export type Screen = 'home' | 'fault' | 'result' | 'summary' | 'learn' | 'log' | 'sources' | 'hmi' | 'rwf' | 'mmt';
 
@@ -46,6 +46,8 @@ export interface AppEnv {
   loadLog?: () => Promise<LogEntry[]>;
   banner?: ReactNode;
   onSignOut?: () => void;
+  /** Owner tools (change the shared field password), shown on the literature screen only to an app owner. */
+  admin?: ReactNode;
   /** Live only: book screenshots for a page range. */
   loadHmiImages?: (from: number, to: number) => Promise<HmiImage[]>;
 }
@@ -110,9 +112,11 @@ export default function App({ env }: { env: AppEnv }) {
       {screen === 'hmi' && <Hmi catalog={env.hmi} onBack={back} onBurner={home} loadImages={env.loadHmiImages} />}
       {screen === 'mmt' && <Hmi book={MMT_BOOK} catalog={env.mmt ?? { contentVersion: '', items: [], gaps: [] }} onBack={back} onBurner={home} loadImages={env.loadHmiImages} />}
       {screen === 'rwf' && <Hmi book={RWF_BOOK} catalog={env.rwf ?? { contentVersion: '', items: [], gaps: [] }} onBack={back} onBurner={home} loadImages={env.loadHmiImages} />}
+      {screen === 'sources' && env.admin && <div className="px-4 pt-2">{env.admin}</div>}
       {screen === 'sources' && env.onSignOut && (
         <div className="px-4 pt-2"><Btn kind="ghost" className="w-full" onClick={env.onSignOut}>יציאה מהחשבון</Btn></div>
       )}
+      <Footer />
 
       <nav className="fixed bottom-0 inset-x-0 bg-bg/95 backdrop-blur border-t border-line">
         <div className="max-w-[520px] mx-auto grid grid-cols-4">

@@ -8,6 +8,9 @@ export interface FaultCodeRow {
   approved_aliases: string[]; original_text: string; explanation_he: string;
   applicability: CatalogRecord['applicability']; status: CatalogRecord['status']; published: boolean;
   conflict_note: string | null; source_document_id: string; section: string; printed_page: number; pdf_page: number;
+  /** Book text under the code (S3 §10.4), joined by the server; null when the book gives only the description. */
+  checks_see?: string | null;
+  fault_code_checks?: { text_en: string; text_he: string } | null;
 }
 export interface UnitRow {
   id: string; site_id: string; tag: string; manufacturer: string | null; family: string | null;
@@ -43,6 +46,7 @@ export function rowsToCatalog(rows: FaultCodeRow[], docs: SourceDocRow[]): Catal
       originalText: r.original_text, explanationHe: r.explanation_he ?? '', applicability: r.applicability,
       sources: [src], status: r.status, published: r.published, isDemo: false,
       ...(r.conflict_note ? { conflictNote: r.conflict_note } : {}),
+      ...(r.fault_code_checks ? { bookChecks: { en: r.fault_code_checks.text_en, he: r.fault_code_checks.text_he, ...(r.checks_see ? { see: r.checks_see } : {}) } } : {}),
     };
   });
   return { contentVersion: rows[0]!.content_version, records, generalSources: [] };

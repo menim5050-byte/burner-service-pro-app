@@ -2,4 +2,6 @@
 select 'e:'||source_document_id k, md5(string_agg(id||'|'||title_he||'|'||body_he||'|'||coalesce(effect_he,'')||'|'||status, '#' order by id)) from public.hmi_entries group by 1
 union all select 'g:'||source_document_id, md5(string_agg(id||'|'||steps::text||'|'||status, '#' order by id)) from public.hmi_guides group by 1
 union all select 'codes', md5(string_agg(id||'|'||coalesce(explanation_he,'')||'|'||status||'|'||printed_page||'|'||pdf_page, '#' order by id)) from public.fault_codes
+union all select 'checks', md5(string_agg(id||'|'||text_en||'|'||text_he||'|'||status, '#' order by id)) from public.fault_code_checks
+union all select 'checks-links', md5(string_agg(id||'|'||coalesce(checks_id,'')||'|'||coalesce(checks_see,''), '#' order by id)) from public.fault_codes
 union all select 'en:'||source_document_id, md5(string_agg(id||'|'||title_en||'|'||coalesce(body_en,'')||'|'||coalesce(effect_en,'')||'|'||pdf_page, '#' order by id)) from public.hmi_entries group by 1 order by 1;

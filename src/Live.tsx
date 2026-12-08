@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import App, { type AppEnv } from './App';
 import { supabase } from './data/client';
-import { loadCatalog, loadEvents, loadHmi, loadUnits, saveEvent, signOut } from './data/api';
+import { claimDevice, isAppOwner, loadCatalog, loadEvents, loadHmi, loadUnits, saveEvent, sessionEnded, signOut, type DeviceState } from './data/api';
+import { AdminCustomers } from './screens/AdminCustomers';
 import { loadHmiImages } from './hmi/images';
 import { unitToProfile, type UnitRow } from './data/mappers';
 import type { CatalogSnapshot } from './engine';
@@ -26,6 +27,8 @@ function Shell({ title, children, onSignOut }: { title: string; children: React.
 
 export default function Live() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [device, setDevice] = useState<{ uid: string; s: DeviceState } | null>(null);
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     if (!supabase) return;
@@ -34,15 +37,32 @@ export default function Live() {
     return () => data.subscription.unsubscribe();
   }, []);
 
+  // Customer device lock: checked by the server on every entry before the app opens.
+  const uid = session?.user.id;
+  useEffect(() => {
+    setDevice(null);
+    if (!uid) return;
+    let alive = true;
+    claimDevice().then((s) => {
+      if (!alive) return;
+      if (s === 'other_device' || s === 'blocked') {
+        setNotice(s === 'blocked' ? 'הגישה של שם המשתמש הזה נחסמה. לפרטים פנה למני מנשס.' : 'שם המשתמש הזה כבר פעיל בטלפון אחר. כל שם משתמש עובד בטלפון אחד. כדי לעבור לטלפון הזה, בקש ממני מנשס לשחרר את המכשיר. שים לב: באייפון, הדפדפן Safari והאפליקציה שהותקנה במסך הבית נחשבים שני מכשירים, וכך גם אחרי ניקוי נתוני הדפדפן.');
+        void signOut();
+      } else { setNotice(''); setDevice({ uid, s }); }
+    });
+    return () => { alive = false; };
+  }, [uid]);
+
   if (session === undefined) return <Shell title="טוען…"><Card><p className="text-mute">בודק כניסה…</p></Card></Shell>;
-  if (!session) return <Login />;
+  if (!session) return <Login notice={notice} />;
+  if (!device || device.uid !== session.user.id) return <Shell title="בודק מכשיר…"><Card><p className="text-mute">בודק שהכניסה מהטלפון הזה מורשית…</p></Card></Shell>;
   // key = user id: a new sign-in starts with empty state, so nothing of the previous user (unit, lists) is ever shown.
-  return <SignedIn key={session.user.id} session={session} />;
+  return <SignedIn key={session.user.id} session={session} onEnded={(why) => setNotice(why)} />;
 }
 
 const cachedAt = (iso: string) => new Date(iso).toLocaleString('he-IL');
 
-function SignedIn({ session }: { session: Session }) {
+function SignedIn({ session, onEnded }: { session: Session; onEnded: (why: string) => void }) {
   const uid = session.user.id;
   const [units, setUnits] = useState<Load<{ list: UnitRow[]; fromCache: string | null }>>({ s: 'loading' });
   const [unit, setUnit] = useState<UnitRow | null>(null);
@@ -64,13 +84,25 @@ function SignedIn({ session }: { session: Session }) {
   }, [uid, retry]);
 
   const out = () => { setUnit(null); void signOut(); };
+  const [owner, setOwner] = useState(false);
+  useEffect(() => { isAppOwner().then(setOwner).catch(() => setOwner(false)); }, [uid]);
+  // A password change by the owner ends the shared account's sessions: check on start, every 5 minutes and when the app comes back to the screen.
+  useEffect(() => {
+    const check = () => { sessionEnded().then((ended) => { if (ended) { onEnded('הכניסה נסגרה: הסיסמה הוחלפה, הגישה נחסמה או שהמכשיר שוחרר. היכנס שוב עם הפרטים שקיבלת.'); out(); } }).catch(() => undefined); };
+    check();
+    const t = window.setInterval(check, 5 * 60 * 1000);
+    const vis = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', vis);
+    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', vis); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid]);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const env: AppEnv | null = useMemo(() => {
     if (!unit || cat.s !== 'ok') return null;
     const { catalog, fromCache } = cat.v;
     return {
-      live: true, catalog, hmi: hmi.hmi, rwf: hmi.rwf, mmt: hmi.mmt, unitTag: unit.tag, siteName: unit.sites?.name, sitePhone: unit.sites?.phone ?? undefined, onSignOut: out, loadHmiImages,
+      live: true, catalog, hmi: hmi.hmi, rwf: hmi.rwf, mmt: hmi.mmt, unitTag: unit.tag, siteName: unit.sites?.name, sitePhone: unit.sites?.phone ?? undefined, onSignOut: out, loadHmiImages, admin: owner ? <AdminCustomers /> : undefined,
       makeProfile: (variant) => unitToProfile(unit, variant),
       saveEvent: (clientRequestId, input, decision) => saveEvent({ clientRequestId, siteId: unit.site_id, unitId: unit.id, input, decision }),
       loadLog: async () => (await loadEvents(unit.id)).map((e) => ({
@@ -83,7 +115,7 @@ function SignedIn({ session }: { session: Session }) {
         </div>
       ) : undefined,
     };
-  }, [unit, cat, hmi, units]);
+  }, [unit, cat, hmi, units, owner]);
 
   const errBox = (msg: string) => (
     <Shell title="משהו לא נטען" onSignOut={out}>

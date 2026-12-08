@@ -1,4 +1,4 @@
-import type { Decision, DecisionState, UserInput, Variant } from '../engine/types';
+import type { CatalogRecord, Decision, DecisionState, UserInput, Variant } from '../engine/types';
 import { Accordion, Btn, Card, Ltr, SafetyNote, SourceChip, Tag, TopBar } from '../ui/parts';
 
 export const STATE_HE: Record<DecisionState, { label: string; tone: 'ok' | 'steam' | 'accent' | 'mute' }> = {
@@ -35,6 +35,11 @@ export function Result({ decision: d, input, setInput, onBack, setVariant, onSum
             <div className="space-y-2">{d.card.sources.filter((s) => s.kind === 'code_definition').map((s, i) => <SourceChip key={i} s={s} />)}</div>
             <div className="text-sm text-mute">חל על: <Ltr>{d.card.applicability.manufacturer} {d.card.applicability.family}</Ltr></div>
           </Card>
+        )}
+
+        {d.state === 'matched' && d.card?.bookChecks && <BookChecks c={d.card.bookChecks} code={d.card.canonicalCode} />}
+        {d.state === 'matched' && d.card && !d.card.bookChecks && !d.card.isDemo && (
+          <Card><p className="text-sm text-slate-300">חסר בספר: מתחת לקוד הזה הספר נותן רק את התיאור שלמעלה, בלי סיבות ובלי בדיקות.</p></Card>
         )}
 
         {d.state === 'needs_review' && d.pending && (
@@ -115,5 +120,31 @@ export function Result({ decision: d, input, setInput, onBack, setVariant, onSum
         <SafetyNote />
       </div>
     </div>
+  );
+}
+
+/** Split the book text into short lines a technician can scan: one sentence per line ("1." stays with its step). */
+function lines(t: string): string[] {
+  const out: string[] = [];
+  for (const part of t.split(/(?<=[.!:;])\s+/)) {
+    if (out.length && /^\d+\.$/.test(out[out.length - 1]!)) out[out.length - 1] += ' ' + part; else out.push(part);
+  }
+  return out.filter((x) => x.trim());
+}
+
+/** What the LAMTEC book says under the code (S3 §10.4): faithful Hebrew, the book's English below (Meni, 8.12.2026). */
+function BookChecks({ c, code }: { c: NonNullable<CatalogRecord['bookChecks']>; code: string }) {
+  return (
+    <Card className="border-steam/40 space-y-3">
+      <h2 className="font-extrabold text-lg">מה ספר היצרן אומר לבדוק</h2>
+      {c.see && <p className="text-sm text-slate-300">בספר כתוב מתחת ל־<Ltr>{code}</Ltr>: "ראה <Ltr>S{c.see}</Ltr>". זה הטקסט של קוד <Ltr>{c.see}</Ltr>:</p>}
+      <ol className="space-y-2 list-decimal ps-5">
+        {lines(c.he).map((l, i) => <li key={i} className="leading-relaxed">{l}</li>)}
+      </ol>
+      <p className="text-sm text-red-300">לטכנאי מוסמך בלבד, לפי נוהל האתר. האפליקציה לא ממליצה לשחרר תקלה, לשנות פרמטר או להחזיר את הדוד לעבודה.</p>
+      <Accordion title="הנוסח בספר (S3, אנגלית)">
+        <div dir="ltr" className="font-mono text-left text-sm whitespace-pre-line">{c.en}</div>
+      </Accordion>
+    </Card>
   );
 }

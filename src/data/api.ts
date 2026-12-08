@@ -39,7 +39,7 @@ export function clearCaches(): void {
 }
 
 /** The shared field account (Meni, 7.12.2026): one password, given by Meni, opens the app.
- *  The password is checked by Supabase Auth on the server; it is never in this code. Meni changes it in the dashboard. */
+ *  The password is checked by Supabase Auth on the server; it is never in this code. Meni changes it from the admin window (admin.setPassword). */
 export const SHARED_LOGIN_EMAIL = 'field.technician@example.com';
 export const signInShared = (password: string) => signInPassword(SHARED_LOGIN_EMAIL, password);
 
@@ -50,6 +50,63 @@ export async function signInPassword(email: string, password: string): Promise<v
 }
 
 export async function signOut(): Promise<void> { clearCaches(); await db().auth.signOut(); }
+
+/** True when the signed-in user is an app owner (Meni). The server decides (public.is_app_owner). */
+export async function isAppOwner(): Promise<boolean> {
+  const { data, error } = await db().rpc('is_app_owner');
+  return !error && data === true;
+}
+
+/** Customer entry (Meni, 8.12.2026): each customer has a user name + password, made by the owner in the admin window.
+ *  An empty user name = the old shared account (no device lock). */
+export const customerEmail = (username: string) => {
+  const u = username.trim().toLowerCase();
+  return u ? `${u}@customers.example.com` : SHARED_LOGIN_EMAIL;
+};
+export const signInCustomer = (username: string, password: string) => signInPassword(customerEmail(username), password);
+
+/** Random id of this browser, kept until the browser data is cleared. Only its hash is stored on the server. */
+export function deviceToken(): string {
+  const K = 'bsp-device-token';
+  try {
+    let t = localStorage.getItem(K);
+    if (!t) { t = crypto.randomUUID() + crypto.randomUUID(); localStorage.setItem(K, t); }
+    return t;
+  } catch { return ''; }
+}
+
+export type DeviceState = 'ok' | 'other_device' | 'blocked' | 'not_customer' | 'offline';
+/** Binds a customer to this device on first entry; later entries must come from the same device (checked by the server). */
+export async function claimDevice(): Promise<DeviceState> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return 'offline';
+  const { data, error } = await db().rpc('claim_device', { p_token: deviceToken() });
+  if (error) return 'offline';   // no answer: keep working from the offline copy; the server still refuses data to a wrong device
+  return (['ok', 'other_device', 'blocked', 'not_customer'].includes(data as string) ? data : 'offline') as DeviceState;
+}
+
+export interface CustomerRow { user_id: string; name: string; username: string; device_lock: boolean; has_device: boolean; device_bound_at: string | null; blocked: boolean; last_sign_in_at: string | null; created_at: string }
+const rpc = async <T,>(fn: string, args?: Record<string, unknown>): Promise<T> => {
+  const { data, error } = await db().rpc(fn, args);
+  if (error) throw new NetError(error.message);
+  return data as T;
+};
+/** Owner only (the server refuses anyone else). */
+export const admin = {
+  list: () => rpc<CustomerRow[]>('admin_list_customers'),
+  add: (name: string, username: string, password: string) => rpc<string>('admin_add_customer', { p_name: name, p_username: username, p_password: password }),
+  setPassword: (user: string, password: string) => rpc<void>('admin_set_customer_password', { p_user: user, p_password: password }),
+  block: (user: string, blocked: boolean) => rpc<void>('admin_block_customer', { p_user: user, p_blocked: blocked }),
+  releaseDevice: (user: string) => rpc<void>('admin_release_device', { p_user: user }),
+  remove: (user: string) => rpc<void>('admin_remove_customer', { p_user: user }),
+};
+
+/** Asks the server whether this session still exists. A session ended by a password change is signed out here.
+ *  No network (or any other failure) keeps the session: the offline copy stays usable. */
+export async function sessionEnded(): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
+  const { error } = await db().auth.getUser();
+  return !!error && (error.status === 401 || error.status === 403);
+}
 
 /** Claims e-mail invitations, then returns the units the user may see (RLS decides). */
 export async function loadUnits(uid: string): Promise<{ units: UnitRow[]; fromCache: string | null }> {
@@ -78,7 +135,7 @@ export async function loadCatalog(uid: string): Promise<{ catalog: CatalogSnapsh
     online();
     const c = db();
     const [codes, docs] = await Promise.all([
-      c.from('fault_codes').select('*').eq('published', true).in('status', VISIBLE).order('canonical_code').abortSignal(readSignal()),
+      c.from('fault_codes').select('*, fault_code_checks(text_en,text_he)').eq('published', true).in('status', VISIBLE).order('canonical_code').abortSignal(readSignal()),
       c.from('source_documents').select('id,title,publication_no,pdf_page_offset').abortSignal(readSignal()),
     ]);
     if (codes.error) throw new NetError(codes.error.message);

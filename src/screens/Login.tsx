@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { signInPassword, signInShared } from '../data/api';
-import { Btn, Card, SafetyNote } from '../ui/parts';
+import { signInCustomer, signInPassword } from '../data/api';
+import { Btn, Card, Footer, SafetyNote } from '../ui/parts';
 
 const errText = (e: unknown) => {
   const m = String(e);
-  return /invalid login|invalid_credentials/i.test(m) ? 'הסיסמה שגויה.'
+  return /invalid login|invalid_credentials/i.test(m) ? 'שם המשתמש או הסיסמה שגויים.'
     : /rate|too many/i.test(m) ? 'יותר מדי ניסיונות. חכה דקה ונסה שוב.'
     : 'לא הצלחנו להתחבר. בדוק את החיבור לאינטרנט ונסה שוב.';
 };
 
-/** Field entry: one shared password (checked by the server). Admin entry: e-mail + password, for the site owner. */
-export function Login() {
+/** Customer entry: user name + password (empty user name = the old shared password). Admin entry: e-mail + password.
+ *  notice = why the last session was closed (other device, blocked, password changed). */
+export function Login({ notice }: { notice?: string }) {
+  const [user, setUser] = useState('');
   const [admin, setAdmin] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -22,7 +24,7 @@ export function Login() {
 
   const enter = async () => {
     setBusy(true); setErr('');
-    try { await (admin ? signInPassword(email, password) : signInShared(password)); }
+    try { await (admin ? signInPassword(email, password) : signInCustomer(user, password)); }
     catch (e) { setErr(admin && /invalid/i.test(String(e)) ? 'המייל או הסיסמה שגויים.' : errText(e)); }
     finally { setBusy(false); }
   };
@@ -33,8 +35,16 @@ export function Login() {
         <div className="text-[13px] text-mute">Burner Service Pro</div>
         <h1 className="text-2xl font-extrabold">כניסה לעוזר בקר מבער</h1>
       </div>
+      {notice && <Card className="border border-steam/40"><p role="status" className="text-steam text-sm">{notice}</p></Card>}
       <Card className="space-y-3">
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) void enter(); }}>
+          {!admin && (
+            <>
+              <label className="block font-bold" htmlFor="user">שם משתמש</label>
+              <input id="user" dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} value={user} onChange={(e) => setUser(e.target.value)}
+                className="w-full h-12 px-3 rounded-xl bg-card2 border border-line outline-none focus:border-accent text-left" />
+            </>
+          )}
           {admin && (
             <>
               <label className="block font-bold" htmlFor="email">מייל מנהל</label>
@@ -48,7 +58,7 @@ export function Login() {
               className="w-full h-12 pl-20 pr-3 rounded-xl bg-card2 border border-line outline-none focus:border-accent text-left" />
             <button type="button" onClick={() => setShow((v) => !v)} className="absolute left-2 top-1/2 -translate-y-1/2 text-sm text-accent px-2 py-1">{show ? 'הסתר' : 'הצג'}</button>
           </div>
-          {!admin && <p className="text-sm text-mute">את הסיסמה מקבלים ממנהל האתר.</p>}
+          {!admin && <p className="text-sm text-mute">את שם המשתמש והסיסמה מקבלים ממני מנשס. הסיסמה עובדת בטלפון אחד בלבד. מי שקיבל רק סיסמה משותפת משאיר את שם המשתמש ריק.</p>}
           <Btn type="submit" className="w-full" disabled={!ok || busy}>{busy ? 'מתחבר…' : 'כניסה'}</Btn>
         </form>
         {err && <p role="alert" className="text-red-300 text-sm">{err}</p>}
@@ -57,6 +67,7 @@ export function Login() {
         {admin ? 'חזרה לכניסה בסיסמה' : 'כניסת מנהל'}
       </button>
       <SafetyNote />
+      <Footer />
     </div>
   );
 }

@@ -8,7 +8,8 @@ const CLASS_TAG: Record<SummaryItem['class'], { label: string; tone: 'steam' | '
   pending_verification: { label: 'ממתין לאימות', tone: 'mute' },
 };
 
-function Section({ title, items, empty }: { title: string; items: SummaryItem[]; empty: string }) {
+/** "Pending" means different things per section: a missing field the technician fills in on site, or an untested guess. */
+function Section({ title, items, empty, pendingLabel, note }: { title: string; items: SummaryItem[]; empty: string; pendingLabel?: string; note?: string }) {
   return (
     <Card>
       <h2 className="font-extrabold text-lg mb-2">{title}</h2>
@@ -18,13 +19,14 @@ function Section({ title, items, empty }: { title: string; items: SummaryItem[];
             <li key={i} className="row border-b border-line/60 last:border-0 pb-2.5 last:pb-0">
               <div className="flex items-start justify-between gap-2">
                 <span>{it.textHe}</span>
-                <Tag tone={CLASS_TAG[it.class].tone}>{CLASS_TAG[it.class].label}</Tag>
+                <Tag tone={CLASS_TAG[it.class].tone}>{it.class === 'pending_verification' && pendingLabel ? (it.textHe.startsWith('חסר: הגדרת קוד') ? 'לא נמצא בספר' : pendingLabel) : CLASS_TAG[it.class].label}</Tag>
               </div>
               {it.quote && <div className="text-sm text-slate-300 mt-0.5">„<bdi>{it.quote}</bdi>”</div>}
             </li>
           ))}
         </ul>
       )}
+      {note && items.length > 0 && <p className="text-[13px] text-mute mt-2">{note}</p>}
     </Card>
   );
 }
@@ -68,8 +70,9 @@ export function Summary({ decision: d, onBack, onSave, onHome }: {
         <div className="flex items-center gap-2"><span className="text-mute">קוד:</span><bdi dir={/[\u0590-\u05FF]/.test(d.rawInput) ? 'rtl' : 'ltr'} className="text-2xl font-extrabold">{d.rawInput || '—'}</bdi>{s.meta.isDemo && <Tag tone="steam">דמו</Tag>}</div>
         <Section title="מה ראינו" items={s.seen} empty="לא תועד." />
         <Section title="מה אומת" items={s.proven} empty="עדיין לא אומת דבר במסמך יצרן." />
-        <Section title="מה חסר" items={s.missing} empty="לא חסר דבר." />
-        {s.hypotheses.length > 0 && <Section title="השערות (לא נבדקו)" items={s.hypotheses} empty="" />}
+        <Section title="מה חסר" items={s.missing} empty="לא חסר דבר." pendingLabel="להשלים בשטח"
+          note="אלה פרטים שהטכנאי משלים: תקלה נוכחית או היסטוריה ושלב האירוע בשאלות של 'יש תקלה' (המשך לתיעוד), ווריאנט, גרסה, דלק ומבער הצתה לפי תווית הבקר והדוד." />
+        {s.hypotheses.length > 0 && <Section title="השערות (לא נבדקו)" items={s.hypotheses} empty="" pendingLabel="לא נבדק" />}
         <Card className="border-accent/40">
           <h2 className="font-extrabold text-lg mb-1">למי להעביר</h2>
           <p>{s.handTo}</p>

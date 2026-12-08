@@ -93,6 +93,9 @@ export interface CatalogRecord {
   published: boolean;
   conflictNote?: string;
   isDemo: boolean;
+  /** What the book says under the code after its one-line description (causes, checks), with Hebrew. `see` = the book
+   *  only says "See S121" and the text is that code's. For a qualified technician (Meni, 8.12.2026). */
+  bookChecks?: { en: string; he: string; see?: string };
 }
 
 export interface CatalogSnapshot {
