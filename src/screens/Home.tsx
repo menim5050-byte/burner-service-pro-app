@@ -3,9 +3,9 @@ import { DemoBanner, Ltr, SafetyNote } from '../ui/parts';
 import type { LogEntry } from './Log';
 import { STATE_HE } from './Result';
 
-export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel, onUnit, onFault, onLearn, onSearch, recent, onLog, onHmi, onRwf, onMmt }: {
+export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel, onUnit, onFault, onLearn, onSearch, recent, onLog, onHmi, onRwf, onMmt, onAsk }: {
   siteName?: string | undefined; sitePhone?: string | undefined; unitTag?: string; unitLabel: string; onUnit: () => void; onFault: () => void; onLearn: () => void;
-  onSearch: (q: string) => void; recent: LogEntry[]; onLog: () => void; onHmi: () => void; onRwf?: () => void; onMmt?: (() => void) | undefined;
+  onSearch: (q: string) => void; recent: LogEntry[]; onLog: () => void; onHmi: () => void; onRwf?: () => void; onMmt?: (() => void) | undefined; onAsk?: (() => void) | undefined;
 }) {
   const [q, setQ] = useState('');
   return (
@@ -37,6 +37,18 @@ export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel,
             className="flex-1 bg-transparent outline-none placeholder:text-slate-500" aria-label="חיפוש קוד" />
           <button className="h-11 px-4 rounded-xl bg-accent font-bold disabled:opacity-40" disabled={!q.trim()}>חפש</button>
         </form>
+
+        {onAsk && (
+          <button onClick={onAsk} className="w-full text-start rounded-2xl px-4 py-3 bg-card border border-accent/40 hover:border-accent flex items-center gap-3">
+            <div className="h-11 w-11 rounded-xl bg-accent/15 grid place-items-center text-accent shrink-0">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 5h16v11H9l-5 4z" /><path d="M9 9.5a3 3 0 115 2c-.8.5-1 1-1 1.8M13 15h.01" /></svg>
+            </div>
+            <div>
+              <div className="font-extrabold">שאל את העוזר <span className="text-[12px] font-medium text-mute">(פיילוט)</span></div>
+              <div className="text-sm text-slate-300">שאלה במילים שלך, תשובה מתוך ספר היצרן עם עמוד ותמונה</div>
+            </div>
+          </button>
+        )}
 
         <button onClick={onFault}
           className="w-full text-start rounded-3xl p-5 bg-gradient-to-bl from-steam/25 to-card border border-steam/40 hover:border-steam">

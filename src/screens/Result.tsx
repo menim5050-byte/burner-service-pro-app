@@ -133,7 +133,7 @@ function lines(t: string): string[] {
 }
 
 /** What the LAMTEC book says under the code (S3 §10.4): faithful Hebrew, the book's English below (Meni, 8.12.2026). */
-function BookChecks({ c, code }: { c: NonNullable<CatalogRecord['bookChecks']>; code: string }) {
+export function BookChecks({ c, code }: { c: NonNullable<CatalogRecord['bookChecks']>; code: string }) {
   return (
     <Card className="border-steam/40 space-y-3">
       <h2 className="font-extrabold text-lg">מה ספר היצרן אומר לבדוק</h2>

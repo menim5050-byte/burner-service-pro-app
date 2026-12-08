@@ -7,17 +7,17 @@ import { Accordion, Btn, Card, Ltr, SafetyNote, SourceChip, Tag, TopBar } from '
 type Tab = HmiKind | 'guide';
 const tabs = (b: BookConfig): [Tab, string][] => [['guide', 'איך עושים'], ['alarm', b.alarmTab], ['parameter', b.parameterTab ?? 'פרמטרים'], ['page', b.doc === 'S2' ? 'מסכים' : 'פרקים']];
 /** The book this screen shows (boiler panel S2 or Siemens RWF55 S4). */
-const Book = createContext<BookConfig>(HMI_BOOK);
+export const Book = createContext<BookConfig>(HMI_BOOK);
 type Loader = (from: number, to: number) => Promise<HmiImage[]>;
 
 /** Hebrew text with English panel words isolated left-to-right, so a line like "the field WORKING WATER LEVEL SETPOINT" keeps its order. */
 const LATIN_RUN = /((?:[A-Za-z][\w+\-/()]*(?:\.\d+)?)(?:[ ]+(?:[A-Za-z0-9][\w+\-/()]*(?:\.\d+)?|[+\-−/]))*)/g;
-function BidiText({ text }: { text: string }) {
+export function BidiText({ text }: { text: string }) {
   return <>{text.split(LATIN_RUN).map((part, k) => (k % 2 === 1 ? <bdi key={k} dir="ltr">{part}</bdi> : part))}</>;
 }
 
 /** One book screenshot by id, with its panel name and page. Tap to enlarge. */
-function BookImage({ id, load }: { id: string; load: Loader }) {
+export function BookImage({ id, load }: { id: string; load: Loader }) {
   const book = useContext(Book);
   const [st, setSt] = useState<{ s: 'loading' } | { s: 'error' } | { s: 'ok'; im: HmiImage | null }>({ s: 'loading' });
   const [zoom, setZoom] = useState(false);

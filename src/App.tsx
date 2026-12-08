@@ -10,11 +10,13 @@ import { Log, type LogEntry } from './screens/Log';
 import { Sources } from './screens/Sources';
 import { UnitSheet } from './screens/UnitSheet';
 import { Hmi } from './screens/Hmi';
+import { Ask } from './screens/Ask';
+import type { AskAnswer, AskTopic } from './ai/core';
 import { MMT_BOOK, RWF_BOOK } from './hmi/screens';
 import type { HmiCatalog, HmiImage } from './hmi/types';
 import { Btn, Footer } from './ui/parts';
 
-export type Screen = 'home' | 'fault' | 'result' | 'summary' | 'learn' | 'log' | 'sources' | 'hmi' | 'rwf' | 'mmt';
+export type Screen = 'home' | 'fault' | 'result' | 'summary' | 'learn' | 'log' | 'sources' | 'hmi' | 'rwf' | 'mmt' | 'ask';
 
 export const emptyInput = (rawText = ''): UserInput => ({
   rawText, displayKind: 'unknown', stage: 'unknown', fieldReports: [], hypotheses: [],
@@ -48,6 +50,8 @@ export interface AppEnv {
   onSignOut?: () => void;
   /** Owner tools (change the shared field password), shown on the literature screen only to an app owner. */
   admin?: ReactNode;
+  /** Live only: AI assistant pilot (server function "ask"). */
+  ask?: (topic: AskTopic, question: string) => Promise<AskAnswer>;
   /** Live only: book screenshots for a page range. */
   loadHmiImages?: (from: number, to: number) => Promise<HmiImage[]>;
 }
@@ -96,7 +100,7 @@ export default function App({ env }: { env: AppEnv }) {
       {env.banner}
       {screen === 'home' && (
         <Home siteName={env.siteName} sitePhone={env.sitePhone} unitTag={env.unitTag} unitLabel={unitLabel} onUnit={() => setUnitOpen(true)} onFault={() => startFault()} onLearn={() => go('learn')}
-          onSearch={searchNow} recent={log.slice(0, 3)} onLog={() => go('log')} onHmi={() => go('hmi')} onRwf={() => go('rwf')} onMmt={env.mmt ? () => go('mmt') : undefined} />
+          onSearch={searchNow} recent={log.slice(0, 3)} onLog={() => go('log')} onHmi={() => go('hmi')} onRwf={() => go('rwf')} onMmt={env.mmt ? () => go('mmt') : undefined} onAsk={env.ask ? () => go('ask') : undefined} />
       )}
       {screen === 'fault' && (
         <FaultFlow input={input} setInput={setInput} onBack={back} onDone={() => go('result')} />
@@ -112,6 +116,9 @@ export default function App({ env }: { env: AppEnv }) {
       {screen === 'hmi' && <Hmi catalog={env.hmi} onBack={back} onBurner={home} loadImages={env.loadHmiImages} />}
       {screen === 'mmt' && <Hmi book={MMT_BOOK} catalog={env.mmt ?? { contentVersion: '', items: [], gaps: [] }} onBack={back} onBurner={home} loadImages={env.loadHmiImages} />}
       {screen === 'rwf' && <Hmi book={RWF_BOOK} catalog={env.rwf ?? { contentVersion: '', items: [], gaps: [] }} onBack={back} onBurner={home} loadImages={env.loadHmiImages} />}
+      {screen === 'ask' && env.ask && (
+        <Ask ask={env.ask} catalog={env.catalog} mmt={env.mmt ?? { contentVersion: '', items: [], gaps: [] }} loadImages={env.loadHmiImages} onBack={back} onCode={searchNow} />
+      )}
       {screen === 'sources' && env.admin && <div className="px-4 pt-2">{env.admin}</div>}
       {screen === 'sources' && env.onSignOut && (
         <div className="px-4 pt-2"><Btn kind="ghost" className="w-full" onClick={env.onSignOut}>יציאה מהחשבון</Btn></div>

@@ -1,0 +1,177 @@
+// "שאל את העוזר" (AI assistant pilot, Meni 8.12.2026). The technician asks in their own words; the server answers by
+// pointing at items that are already verified. Every pointed item is rendered HERE from the app's own verified copy
+// (text, book picture, page). Only short connecting notes come from the AI, shown apart and labelled.
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { AskAnswer, AskBlock, AskTopic } from '../ai/core';
+import type { CatalogSnapshot } from '../engine/types';
+import { MMT_BOOK } from '../hmi/screens';
+import type { HmiCatalog, HmiImage } from '../hmi/types';
+import { Accordion, Btn, Card, Choice, Ltr, SourceChip, Tag, TopBar } from '../ui/parts';
+import { BidiText, Book, BookImage } from './Hmi';
+import { BookChecks } from './Result';
+
+type Loader = (from: number, to: number) => Promise<HmiImage[]>;
+
+const TOPICS: { id: AskTopic; label: ReactNode; sub: string; examples: string[] }[] = [
+  { id: 'mmt', label: <>מד המפלס (<Ltr>MMT 452</Ltr>)</>, sub: 'כיול, נורית, לחצנים', examples: ['איך מכיילים את מד המפלס?', 'הנורית אדומה, מה זה אומר?', 'לחצתי על MODE ולא קורה כלום'] },
+  { id: 'lamtec', label: <>קודי תקלה (<Ltr>LAMTEC</Ltr>)</>, sub: 'מה אומר הקוד ומה הספר אומר לבדוק', examples: ['מופיע H009 בצג', 'מה זה 603?', 'הלהבה לא נדלקת, איזה קוד זה יכול להיות?'] },
+];
+
+const STATUS: Record<AskAnswer['status'], { label: string; tone: 'ok' | 'mute' | 'accent' | 'steam' }> = {
+  answered: { label: 'מתוך ספר היצרן', tone: 'ok' },
+  not_in_book: { label: 'לא מופיע בספר', tone: 'mute' },
+  out_of_scope: { label: 'מחוץ לתחום', tone: 'mute' },
+  refer: { label: 'הפניה לאיש מוסמך', tone: 'accent' },
+  error: { label: 'לא הצלחתי לענות', tone: 'steam' },
+};
+
+const ERRORS: Record<string, string> = {
+  offline: 'העוזר צריך קליטה. כל המדריכים והקודים זמינים גם בלי קליטה, מהמסכים הרגילים.',
+  quota: 'הגעת למספר השאלות היומי. אפשר לשאול שוב מחר, וכל המדריכים והקודים זמינים כרגיל.',
+  access: 'אין הרשאה לעוזר מהכניסה הזו. נסה לצאת ולהיכנס שוב.',
+  busy: 'העוזר לא זמין כרגע. נסה שוב בעוד כמה דקות, או חפש במסכים הרגילים.',
+  failed: 'משהו השתבש. נסה שוב.',
+};
+
+export function Ask({ ask, catalog, mmt, loadImages, onBack, onCode }: {
+  ask: (topic: AskTopic, question: string) => Promise<AskAnswer>;
+  catalog: CatalogSnapshot; mmt: HmiCatalog; loadImages?: Loader | undefined; onBack: () => void; onCode: (code: string) => void;
+}) {
+  const [topic, setTopic] = useState<AskTopic | null>(null);
+  const [q, setQ] = useState('');
+  const [st, setSt] = useState<{ s: 'idle' } | { s: 'busy' } | { s: 'error'; msg: string } | { s: 'ok'; a: AskAnswer; q: string }>({ s: 'idle' });
+  const t = TOPICS.find((x) => x.id === topic);
+  const result = useRef<HTMLDivElement>(null);
+  // The answer opens below the form: bring it into view when it arrives.
+  useEffect(() => { if (st.s !== 'idle') result.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [st.s]);
+
+  const send = (question: string) => {
+    if (!topic || !question.trim()) return;
+    setSt({ s: 'busy' });
+    ask(topic, question.trim())
+      .then((a) => setSt({ s: 'ok', a, q: question.trim() }))
+      .catch((e: unknown) => setSt({ s: 'error', msg: ERRORS[e instanceof Error ? e.message : ''] ?? ERRORS.failed! }));
+  };
+
+  return (
+    <div className="enter">
+      <TopBar title="שאל את העוזר" onBack={onBack} />
+      <div className="px-4 pt-4 space-y-4">
+        <Card className="space-y-1">
+          <p className="leading-relaxed">כתוב שאלה במילים שלך. העוזר עונה <b>רק מתוך ספרי היצרן</b> שבאפליקציה, ומציג כל צעד כמו שהוא בספר, עם התמונה ומספר העמוד.</p>
+          <p className="text-[13px] text-mute">פיילוט · צריך קליטה · עד 20 שאלות ביום</p>
+        </Card>
+
+        <div className="space-y-2">
+          <h2 className="font-bold">על מה השאלה?</h2>
+          {TOPICS.map((x) => <Choice key={x.id} label={x.label} sub={x.sub} selected={topic === x.id} onClick={() => { setTopic(x.id); setSt({ s: 'idle' }); }} />)}
+        </div>
+
+        {t && (
+          <form onSubmit={(e) => { e.preventDefault(); send(q); }} className="space-y-2">
+            <textarea value={q} onChange={(e) => setQ(e.target.value)} maxLength={500} rows={3} placeholder="למשל: איך מכיילים את מד המפלס?"
+              className="w-full bg-card border border-line rounded-2xl p-3 outline-none focus:border-accent placeholder:text-slate-500" aria-label="השאלה" />
+            <div className="flex flex-wrap gap-2">
+              {t.examples.map((ex) => (
+                <button key={ex} type="button" onClick={() => { setQ(ex); send(ex); }} className="min-h-11 px-3 rounded-full border border-line bg-card2 text-sm text-start">
+                  <BidiText text={ex} />
+                </button>
+              ))}
+            </div>
+            <Btn type="submit" className="w-full" disabled={!q.trim() || st.s === 'busy'}>{st.s === 'busy' ? 'מחפש בספר…' : 'שאל'}</Btn>
+          </form>
+        )}
+
+        <div ref={result} className="scroll-mt-16" />
+        {st.s === 'busy' && <Card><div className="h-5 w-2/3 rounded bg-card2 animate-pulse" /><div className="h-5 w-1/2 rounded bg-card2 animate-pulse mt-3" /><p className="text-sm text-mute mt-3">מחפש בספר. זה לוקח בערך 5 עד 20 שניות.</p></Card>}
+        {st.s === 'error' && <Card className="border-steam/40"><p>{st.msg}</p></Card>}
+        {st.s === 'ok' && <AnswerView a={st.a} q={st.q} catalog={catalog} mmt={mmt} loadImages={loadImages} onCode={onCode} />}
+      </div>
+    </div>
+  );
+}
+
+function AnswerView({ a, q, catalog, mmt, loadImages, onCode }: {
+  a: AskAnswer; q: string; catalog: CatalogSnapshot; mmt: HmiCatalog; loadImages?: Loader | undefined; onCode: (code: string) => void;
+}) {
+  const s = STATUS[a.status];
+  const hasNote = a.blocks.some((b) => b.kind === 'note');
+  return (
+    <div className="space-y-3">
+      <div className="flex items-start justify-between gap-2">
+        <p className="font-bold"><BidiText text={q} /></p>
+        <Tag tone={s.tone}>{s.label}</Tag>
+      </div>
+      {a.status === 'not_in_book' && !hasNote && <Note text="התשובה לא מופיעה בספרים שבאפליקציה. זה נעשה רק לפי נוהל האתר ועל ידי איש מוסמך." />}
+      {a.status === 'error' && <Card><p>לא הצלחתי לענות על השאלה הזו. נסה לנסח אחרת, או חפש במסכים הרגילים.</p></Card>}
+      <Book.Provider value={MMT_BOOK}>
+        {a.blocks.map((b, k) => <BlockView key={k} b={b} catalog={catalog} mmt={mmt} loadImages={loadImages} onCode={onCode} />)}
+      </Book.Provider>
+      {(a.status === 'answered' || a.status === 'refer') && (
+        <Card className="border-warn/50"><p className="text-sm leading-relaxed">כל עבודה על הדוד, המבער והבקרים נעשית רק על ידי בעל מקצוע מוסמך, לפי נוהל האתר והיצרן.</p></Card>
+      )}
+      {a.left !== undefined && a.left >= 0 && <p className="text-[13px] text-mute">נותרו היום <Ltr>{a.left}</Ltr> שאלות.</p>}
+    </div>
+  );
+}
+
+function Note({ text }: { text: string }) {
+  return (
+    <div className="rounded-2xl border border-dashed border-line px-4 py-3 bg-bg/40">
+      <div className="text-[12px] text-mute mb-1">הסבר עוזר, לא מהספר</div>
+      <p className="text-slate-300 leading-relaxed"><BidiText text={text} /></p>
+    </div>
+  );
+}
+
+function BlockView({ b, catalog, mmt, loadImages, onCode }: {
+  b: AskBlock; catalog: CatalogSnapshot; mmt: HmiCatalog; loadImages?: Loader | undefined; onCode: (code: string) => void;
+}) {
+  if (b.kind === 'note') return <Note text={b.text} />;
+  const [kind, ...rest] = b.ref.split(':');
+  if (kind === 'step') {
+    const n = Number(rest[rest.length - 1]); const gid = rest.slice(0, -1).join(':');
+    const g = mmt.guides?.find((x) => x.id === gid); const step = g?.steps[n - 1];
+    if (!g || !step) return null;
+    return (
+      <Card className="space-y-3">
+        <div className="flex items-center justify-between text-sm"><span className="font-bold">{g.titleHe}</span><span className="text-mute">צעד {n} מתוך {g.steps.length}</span></div>
+        <div className="flex gap-3 items-start">
+          <span className="shrink-0 w-9 h-9 rounded-full bg-accent text-white font-extrabold grid place-items-center">{n}</span>
+          <p className="text-lg leading-relaxed"><BidiText text={step.he} /></p>
+        </div>
+        {step.image && loadImages && <BookImage id={step.image} load={loadImages} />}
+        <SourceChip s={{ documentId: g.documentId, section: `§${g.section}`, printedPage: step.page, pdfPage: step.page + (g.pdfPage - g.printedPage), kind: 'code_definition' }} />
+      </Card>
+    );
+  }
+  if (kind === 'item') {
+    const i = mmt.items.find((x) => x.id === rest.join(':'));
+    if (!i) return null;
+    return (
+      <Card className="space-y-2">
+        <div className="text-lg font-extrabold"><BidiText text={i.titleHe || i.titleEn} /></div>
+        {i.bodyHe && <p className="leading-relaxed"><BidiText text={i.bodyHe} /></p>}
+        {i.effectHe && <p className="leading-relaxed"><b>מה עושים: </b><BidiText text={i.effectHe} /></p>}
+        <SourceChip s={{ documentId: i.documentId, section: MMT_BOOK.sectionOf?.(i) ?? '', printedPage: i.printedPage, pdfPage: i.pdfPage, kind: 'code_definition' }} />
+      </Card>
+    );
+  }
+  if (kind === 'code') {
+    const r = catalog.records.find((x) => x.recordId === rest.join(':'));
+    if (!r) return null;
+    return (
+      <div className="space-y-2">
+        <Card className="space-y-2">
+          <div className="flex items-center justify-between gap-2"><Ltr className="text-3xl font-extrabold tracking-wider">{r.canonicalCode}</Ltr><Tag tone="ok">מהספר</Tag></div>
+          <p className="text-lg leading-relaxed">{r.explanationHe}</p>
+          <Accordion title="הנוסח בספר (אנגלית)"><div dir="ltr" className="font-mono text-left text-sm">{r.originalText}</div></Accordion>
+          {r.sources[0] && <SourceChip s={r.sources[0]} />}
+          <Btn kind="soft" className="w-full" onClick={() => onCode(r.canonicalCode)}>פתח את כרטיס הקוד ותעד</Btn>
+        </Card>
+        {r.bookChecks && <BookChecks c={r.bookChecks} code={r.canonicalCode} />}
+      </div>
+    );
+  }
+  return null;
+}

@@ -4,6 +4,7 @@ import type { HmiCatalog } from '../hmi/types';
 import hmiGaps from '../hmi/gaps.json';
 import rwfGaps from '../hmi/gaps-rwf.json';
 import mmtGaps from '../hmi/gaps-mmt.json';
+import type { AskAnswer, AskTopic } from '../ai/core';
 import { supabase } from './client';
 import { rowsToCatalog, rowsToGuides, rowsToHmi, type HmiGuideRow, type HmiRow, type FaultCodeRow, type SourceDocRow, type UnitRow } from './mappers';
 
@@ -208,3 +209,15 @@ export async function loadHmi(uid: string): Promise<{ hmi: HmiCatalog; rwf: HmiC
   }
 }
 
+
+// ── AI assistant pilot (Meni, 8.12.2026) ─────────────────────────────────────
+export type AskError = 'offline' | 'quota' | 'access' | 'busy' | 'failed';
+/** Sends the question to the server function "ask". The AI key stays on the server. */
+export async function askAssistant(topic: AskTopic, question: string): Promise<AskAnswer> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new NetError('offline');
+  const { data, error } = await db().functions.invoke('ask', { body: { topic, question }, signal: AbortSignal.timeout(75_000) } as never);
+  if (!error) return data as AskAnswer;
+  const status = (error as { context?: { status?: number } }).context?.status;
+  const kind: AskError = status === 429 ? 'quota' : status === 401 || status === 403 ? 'access' : status === 503 || status === 502 ? 'busy' : isNetworkFailure(error) ? 'offline' : 'failed';
+  throw new NetError(kind);
+}
