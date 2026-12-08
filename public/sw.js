@@ -29,14 +29,17 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  // The demo video (opened directly, played with range requests): straight to the network.
+  if (/\.mp4$/i.test(url.pathname)) return;
   if (req.mode === 'navigate') {
     e.respondWith((async () => {
       try {
         const res = await fetch(req);
-        if (res.ok) (await caches.open(CACHE)).put('./', res.clone());
+        // Only the app page itself is kept as the offline page (a manual PDF opened in a tab must not replace it).
+        if (res.ok && (res.headers.get('content-type') || '').includes('text/html')) (await caches.open(CACHE)).put('./', res.clone());
         return res;
       } catch {
-        return (await caches.match('./')) || Response.error();
+        return (await caches.match(req)) || (await caches.match('./')) || Response.error();
       }
     })());
     return;
