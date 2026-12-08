@@ -67,7 +67,7 @@ export function Ask({ ask, catalog, books, loadImages, onBack, onCode, onHome, i
       <div className="px-4 pt-4 space-y-4">
         <Card className="space-y-1">
           <p className="leading-relaxed">כתוב שאלה במילים שלך. העוזר מחפש בעצמו בכל ארבעת הספרים (לוח הדוד, בקר העומס, בקר המבער ומד המפלס), עונה <b>רק מתוך ספרי היצרן</b>, ומציג כל צעד כמו שהוא בספר, עם התמונה ומספר העמוד.</p>
-          <p className="text-[13px] text-mute">פיילוט · צריך קליטה · עד 20 שאלות ביום</p>
+          <p className="text-sm text-mute">פיילוט · צריך קליטה · עד 20 שאלות ביום</p>
           {initialQuestion && <p className="text-sm text-accent">מה שכתבת בחיפוש הוא שאלה, לא קוד, אז העברנו אותה לעוזר.</p>}
         </Card>
 
@@ -118,7 +118,7 @@ function AnswerView({ a, q, catalog, books, loadImages, onCode, onHome }: {
       {(a.status === 'answered' || a.status === 'refer') && (
         <Card className="border-warn/50"><p className="text-sm leading-relaxed">כל עבודה על הדוד, המבער והבקרים נעשית רק על ידי בעל מקצוע מוסמך, לפי נוהל האתר והיצרן.</p></Card>
       )}
-      {a.left !== undefined && a.left >= 0 && <p className="text-[13px] text-mute">נותרו היום <Ltr>{a.left}</Ltr> שאלות.</p>}
+      {a.left !== undefined && a.left >= 0 && <p className="text-sm text-mute">נותרו היום <Ltr>{a.left}</Ltr> שאלות.</p>}
     </div>
   );
 }
@@ -126,7 +126,7 @@ function AnswerView({ a, q, catalog, books, loadImages, onCode, onHome }: {
 function Note({ text }: { text: string }) {
   return (
     <div className="rounded-2xl border border-dashed border-line px-4 py-3 bg-bg/40">
-      <div className="text-[12px] text-mute mb-1">הסבר עוזר, לא מהספר</div>
+      <div className="text-xs text-mute mb-1">הסבר עוזר, לא מהספר</div>
       <p className="text-slate-300 leading-relaxed"><BidiText text={text} /></p>
     </div>
   );

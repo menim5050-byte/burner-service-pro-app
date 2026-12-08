@@ -32,7 +32,7 @@ export function Login({ notice }: { notice?: string }) {
   return (
     <div className="enter min-h-dvh max-w-[520px] mx-auto px-4 pt-10 space-y-5">
       <div>
-        <div className="text-[13px] text-mute">Burner Service Pro</div>
+        <div className="text-sm text-mute">Burner Service Pro</div>
         <h1 className="text-2xl font-extrabold">כניסה לעוזר בקר מבער</h1>
       </div>
       {notice && <Card className="border border-steam/40"><p role="status" className="text-steam text-sm">{notice}</p></Card>}

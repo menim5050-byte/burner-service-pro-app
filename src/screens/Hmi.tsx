@@ -36,7 +36,7 @@ export function BookImage({ id, load }: { id: string; load: Loader }) {
       <button type="button" onClick={() => setZoom(true)} className="block w-full rounded-xl overflow-hidden border border-line bg-white" aria-label="הגדלת התמונה">
         <img src={im.src} width={im.width} height={im.height} alt={`צילום מסך מהספר, עמוד ${im.printedPage}`} className="w-full h-auto" />
       </button>
-      <figcaption className="text-[13px] text-mute">מתוך הספר (<Ltr>{book.doc}</Ltr>), עמוד <Ltr>{im.printedPage}</Ltr>. לחיצה מגדילה.</figcaption>
+      <figcaption className="text-sm text-mute">מתוך הספר (<Ltr>{book.doc}</Ltr>), עמוד <Ltr>{im.printedPage}</Ltr>. לחיצה מגדילה.</figcaption>
       {zoom && (
         <div className="fixed inset-0 z-50 bg-black/90 flex flex-col" onClick={() => setZoom(false)} role="dialog" aria-label="תמונה מוגדלת">
           <div className="p-3 text-left"><button type="button" className="text-white text-lg px-3 py-1 rounded-lg bg-white/10">סגור ✕</button></div>
@@ -64,7 +64,7 @@ function BookPage({ page }: { page: number }) {
       <button type="button" onClick={() => setZoom(true)} className="block w-full rounded-lg overflow-hidden bg-white" aria-label="הגדלת עמוד הספר">
         <img src={src} width={1000} height={1414} alt={`עמוד ${p} בספר ${book.doc}`} className="w-full h-auto" loading="lazy" />
       </button>
-      <figcaption className="text-[13px] text-mute">כל העמוד מהספר (<Ltr>{book.doc}</Ltr>), עם כל התמונות והמקשים שבו. לחיצה מגדילה, החצים מדפדפים.</figcaption>
+      <figcaption className="text-sm text-mute">כל העמוד מהספר (<Ltr>{book.doc}</Ltr>), עם כל התמונות והמקשים שבו. לחיצה מגדילה, החצים מדפדפים.</figcaption>
       {zoom && (
         <div className="fixed inset-0 z-50 bg-black/90 flex flex-col" onClick={() => setZoom(false)} role="dialog" aria-label="עמוד מוגדל">
           <div className="p-3 text-left"><button type="button" className="text-white text-lg px-3 py-1 rounded-lg bg-white/10">סגור ✕</button></div>
@@ -90,7 +90,7 @@ function GuideView({ g, load, onClose }: { g: HmiGuide; load?: Loader | undefine
             {g.status === 'verified' ? <Tag tone="ok">אומת</Tag> : <Tag tone="steam">מדריך חדש, טרם נבדק</Tag>}
           </div>
           <p className="text-lg leading-relaxed"><BidiText text={g.introHe} /></p>
-          <p className="text-[13px] text-mute mt-2">בספר: <Ltr>§{g.section} {g.titleEn}</Ltr></p>
+          <p className="text-sm text-mute mt-2">בספר: <Ltr>§{g.section} {g.titleEn}</Ltr></p>
           <div className="mt-3"><SourceChip s={src(g.printedPage)} /></div>
         </Card>
         {g.warningHe && <Card className="border-warn/50"><p className="font-bold mb-1">לפני שמתחילים</p><p className="text-sm leading-relaxed"><BidiText text={g.warningHe} /></p></Card>}
@@ -166,7 +166,7 @@ function Screens({ cat, i, load }: { cat: HmiCatalog; i: HmiItem; load: (from: n
           <button type="button" onClick={() => setZoom(im)} className="block w-full rounded-xl overflow-hidden border border-line bg-white" aria-label="הגדלת התמונה">
             <img src={im.src} width={im.width} height={im.height} alt={`צילום מסך מהספר, עמוד ${im.printedPage}`} className="w-full h-auto" loading="lazy" />
           </button>
-          <figcaption className="text-[13px] text-mute">מתוך הספר (<Ltr>{book.doc}</Ltr>), עמוד מודפס {im.printedPage} / <Ltr>PDF</Ltr> {im.printedPage + (book.pdfOffset ?? 0)}. לחיצה מגדילה.</figcaption>
+          <figcaption className="text-sm text-mute">מתוך הספר (<Ltr>{book.doc}</Ltr>), עמוד מודפס {im.printedPage} / <Ltr>PDF</Ltr> {im.printedPage + (book.pdfOffset ?? 0)}. לחיצה מגדילה.</figcaption>
         </figure>
       ))}
       {zoom && (
@@ -193,7 +193,7 @@ export function Detail({ i, onBurner, cat, loadImages }: { i: HmiItem; onBurner:
         {he && i.bodyHe && <p className="text-lg leading-relaxed whitespace-pre-line">{i.bodyHe}</p>}
         {(i.bodyEn || i.kind === 'page') && (
           <div className="rounded-xl bg-bg/60 border border-line p-3 mt-2">
-            <div className="text-[13px] text-mute mb-1">הנוסח בספר</div>
+            <div className="text-sm text-mute mb-1">הנוסח בספר</div>
             {i.kind === 'page' && <Ltr className="font-mono text-sm block font-bold">{i.section} {i.titleEn}</Ltr>}
             {i.bodyEn && <p dir="ltr" className="font-mono text-sm text-left">{i.bodyEn}</p>}
           </div>
@@ -267,7 +267,7 @@ function BookModule({ catalog, onBack, onBurner, loadImages, book }: { catalog: 
       <TopBar title={book.title} onBack={onBack} />
       <div className="px-4 pt-4 space-y-3">
         <p className="text-sm text-mute"><BidiText text={book.intro} /></p>
-        {pending > 0 && <p className="text-[13px] text-steam">{pending} תרגומים עדיין לא אושרו על ידי מני, ומסומנים כך. הנוסח מהספר מופיע מתחת לכל הסבר.</p>}
+        {pending > 0 && <p className="text-sm text-steam">{pending} תרגומים עדיין לא אושרו על ידי מני, ומסומנים כך. הנוסח מהספר מופיע מתחת לכל הסבר.</p>}
         <div role="tablist" className="grid grid-cols-4 gap-1 bg-card border border-line rounded-2xl p-1">
           {tabs(book).map(([k, label]) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
@@ -284,7 +284,7 @@ function BookModule({ catalog, onBack, onBurner, loadImages, book }: { catalog: 
                 <li key={g.id}>
                   <button onClick={() => { setGuide(g); window.scrollTo(0, 0); }} className="w-full text-start bg-card border border-line rounded-xl px-4 py-3 hover:border-accent">
                     <div className="flex items-start justify-between gap-2"><span className="font-bold">{g.titleHe}</span>{g.status === 'verified' ? <Tag tone="ok">אומת</Tag> : <Tag tone="steam">טרם נבדק</Tag>}</div>
-                    <div className="text-[13px] text-mute mt-1">{g.steps.length} צעדים · עמוד <Ltr>{g.printedPage}</Ltr></div>
+                    <div className="text-sm text-mute mt-1">{g.steps.length} צעדים · עמוד <Ltr>{g.printedPage}</Ltr></div>
                   </button>
                 </li>
               ))}
@@ -303,7 +303,7 @@ function BookModule({ catalog, onBack, onBurner, loadImages, book }: { catalog: 
               <li key={i.id}>
                 <button onClick={() => { setOpen(i); window.scrollTo(0, 0); }} className="w-full text-start bg-card border border-line rounded-xl px-4 py-3 hover:border-accent">
                   <div className="flex items-start justify-between gap-2"><Title i={i} /><StatusTag i={i} /></div>
-                  <div className="text-[13px] text-mute mt-1">
+                  <div className="text-sm text-mute mt-1">
                     {i.kind === 'page' && <><Ltr>{i.section}</Ltr> · </>}
                     {i.kind === 'parameter' && (i.access === 'write' ? 'כתיבה וקריאה · ' : 'קריאה בלבד · ')}
                     עמוד <Ltr>{i.printedPage}</Ltr>

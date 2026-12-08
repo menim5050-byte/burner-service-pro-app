@@ -21,7 +21,7 @@ export function Result({ decision: d, input, setInput, onBack, setVariant, onSum
       <div className="px-4 pt-4 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <div className="text-[13px] text-mute">הוזן</div>
+            <div className="text-sm text-mute">הוזן</div>
             <bdi dir={/[\u0590-\u05FF]/.test(d.rawInput) ? 'rtl' : 'ltr'} className={`block font-extrabold ${d.rawInput.trim().length > 8 ? 'text-2xl' : 'text-4xl tracking-wider'}`}>{d.rawInput.trim() || '—'}</bdi>
           </div>
           <Tag tone={st.tone}>{st.label}</Tag>
@@ -51,7 +51,7 @@ export function Result({ decision: d, input, setInput, onBack, setVariant, onSum
               </div>
             ) : <p className="font-bold text-steam">{d.messageHe}</p>}
             <div>
-              <div className="text-[13px] text-mute mb-1">הנוסח בספר (S3)</div>
+              <div className="text-sm text-mute mb-1">הנוסח בספר (S3)</div>
               <div dir="ltr" className="font-mono text-left text-sm bg-bg/60 rounded-lg p-3">{d.pending.originalText}</div>
             </div>
             {d.pending.sources.filter((s) => s.kind === 'code_definition').map((s, i) => <SourceChip key={i} s={s} />)}

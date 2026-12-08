@@ -18,12 +18,12 @@ export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel,
         </div>
         <div className="flex items-center justify-between gap-3">
           <div>
-            <div className="text-[13px] text-mute">Burner Service Pro</div>
+            <div className="text-sm text-mute">Burner Service Pro</div>
             <div className="text-2xl font-extrabold leading-tight">עוזר בקר מבער</div>
           </div>
           <button onClick={onUnit} className="min-h-11 max-w-[60%] rounded-full border border-line bg-card px-3 text-sm text-start">
-            {siteName && <span className="block truncate text-[13px] font-bold text-accent">{siteName}</span>}
-            <span className="block text-[12px] text-mute">יחידה <bdi>{unitTag}</bdi></span>
+            {siteName && <span className="block truncate text-sm font-bold text-accent">{siteName}</span>}
+            <span className="block text-xs text-mute">יחידה <bdi>{unitTag}</bdi></span>
             {sitePhone
               ? <span className="block truncate font-medium">טלפון <bdi dir="ltr">{sitePhone}</bdi></span>
               : <span className="block truncate font-medium"><bdi>{unitLabel}</bdi></span>}
@@ -34,8 +34,8 @@ export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel,
           className="flex items-center gap-2 bg-card border border-line rounded-2xl ps-4 pe-1.5 h-14 focus-within:border-accent">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-mute shrink-0"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="חפש קוד מהצג, למשל H009"
-            className="flex-1 bg-transparent outline-none placeholder:text-slate-500" aria-label="חיפוש קוד" />
-          <button className="h-11 px-4 rounded-xl bg-accent font-bold disabled:opacity-40" disabled={!q.trim()}>חפש</button>
+            className="flex-1 min-w-0 bg-transparent outline-none placeholder:text-slate-500" aria-label="חיפוש קוד" />
+          <button className="shrink-0 h-11 px-4 rounded-xl bg-accent font-bold disabled:opacity-40" disabled={!q.trim()}>חפש</button>
         </form>
 
         {onAsk && (
@@ -44,7 +44,7 @@ export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel,
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 5h16v11H9l-5 4z" /><path d="M9 9.5a3 3 0 115 2c-.8.5-1 1-1 1.8M13 15h.01" /></svg>
             </div>
             <div>
-              <div className="font-extrabold">שאל את העוזר <span className="text-[12px] font-medium text-mute">(פיילוט)</span></div>
+              <div className="font-extrabold">שאל את העוזר <span className="text-xs font-medium text-mute">(פיילוט)</span></div>
               <div className="text-sm text-slate-300">שאלה במילים שלך, תשובה מתוך ספר היצרן עם עמוד ותמונה</div>
             </div>
           </button>
@@ -57,7 +57,7 @@ export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel,
               <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3s5 5 5 10a5 5 0 01-10 0c0-2 1-4 2-5 0 2 1 3 2 3 0-3 1-6 1-8z" /></svg>
             </div>
             <div>
-              <div className="text-[13px] font-bold text-steam">בקר להבה · <bdi dir="ltr">LAMTEC ETAMATIC</bdi></div>
+              <div className="text-sm font-bold text-steam">בקר להבה · <bdi dir="ltr">LAMTEC ETAMATIC</bdi></div>
               <div className="text-xl font-extrabold">יש תקלה</div>
               <div className="text-sm text-slate-300">הקלד את הקוד מהצג, תעד מה ראית וקבל סיכום לטכנאי</div>
             </div>
@@ -95,7 +95,7 @@ export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel,
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="7" y="2" width="10" height="20" rx="1.5" /><path d="M9.5 6h5M9.5 9h5M10 15.5h.01M14 15.5h.01M10 18.5h.01M14 18.5h.01" /></svg>
               </div>
               <div>
-                <div className="text-[13px] font-bold text-steam">בקר עומס · <bdi dir="ltr">Siemens RWF55</bdi></div>
+                <div className="text-sm font-bold text-steam">בקר עומס · <bdi dir="ltr">Siemens RWF55</bdi></div>
                 <div className="text-xl font-extrabold">בקר עומס <span dir="ltr">RWF55</span></div>
                 <div className="text-sm text-slate-300">הצג, המקשים, נקודת עבודה, הפעלה ידנית, פרמטרים והודעות</div>
               </div>
@@ -110,7 +110,7 @@ export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel,
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2v14" /><circle cx="12" cy="18" r="3" /><path d="M4 12h3M17 12h3M4 16h2M18 16h2" /></svg>
               </div>
               <div>
-                <div className="text-[13px] font-bold text-accent">מד מפלס קיבולי · <bdi dir="ltr">MMT 452</bdi></div>
+                <div className="text-sm font-bold text-accent">מד מפלס קיבולי · <bdi dir="ltr">MMT 452</bdi></div>
                 <div className="text-xl font-extrabold">כיול מד המפלס</div>
                 <div className="text-sm text-slate-300">כיול צעד אחרי צעד: ריק, מלא, כיול, ומה אומר כל צבע של הנורית</div>
               </div>

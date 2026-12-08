@@ -10,7 +10,7 @@ export function Ltr({ children, className = '' }: { children: ReactNode; classNa
 export function DemoBanner() {
   if (!isDemoMode) return null;
   return (
-    <div className="bg-steam/15 text-steam text-[13px] font-medium text-center py-1.5 px-3 border-b border-steam/30">
+    <div className="bg-steam/15 text-steam text-sm font-medium text-center py-1.5 px-3 border-b border-steam/30">
       אב־טיפוס · נתוני דמו בלבד · לא לשימוש בהחלטות בשטח
     </div>
   );
@@ -69,7 +69,7 @@ export function Tag({ children, tone = 'mute' }: { children: ReactNode; tone?: '
     mute: 'bg-slate-700/60 text-slate-300', ok: 'bg-ok/15 text-ok', steam: 'bg-steam/15 text-steam',
     accent: 'bg-accent/15 text-blue-300', warn: 'bg-warn/15 text-red-300',
   }[tone];
-  return <span className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2.5 py-0.5 text-[13px] font-medium ${t}`}>{children}</span>;
+  return <span className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-medium ${t}`}>{children}</span>;
 }
 
 /** Manufacturer manuals published with the site (Meni, 7.12.2026). Keyed by the start of documentId. */
@@ -112,7 +112,7 @@ export function Accordion({ title, children }: { title: string; children: ReactN
 
 export function SafetyNote() {
   return (
-    <p className="text-[13px] text-mute leading-relaxed">
+    <p className="text-sm text-mute leading-relaxed">
       כלי עזר לקריאה ותיעוד בלבד. כל פעולה בבקר, במבער או בדוד נעשית רק על ידי איש שירות מוסמך לפי נוהלי האתר והיצרן.
     </p>
   );
@@ -126,7 +126,7 @@ const DEMO_VIDEO = `${import.meta.env.BASE_URL}demo.html`;
 export function Footer() {
   const [open, setOpen] = useState(false);
   return (
-    <footer className="px-4 pt-6 pb-4 text-center text-[13px] text-mute space-y-1">
+    <footer className="px-4 pt-6 pb-4 text-center text-sm text-mute space-y-1">
       <div>© 2026 מני מנשס · כל הזכויות שמורות · <a href={`tel:${OWNER_PHONE}`} className="underline underline-offset-2"><Ltr>{OWNER_PHONE}</Ltr></a></div>
       <div>ספרי היצרן והתמונות מתוכם שייכים ליצרנים שלהם.</div>
       <div className="flex justify-center gap-2 flex-wrap">
@@ -142,7 +142,7 @@ export function Footer() {
             <p className="leading-relaxed font-bold">יש לכם ציוד שהטכנאים מתקשים איתו? דברו איתי.</p>
             <a href={DEMO_VIDEO} target="_blank" rel="noopener" className="flex items-center justify-center min-h-12 rounded-xl bg-card2 border border-line font-bold">צפו בסרטון הדגמה (דקה)</a>
             <a href={`tel:${OWNER_PHONE}`} className="flex items-center justify-center gap-2 min-h-12 rounded-xl bg-accent text-white font-bold">התקשרו: <Ltr>{OWNER_PHONE}</Ltr></a>
-            <p className="text-[13px] text-mute">© 2026 מני מנשס · כל הזכויות שמורות. ספרי היצרן והתמונות מתוכם שייכים ליצרנים שלהם.</p>
+            <p className="text-sm text-mute">© 2026 מני מנשס · כל הזכויות שמורות. ספרי היצרן והתמונות מתוכם שייכים ליצרנים שלהם.</p>
             <button type="button" onClick={() => setOpen(false)} className="w-full min-h-11 rounded-xl bg-card2 border border-line">סגור</button>
           </div>
         </div>

@@ -95,7 +95,7 @@ export function FaultFlow({ input, setInput, onBack, onDone }: {
               <span className="text-sm font-medium">מונה שעות עבודה מהצג <Ltr className="text-mute">[h]</Ltr></span>
               <input inputMode="numeric" dir="ltr" value={hours} onChange={(e) => setHours(e.target.value.replace(/\D/g, ''))}
                 placeholder="למשל 18523" className="mt-1 w-full h-12 px-4 bg-card border border-line rounded-xl focus:border-accent outline-none" />
-              <span className="text-[13px] text-mute">זה מונה ולא תאריך. אפשר להשאיר ריק.</span>
+              <span className="text-sm text-mute">זה מונה ולא תאריך. אפשר להשאיר ריק.</span>
             </label>
             <label className="block">
               <span className="text-sm font-medium">הערה או שאלה לטכנאי</span>

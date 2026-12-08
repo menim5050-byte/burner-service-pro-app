@@ -135,7 +135,7 @@ export default function App({ env }: { env: AppEnv }) {
         <div className="max-w-[520px] mx-auto grid grid-cols-4">
           {([['home', 'בית', 'M3 11l9-7 9 7v9H3z'], ['hmi', 'בקר HMI', 'M3 4h18v12H3zM8 20h8M12 16v4M7 8h4M7 11h7'], ['log', 'יומן', 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4'], ['sources', 'ספרות', 'M4 4h11l5 5v11H4zM15 4v5h5']] as const).map(([s, label, d]) => (
             <button key={s} onClick={() => (s === 'home' ? home() : go(s))}
-              className={`h-16 flex flex-col items-center justify-center gap-0.5 text-[13px] ${screen === s ? 'text-accent' : 'text-mute'}`}>
+              className={`h-16 flex flex-col items-center justify-center gap-0.5 text-sm ${screen === s ? 'text-accent' : 'text-mute'}`}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d={d} /></svg>
               {label}
             </button>

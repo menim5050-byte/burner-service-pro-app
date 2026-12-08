@@ -17,7 +17,7 @@ type Load<T> = { s: 'loading' } | { s: 'error'; msg: string } | { s: 'ok'; v: T 
 function Shell({ title, children, onSignOut }: { title: string; children: React.ReactNode; onSignOut?: () => void }) {
   return (
     <div className="enter min-h-dvh max-w-[520px] mx-auto px-4 pt-10 space-y-4">
-      <div className="text-[13px] text-mute">Burner Service Pro</div>
+      <div className="text-sm text-mute">Burner Service Pro</div>
       <h1 className="text-2xl font-extrabold">{title}</h1>
       {children}
       {onSignOut && <Btn kind="ghost" className="w-full" onClick={onSignOut}>יציאה מהחשבון</Btn>}
@@ -110,7 +110,7 @@ function SignedIn({ session, onEnded }: { session: Session; onEnded: (why: strin
         decision: { rawInput: e.raw_input, state: e.decision_state, summary: e.summary },
       })),
       banner: (fromCache || hmi.fromCache || (units.s === 'ok' && units.v.fromCache)) ? (
-        <div className="bg-steam/15 text-steam text-[13px] text-center py-1.5 px-3 border-b border-steam/30">
+        <div className="bg-steam/15 text-steam text-sm text-center py-1.5 px-3 border-b border-steam/30">
           אין חיבור לשרת · מוצג עותק שנשמר במכשיר{fromCache ? <> (קודים: {cachedAt(fromCache)})</> : null}{hmi.fromCache ? <> (HMI: {cachedAt(hmi.fromCache)})</> : null} · שמירה ביומן תיכשל עד שהחיבור יחזור
         </div>
       ) : undefined,
@@ -139,7 +139,7 @@ function SignedIn({ session, onEnded }: { session: Session; onEnded: (why: strin
   if (!unit) {
     return (
       <Shell title="בחר יחידה" onSignOut={out}>
-        {units.v.fromCache && <p className="text-[13px] text-steam">אין חיבור לשרת · רשימה שנשמרה במכשיר ב־{cachedAt(units.v.fromCache)}</p>}
+        {units.v.fromCache && <p className="text-sm text-steam">אין חיבור לשרת · רשימה שנשמרה במכשיר ב־{cachedAt(units.v.fromCache)}</p>}
         <div className="space-y-2">{units.v.list.map((u) => <Choice key={u.id} label={<bdi>{u.tag}</bdi>} sub={[u.manufacturer, u.family].filter(Boolean).join(' · ')} onClick={() => setUnit(u)} />)}</div>
       </Shell>
     );

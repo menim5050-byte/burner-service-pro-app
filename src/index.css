@@ -14,11 +14,13 @@
 }
 
 html, body { background: var(--color-bg); color: #E2E8F0; }
+/* Larger type for field use on phones (Meni, 8.12.2026): every rem size grows by 12.5%. */
+html { font-size: 112.5%; }
 body { margin: 0; font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
 .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
 .row { direction: rtl; unicode-bidi: isolate; }
 button, input, textarea { font: inherit; }
-input, textarea { font-size: 16px; }
+input, textarea { font-size: 1rem; }
 :focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) {
   .enter { animation: enter .18s ease-out; }

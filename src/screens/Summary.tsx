@@ -26,7 +26,7 @@ function Section({ title, items, empty, pendingLabel, note }: { title: string; i
           ))}
         </ul>
       )}
-      {note && items.length > 0 && <p className="text-[13px] text-mute mt-2">{note}</p>}
+      {note && items.length > 0 && <p className="text-sm text-mute mt-2">{note}</p>}
     </Card>
   );
 }
@@ -89,7 +89,7 @@ export function Summary({ decision: d, onBack, onSave, onHome }: {
           </div>
         )}
         <Btn kind="ghost" className="w-full" onClick={onHome}>חזרה לבית</Btn>
-        <p className="text-[12px] text-mute row">כלל <Ltr>{s.meta.ruleId}</Ltr> · <Ltr>{s.meta.logicVersion}</Ltr> · <Ltr>{s.meta.contentVersion}</Ltr></p>
+        <p className="text-xs text-mute row">כלל <Ltr>{s.meta.ruleId}</Ltr> · <Ltr>{s.meta.logicVersion}</Ltr> · <Ltr>{s.meta.contentVersion}</Ltr></p>
       </div>
     </div>
   );
