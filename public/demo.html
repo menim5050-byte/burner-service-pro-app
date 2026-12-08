@@ -17,11 +17,11 @@
 </style>
 </head>
 <body>
-<video id="v" src="demo.mp4" playsinline muted autoplay loop controls preload="auto"></video>
-<button id="play" type="button"><span>▶ הפעל סרטון</span></button>
+<video id="v" src="demo.mp4" playsinline controls preload="auto"></video>
+<button id="play" type="button"><span>▶ הפעל סרטון (עם מוזיקה)</span></button>
 <script>
   const v = document.getElementById('v'), b = document.getElementById('play');
-  v.play().catch(() => { b.style.display = 'flex'; });
+  b.style.display = "flex"; v.onended = () => { b.style.display = "flex"; };
   b.onclick = () => { b.style.display = 'none'; v.play(); };
 </script>
 </body>
