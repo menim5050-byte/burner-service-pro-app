@@ -1,4 +1,4 @@
-import type { CatalogRecord, Decision, DecisionState, UserInput, Variant } from '../engine/types';
+import type { BookParam, CatalogRecord, Decision, DecisionState, UserInput, Variant } from '../engine/types';
 import { Accordion, Btn, Card, Ltr, SafetyNote, SourceChip, Tag, TopBar } from '../ui/parts';
 
 export const STATE_HE: Record<DecisionState, { label: string; tone: 'ok' | 'steam' | 'accent' | 'mute' }> = {
@@ -145,6 +145,41 @@ export function BookChecks({ c, code }: { c: NonNullable<CatalogRecord['bookChec
       <Accordion title="הנוסח בספר (S3, אנגלית)">
         <div dir="ltr" className="font-mono text-left text-sm whitespace-pre-line">{c.en}</div>
       </Accordion>
+      {c.params && c.params.length > 0 && <BookParams params={c.params} />}
     </Card>
+  );
+}
+
+/** Each parameter the book names under the code, explained from the book with its page (Meni, 10.12.2026). */
+function BookParams({ params }: { params: BookParam[] }) {
+  const gaps = params.filter((p) => !p.book).map((p) => p.no);
+  return (
+    <div className="space-y-2 pt-1">
+      <h3 className="font-bold">מה אומרים הפרמטרים האלה, לפי הספר</h3>
+      {params.filter((p) => p.book).map((p) => <ParamCard key={p.no} p={p} />)}
+      {gaps.length > 0 && (
+        <p className="text-sm text-slate-300">
+          חסר בספר: אין בספר הסבר נפרד {gaps.length > 1 ? 'לפרמטרים' : 'לפרמטר'} {gaps.map((n, i) => <span key={n}>{i > 0 && ', '}<Ltr>{n}</Ltr></span>)}. מה שהספר כותב {gaps.length > 1 ? 'עליהם' : 'עליו'} מופיע בטקסט שלמעלה.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ParamCard({ p }: { p: BookParam }) {
+  const b = p.book!;
+  const range = [b.min !== null && `מינימום ${b.min}`, b.max !== null && `מקסימום ${b.max}`, b.def !== null && `ברירת מחדל ${b.def}`].filter(Boolean).join(' · ');
+  return (
+    <Accordion title={`פרמטר ${p.no}${b.titleHe ? ` – ${b.titleHe}` : ''}`}>
+      {range && <div className="text-mute">ערכים לפי הספר: <bdi>{range}</bdi></div>}
+      <ul className="space-y-2">
+        {b.he.split('\n').map((l, i) => <li key={i} className="leading-relaxed">{l}</li>)}
+      </ul>
+      <SourceChip s={b.source} />
+      <p className="text-red-300">לטכנאי מוסמך בלבד, לפי נוהל האתר. האפליקציה לא ממליצה לשנות פרמטר.</p>
+      <Accordion title="הנוסח בספר (אנגלית)">
+        <div dir="ltr" className="font-mono text-left whitespace-pre-line">{b.titleEn ? `P ${p.no}: ${b.titleEn}\n` : ''}{b.en}</div>
+      </Accordion>
+    </Accordion>
   );
 }

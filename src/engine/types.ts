@@ -95,7 +95,14 @@ export interface CatalogRecord {
   isDemo: boolean;
   /** What the book says under the code after its one-line description (causes, checks), with Hebrew. `see` = the book
    *  only says "See S121" and the text is that code's. For a qualified technician (Meni, 8.12.2026). */
-  bookChecks?: { en: string; he: string; see?: string };
+  bookChecks?: { en: string; he: string; see?: string; params?: BookParam[] };
+}
+
+/** A parameter the book text under a code names (e.g. H009: 774, 775, 788), with the book's own explanation of it.
+ *  `book` is missing when the book has no separate description of that parameter (shown as a book gap). Meni, 10.12.2026. */
+export interface BookParam {
+  no: string;
+  book?: { titleEn: string | null; titleHe: string | null; min: string | null; max: string | null; def: string | null; en: string; he: string; source: SourceRef };
 }
 
 export interface CatalogSnapshot {

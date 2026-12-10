@@ -6,7 +6,7 @@ import rwfGaps from '../hmi/gaps-rwf.json';
 import mmtGaps from '../hmi/gaps-mmt.json';
 import type { AskAnswer, AskTopic } from '../ai/core';
 import { supabase } from './client';
-import { rowsToCatalog, rowsToGuides, rowsToHmi, type HmiGuideRow, type HmiRow, type FaultCodeRow, type SourceDocRow, type UnitRow } from './mappers';
+import { rowsToCatalog, rowsToGuides, rowsToHmi, type HmiGuideRow, type ParamRow, type HmiRow, type FaultCodeRow, type SourceDocRow, type UnitRow } from './mappers';
 
 export class NetError extends Error {}
 const db = () => { if (!supabase) throw new NetError('demo'); return supabase; };
@@ -129,26 +129,31 @@ export async function loadUnits(uid: string): Promise<{ units: UnitRow[]; fromCa
   }
 }
 
-export interface CachedCatalog { savedAt: string; rows: FaultCodeRow[]; docs: SourceDocRow[] }
+export interface CachedCatalog { savedAt: string; rows: FaultCodeRow[]; docs: SourceDocRow[]; params?: ParamRow[] | null }
 
 export async function loadCatalog(uid: string): Promise<{ catalog: CatalogSnapshot; fromCache: string | null }> {
   try {
     online();
     const c = db();
-    const [codes, docs] = await Promise.all([
-      c.from('fault_codes').select('*, fault_code_checks(text_en,text_he)').eq('published', true).in('status', VISIBLE).order('canonical_code').abortSignal(readSignal()),
+    const [codes, docs, prm] = await Promise.all([
+      // fault_code_checks(*) also works on a server that has no param_refs column yet.
+      c.from('fault_codes').select('*, fault_code_checks(*)').eq('published', true).in('status', VISIBLE).order('canonical_code').abortSignal(readSignal()),
       c.from('source_documents').select('id,title,publication_no,pdf_page_offset').abortSignal(readSignal()),
+      c.from('lamtec_parameters').select('id,param_no,source_document_id,section,printed_page,pdf_page,title_en,title_he,min_value,max_value,default_value,text_en,text_he')
+        .eq('published', true).in('status', VISIBLE).abortSignal(readSignal()),
     ]);
     if (codes.error) throw new NetError(codes.error.message);
     if (docs.error) throw new NetError(docs.error.message);
     const rows = codes.data as FaultCodeRow[]; const d = docs.data as SourceDocRow[];
-    const catalog = rowsToCatalog(rows, d);
-    writeCache(uid, 'catalog', { savedAt: new Date().toISOString(), rows, docs: d } satisfies CachedCatalog);
+    // The parameter explanations are an addition: if they cannot be read, the code cards still load (without them).
+    const p = prm.error ? null : (prm.data as ParamRow[]);
+    const catalog = rowsToCatalog(rows, d, p);
+    writeCache(uid, 'catalog', { savedAt: new Date().toISOString(), rows, docs: d, params: p } satisfies CachedCatalog);
     return { catalog, fromCache: null };
   } catch (e) {
     const cached = isNetworkFailure(e) ? readCache<CachedCatalog>(uid, 'catalog') : null;
     if (!cached) throw e;
-    return { catalog: rowsToCatalog(cached.rows, cached.docs), fromCache: cached.savedAt };
+    return { catalog: rowsToCatalog(cached.rows, cached.docs, cached.params ?? null), fromCache: cached.savedAt };
   }
 }
 

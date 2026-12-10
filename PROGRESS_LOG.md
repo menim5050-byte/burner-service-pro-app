@@ -92,3 +92,8 @@
 
 - Pill: "וריאנט לא ידוע" replaced by company phone (sites.phone, migration 20261207080000_site_phone.sql applied live with SQL; phone 0543322888 set on "שיא הגיא"). Variant is still chosen in the unit sheet.
 - Home: "בקר להבה · LAMTEC ETAMATIC" above "יש תקלה" (Meni).
+
+## 2026-12-10 – Parameter explanations under fault codes
+- Meni: "I want an extra explanation in the app for every code number" (H009 names parameters 774, 775, 788).
+- Built: content/lamtec-parameters.json (book text + Hebrew line by line, page, min/max/default) for 774 (p.20), 775 (p.21), 788 (p.107, default 1), 904 (p.44); refs = which book texts name which parameters (18 codes). Table lamtec_parameters + fault_code_checks.param_refs (migration 20261210000000), seed_params.sql (scripts/build_params_seed.py). Card: "מה אומרים הפרמטרים האלה, לפי הספר" under the book checks, one accordion per parameter with page + "פתח בספר"; parameters the book does not describe (777, 789, 713, 714, 19, 2, 12-16, 390-394, 966) are shown as "חסר בספר".
+- Checked: independent review agent (book vs translation): PASS; fixes applied (oil = שמן, 904 neutral-value lines). Book-sync test 7, mapper tests, e2e (390px), local DB + RUN_ME on a DB without the change, md5 lines 'params' and 'params-links'.

@@ -1,6 +1,6 @@
 // Pure mapping from DB rows to engine types. No network here, so it is unit-tested.
 import type { HmiCatalog, HmiGuide, HmiItem } from '../hmi/types';
-import type { CatalogRecord, CatalogSnapshot, Fuel, Known, SourceRef, UnitProfile, Variant } from '../engine/types';
+import type { BookParam, CatalogRecord, CatalogSnapshot, Fuel, Known, SourceRef, UnitProfile, Variant } from '../engine/types';
 
 export interface SourceDocRow { id: string; title: string; publication_no: string | null; pdf_page_offset: number }
 export interface FaultCodeRow {
@@ -10,7 +10,13 @@ export interface FaultCodeRow {
   conflict_note: string | null; source_document_id: string; section: string; printed_page: number; pdf_page: number;
   /** Book text under the code (S3 §10.4), joined by the server; null when the book gives only the description. */
   checks_see?: string | null;
-  fault_code_checks?: { text_en: string; text_he: string } | null;
+  fault_code_checks?: { text_en: string; text_he: string; param_refs?: string[] | null } | null;
+}
+/** A LAMTEC parameter explained by the book (S3), named in the book text under fault codes. */
+export interface ParamRow {
+  id: string; param_no: string; source_document_id: string; section: string; printed_page: number; pdf_page: number;
+  title_en: string | null; title_he: string | null; min_value: string | null; max_value: string | null; default_value: string | null;
+  text_en: string; text_he: string;
 }
 export interface UnitRow {
   id: string; site_id: string; tag: string; manufacturer: string | null; family: string | null;
@@ -29,11 +35,22 @@ export function docLabel(d: SourceDocRow | undefined, id: string): string {
 
 export class CatalogIntegrityError extends Error {}
 
-export function rowsToCatalog(rows: FaultCodeRow[], docs: SourceDocRow[]): CatalogSnapshot {
+/** `params` = null when the parameter list could not be read: then no parameter is called a book gap. */
+export function rowsToCatalog(rows: FaultCodeRow[], docs: SourceDocRow[], params: ParamRow[] | null = null): CatalogSnapshot {
   if (rows.length === 0) return { contentVersion: '', records: [], generalSources: [] };
   const versions = new Set(rows.map((r) => r.content_version));
   if (versions.size !== 1) throw new CatalogIntegrityError(`more than one content version: ${[...versions].join(', ')}`);
   const byId = new Map(docs.map((d) => [d.id, d]));
+  const paramByNo = new Map((params ?? []).map((p) => {
+    const doc = byId.get(p.source_document_id);
+    if (doc && p.pdf_page !== p.printed_page + doc.pdf_page_offset) {
+      throw new CatalogIntegrityError(`P ${p.param_no}: pdf page ${p.pdf_page} ≠ printed ${p.printed_page} + ${doc.pdf_page_offset}`);
+    }
+    const source: SourceRef = { documentId: docLabel(doc, p.source_document_id), section: p.section, printedPage: p.printed_page, pdfPage: p.pdf_page, kind: 'code_definition' };
+    return [p.param_no, { titleEn: p.title_en, titleHe: p.title_he, min: p.min_value, max: p.max_value, def: p.default_value, en: p.text_en, he: p.text_he, source }] as const;
+  }));
+  const toParams = (refs: string[] | null | undefined): BookParam[] | undefined =>
+    params === null || !refs?.length ? undefined : refs.map((no) => { const b = paramByNo.get(no); return b ? { no, book: b } : { no }; });
   const records: CatalogRecord[] = rows.map((r) => {
     const doc = byId.get(r.source_document_id);
     // A page pair that disagrees with the document's offset is a data error, never shown silently.
@@ -46,10 +63,14 @@ export function rowsToCatalog(rows: FaultCodeRow[], docs: SourceDocRow[]): Catal
       originalText: r.original_text, explanationHe: r.explanation_he ?? '', applicability: r.applicability,
       sources: [src], status: r.status, published: r.published, isDemo: false,
       ...(r.conflict_note ? { conflictNote: r.conflict_note } : {}),
-      ...(r.fault_code_checks ? { bookChecks: { en: r.fault_code_checks.text_en, he: r.fault_code_checks.text_he, ...(r.checks_see ? { see: r.checks_see } : {}) } } : {}),
+      ...(r.fault_code_checks ? { bookChecks: withParams({ en: r.fault_code_checks.text_en, he: r.fault_code_checks.text_he, ...(r.checks_see ? { see: r.checks_see } : {}) }, toParams(r.fault_code_checks.param_refs)) } : {}),
     };
   });
   return { contentVersion: rows[0]!.content_version, records, generalSources: [] };
+}
+
+function withParams<T extends object>(c: T, p: BookParam[] | undefined): T & { params?: BookParam[] } {
+  return p ? { ...c, params: p } : c;
 }
 
 function known<T>(v: T | null, reason: string | undefined, source: UnitRow['identified_from']): Known<T> {
