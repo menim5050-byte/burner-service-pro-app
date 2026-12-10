@@ -1,6 +1,6 @@
 // Pure mapping from DB rows to engine types. No network here, so it is unit-tested.
 import type { HmiCatalog, HmiGuide, HmiItem } from '../hmi/types';
-import type { BookParam, CatalogRecord, CatalogSnapshot, Fuel, Known, SourceRef, UnitProfile, Variant } from '../engine/types';
+import type { BookParam, CatalogRecord, FieldCase, CatalogSnapshot, Fuel, Known, SourceRef, UnitProfile, Variant } from '../engine/types';
 
 export interface SourceDocRow { id: string; title: string; publication_no: string | null; pdf_page_offset: number }
 export interface FaultCodeRow {
@@ -17,6 +17,11 @@ export interface ParamRow {
   id: string; param_no: string; source_document_id: string; section: string; printed_page: number; pdf_page: number;
   title_en: string | null; title_he: string | null; min_value: string | null; max_value: string | null; default_value: string | null;
   text_en: string; text_he: string;
+}
+/** A field case (not from the books), linked to fault_codes ids. */
+export interface FieldCaseRow {
+  id: string; codes: string[]; unit_label: string; case_date: string; author: string; title_he: string; seen_he: string;
+  book_he: string; outside_he: string; checks_he: string; traps_he: string; outcome_he: string | null; sort: number;
 }
 export interface UnitRow {
   id: string; site_id: string; tag: string; manufacturer: string | null; family: string | null;
@@ -36,7 +41,7 @@ export function docLabel(d: SourceDocRow | undefined, id: string): string {
 export class CatalogIntegrityError extends Error {}
 
 /** `params` = null when the parameter list could not be read: then no parameter is called a book gap. */
-export function rowsToCatalog(rows: FaultCodeRow[], docs: SourceDocRow[], params: ParamRow[] | null = null): CatalogSnapshot {
+export function rowsToCatalog(rows: FaultCodeRow[], docs: SourceDocRow[], params: ParamRow[] | null = null, cases: FieldCaseRow[] | null = null): CatalogSnapshot {
   if (rows.length === 0) return { contentVersion: '', records: [], generalSources: [] };
   const versions = new Set(rows.map((r) => r.content_version));
   if (versions.size !== 1) throw new CatalogIntegrityError(`more than one content version: ${[...versions].join(', ')}`);
@@ -51,6 +56,12 @@ export function rowsToCatalog(rows: FaultCodeRow[], docs: SourceDocRow[], params
   }));
   const toParams = (refs: string[] | null | undefined): BookParam[] | undefined =>
     params === null || !refs?.length ? undefined : refs.map((no) => { const b = paramByNo.get(no); return b ? { no, book: b } : { no }; });
+  const casesByCode = new Map<string, FieldCase[]>();
+  for (const c of [...(cases ?? [])].sort((a, b) => a.sort - b.sort || a.id.localeCompare(b.id))) {
+    const fc: FieldCase = { id: c.id, unit: c.unit_label, date: c.case_date, author: c.author, title: c.title_he, seen: c.seen_he, book: c.book_he,
+      outside: c.outside_he, checks: c.checks_he.split(/\r?\n/).map((x) => x.trim()).filter(Boolean), traps: c.traps_he, outcome: c.outcome_he?.trim() || null };
+    for (const code of c.codes ?? []) casesByCode.set(code, [...(casesByCode.get(code) ?? []), fc]);
+  }
   const records: CatalogRecord[] = rows.map((r) => {
     const doc = byId.get(r.source_document_id);
     // A page pair that disagrees with the document's offset is a data error, never shown silently.
@@ -64,6 +75,7 @@ export function rowsToCatalog(rows: FaultCodeRow[], docs: SourceDocRow[], params
       sources: [src], status: r.status, published: r.published, isDemo: false,
       ...(r.conflict_note ? { conflictNote: r.conflict_note } : {}),
       ...(r.fault_code_checks ? { bookChecks: withParams({ en: r.fault_code_checks.text_en, he: r.fault_code_checks.text_he, ...(r.checks_see ? { see: r.checks_see } : {}) }, toParams(r.fault_code_checks.param_refs)) } : {}),
+      ...(casesByCode.get(r.id) ? { fieldCases: casesByCode.get(r.id)! } : {}),
     };
   });
   return { contentVersion: rows[0]!.content_version, records, generalSources: [] };

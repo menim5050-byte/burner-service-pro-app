@@ -96,6 +96,14 @@ export interface CatalogRecord {
   /** What the book says under the code after its one-line description (causes, checks), with Hebrew. `see` = the book
    *  only says "See S121" and the text is that code's. For a qualified technician (Meni, 8.12.2026). */
   bookChecks?: { en: string; he: string; see?: string; params?: BookParam[] };
+  /** Field experience linked to this code (Meni, 10.12.2026), shown apart from the book as "ניסיון שטח (לא מהספר)". */
+  fieldCases?: FieldCase[];
+}
+
+/** A field case: what was seen, what the book says, out-of-the-box directions (observe/measure only), traps, outcome. */
+export interface FieldCase {
+  id: string; unit: string; date: string; author: string; title: string;
+  seen: string; book: string; outside: string; checks: string[]; traps: string; outcome: string | null;
 }
 
 /** A parameter the book text under a code names (e.g. H009: 774, 775, 788), with the book's own explanation of it.
