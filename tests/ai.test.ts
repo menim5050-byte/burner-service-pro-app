@@ -1,6 +1,6 @@
 // AI assistant pilot: pure logic (safety pre-check, catalogs, answer validation). No network.
 import { describe, expect, it } from 'vitest';
-import { allCatalog, codesInQuestion, bookCatalog, lamtecCatalog, needsReferral, stepRef, validateAnswer, type CodeRow } from '../src/ai/core';
+import { allCatalog, codesInQuestion, bookCatalog, lamtecCatalog, needsReferral, stepRef, validateAnswer, assessUnsafe, type CodeRow } from '../src/ai/core';
 
 const guides = [{ id: 'MMT-G-CAL', title_he: 'כיול', intro_he: 'פתיחה', warning_he: 'אזהרה', printed_page: 4, steps: [{ he: 'צעד א', page: 4 }, { he: 'צעד ב', page: 5 }] }];
 const entries = [{ id: 'MMT-LED-01', kind: 'alarm', title_he: 'אדום', body_he: 'תקלה', effect_he: null, printed_page: 5 }];
@@ -94,4 +94,52 @@ describe('answer validation', () => {
     expect(validateAnswer(null, ids).status).toBe('error');
     expect(validateAnswer({ status: 'hack' }, ids).status).toBe('error');
   });
+});
+
+describe('field cases and the assistant assessment (Meni, 10.12.2026)', () => {
+  const caseRow = {
+    id: 'FC-1', title_he: 'H009 בדוד 1', codes: ['LAMTEC-ETA-009'], unit_label: 'דוד 1', symptoms: ['להבה נכבית'], seen_he: 'ראו להבה',
+    outcome_he: null, resolution_he: null, status: 'open', field_case_checks: [{ check_he: 'גישור מפסק לחץ', result_he: 'לא עזר', site_action: true }],
+  };
+  it('cases go to the question part (not cached), with their id, code label and the site-action mark', () => {
+    const empty = { guides: [], entries: [], gaps: [] };
+    const c = allCatalog({ mmt: empty, hmi: empty, rwf: empty }, [{ ...codes[0]!, id: 'LAMTEC-ETA-009', canonical_code: 'H009' }], 'להבה נכבית', [caseRow]);
+    expect(c.ids.has('case:FC-1')).toBe(true);
+    expect(c.text).not.toContain('FC-1');
+    expect(c.detail).toContain('[case:FC-1]');
+    expect(c.detail).toContain('H009');
+    expect(c.detail).toContain('אסור לחזור עליה');
+  });
+  it('a case ref alone counts as an answer; assess blocks are kept only when safe', () => {
+    const ids = new Set(['case:FC-1']);
+    const a = validateAnswer({ status: 'answered', blocks: [
+      { kind: 'ref', ref: 'case:FC-1', text: '' },
+      { kind: 'assess', ref: '', text: 'כדאי למדוד את לחץ הגז לפני הברז בזמן ההצתה ולהשוות לדוד 2.' },
+      { kind: 'assess', ref: '', text: 'אפשר לגשר את מפסק הלחץ כדי לבדוק' },
+      { kind: 'assess', ref: '', text: 'להעלות את זמן הבטיחות ל-5 שניות' },
+      { kind: 'assess', ref: '', text: 'א'.repeat(500) },
+    ] }, ids);
+    expect(a.status).toBe('answered');
+    expect(a.blocks).toEqual([{ kind: 'ref', ref: 'case:FC-1' }, { kind: 'assess', text: 'כדאי למדוד את לחץ הגז לפני הברז בזמן ההצתה ולהשוות לדוד 2.' }]);
+  });
+  it('assessment alone, with no book or case ref, is not "answered"', () => {
+    const a = validateAnswer({ status: 'answered', blocks: [{ kind: 'assess', ref: '', text: 'כדאי לצלם את הנוריות בזמן התקלה.' }] }, new Set());
+    expect(a.status).toBe('not_in_book');
+  });
+});
+
+describe('assessment safety net (code review 10.12.2026)', () => {
+  const leaks = [
+    'תאפס את הבקר', 'גשר את מפסק לחץ האוויר', 'הפעל את המבער מחדש', 'כוון את הדמפר ל-40%', 'שנה את פרמטר P12 לערך 3',
+    'ולגשר את המפסק', 'כשמאפסים את הבקר זה עובר', 'ולהדליק שוב', 'להעלות את לחץ הגז ל-30 mbar', 'הורד את הגדרת הלחץ ל-6 bar',
+    'להחליף אלקטרודה', 'לפתוח את ברז הגז', 'לכבות את המבער', 'לנקות את העין', 'לבטל את הנעילה', 'הדוד יכול לחזור לעבודה',
+    'הסיבה היא ברז איטי', 'להאריך את זמן הבטיחות ל-5 שניות', 'לחץ של 25 מ"ב לפני הברז', 'Reset the controller',
+  ];
+  it.each(leaks)('drops: %s', (t) => { expect(assessUnsafe(t)).toBe(true); });
+  const safe = [
+    'כדאי לצלם את עוצמת הלהבה בצג בזמן ניסיון שנכשל ולהשוות לדוד 2.',
+    'למדוד את לחץ הגז לפני הברז בזמן ההצתה, ולרשום אם הוא יורד ברגע הפתיחה.',
+    'לצפות בנוריות K2 ו-K3 בבקר העומס ברגע הקפיצה ולרשום איזו דולקת.',
+  ];
+  it.each(safe)('keeps: %s', (t) => { expect(assessUnsafe(t)).toBe(false); });
 });

@@ -9,6 +9,7 @@ import type { HmiCatalog, HmiImage } from '../hmi/types';
 import { Accordion, Btn, Card, Choice, Ltr, SourceChip, Tag, TopBar } from '../ui/parts';
 import { BidiText, Book, BookImage, Detail } from './Hmi';
 import { BookChecks } from './Result';
+import { CaseBody, codeLabels, isolateLatin } from './FieldCases';
 
 type Loader = (from: number, to: number) => Promise<HmiImage[]>;
 
@@ -66,7 +67,7 @@ export function Ask({ ask, catalog, books, loadImages, onBack, onCode, onHome, i
       <TopBar title="שאל את העוזר" onBack={onBack} />
       <div className="px-4 pt-4 space-y-4">
         <Card className="space-y-1">
-          <p className="leading-relaxed">כתוב שאלה במילים שלך. העוזר מחפש בעצמו בכל ארבעת הספרים (לוח הדוד, בקר העומס, בקר המבער ומד המפלס), עונה <b>רק מתוך ספרי היצרן</b>, ומציג כל צעד כמו שהוא בספר, עם התמונה ומספר העמוד.</p>
+          <p className="leading-relaxed">כתוב שאלה במילים שלך. העוזר מחפש בעצמו בכל ארבעת הספרים (לוח הדוד, בקר העומס, בקר המבער ומד המפלס), עונה קודם <b>מתוך ספרי היצרן</b> (כל צעד כמו בספר, עם התמונה ומספר העמוד), ואחר כך, בחלקים נפרדים ומסומנים: מקרי שטח שתועדו, והערכת העוזר (מה כדאי לבדוק, לא מהספר).</p>
           <p className="text-sm text-mute">פיילוט · צריך קליטה · עד 20 שאלות ביום</p>
           {initialQuestion && <p className="text-sm text-accent">מה שכתבת בחיפוש הוא שאלה, לא קוד, אז העברנו אותה לעוזר.</p>}
         </Card>
@@ -109,7 +110,7 @@ function AnswerView({ a, q, catalog, books, loadImages, onCode, onHome }: {
       {a.status === 'not_in_book' && !hasNote && <Note text="התשובה לא מופיעה בספרים שבאפליקציה. זה נעשה רק לפי נוהל האתר ועל ידי איש מוסמך." />}
       {a.status === 'error' && <Card><p>לא הצלחתי לענות על השאלה הזו. נסה לנסח אחרת, או חפש במסכים הרגילים.</p></Card>}
       {a.status === 'refer' && <Card className="border-accent/50"><p className="font-bold">{REFER_TEXT}</p></Card>}
-      {a.blocks.map((b, k) => {
+      {orderBlocks(a.blocks).map((b, k) => {
         if (b.kind === 'note' && b.text === REFER_TEXT) return null;
         const t = b.kind === 'ref' ? bookOf(books, b.ref) : null;
         const view = <BlockView key={k} b={b} catalog={catalog} book={t ? books[t] : books.mmt} loadImages={loadImages} onCode={onCode} onHome={onHome} />;
@@ -123,6 +124,12 @@ function AnswerView({ a, q, catalog, books, loadImages, onCode, onHome }: {
   );
 }
 
+/** Book first, then documented field cases, then the assistant's own assessment: the three never mix. */
+function orderBlocks(blocks: AskBlock[]): AskBlock[] {
+  const rank = (b: AskBlock) => (b.kind === 'assess' ? 2 : b.kind === 'ref' && b.ref.startsWith('case:') ? 1 : 0);
+  return blocks.map((b, i) => ({ b, i })).sort((x, y) => rank(x.b) - rank(y.b) || x.i - y.i).map((x) => x.b);
+}
+
 function Note({ text }: { text: string }) {
   return (
     <div className="rounded-2xl border border-dashed border-line px-4 py-3 bg-bg/40">
@@ -132,10 +139,20 @@ function Note({ text }: { text: string }) {
   );
 }
 
+function Assess({ text }: { text: string }) {
+  return (
+    <div className="rounded-2xl border border-dashed border-accent/50 px-4 py-3 bg-bg/40">
+      <div className="text-xs text-accent mb-1">הערכת העוזר (לא מהספר) · רק מה לבדוק ולמדוד, לא מה לשנות</div>
+      <p className="text-slate-300 leading-relaxed"><BidiText text={text} /></p>
+    </div>
+  );
+}
+
 function BlockView({ b, catalog, book, loadImages, onCode, onHome }: {
   b: AskBlock; catalog: CatalogSnapshot; book: HmiCatalog; loadImages?: Loader | undefined; onCode: (code: string) => void; onHome: () => void;
 }) {
   if (b.kind === 'note') return <Note text={b.text} />;
+  if (b.kind === 'assess') return <Assess text={b.text} />;
   const [kind, ...rest] = b.ref.split(':');
   if (kind === 'step') {
     const n = Number(rest[rest.length - 1]); const gid = rest.slice(0, -1).join(':');
@@ -158,6 +175,17 @@ function BlockView({ b, catalog, book, loadImages, onCode, onHome }: {
     const i = book.items.find((x) => x.id === rest.join(':'));
     if (!i) return null;
     return <Detail i={i} cat={book} loadImages={loadImages} onBurner={onHome} />;
+  }
+  if (kind === 'case') {
+    const c = catalog.fieldCases?.find((x) => x.id === rest.join(':'));
+    if (!c) return <Card className="border-steam/40"><p className="text-sm">יש מקרה שטח שתועד בנושא הזה, אבל הוא עוד לא נטען בטלפון. פתח את מסך "מקרי שטח" כשיש קליטה.</p></Card>;
+    return (
+      <Card className="space-y-3 border-steam/40">
+        <div className="flex items-center justify-between gap-2"><span className="font-bold">{isolateLatin(c.title)}</span><Tag tone="steam">ניסיון שטח (לא מהספר)</Tag></div>
+        <CaseBody c={c} labels={codeLabels(catalog)} />
+        <p className="text-sm text-warn">מקרה שתועד באתר. זה לא הוראה מהספר: כל בדיקה או שינוי רק על ידי טכנאי מוסמך ולפי נוהל האתר.</p>
+      </Card>
+    );
   }
   if (kind === 'code') {
     const r = catalog.records.find((x) => x.recordId === rest.join(':'));

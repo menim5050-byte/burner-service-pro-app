@@ -10,7 +10,7 @@ import hmiGaps from '../../src/hmi/gaps.json';
 import rwfGaps from '../../src/hmi/gaps-rwf.json';
 import {
   ANSWER_SCHEMA, MODEL, QUESTION_MAX, REFER_TEXT, allCatalog, bookCatalog, lamtecCatalog, needsReferral, systemPrompt, validateAnswer,
-  type AskAnswer, type AskTopic, type Catalog, type CodeRow, type BookEntryRow, type BookGuideRow,
+  type AskAnswer, type AskTopic, type Catalog, type CodeRow, type CaseRow, type BookEntryRow, type BookGuideRow,
 } from '../../src/ai/core';
 
 declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: Request) => Response | Promise<Response>): void };
@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
   });
   const log = (a: AskAnswer, model: string | null, inT: number | null, outT: number | null) => db.rpc('ai_log', {
     p_topic: topic, p_question: question, p_status: a.status,
-    p_refs: a.blocks.flatMap((b) => (b.kind === 'ref' ? [b.ref] : [])), p_notes: a.blocks.flatMap((b) => (b.kind === 'note' ? [b.text] : [])),
+    p_refs: a.blocks.flatMap((b) => (b.kind === 'ref' ? [b.ref] : [])), p_notes: a.blocks.flatMap((b) => (b.kind === 'note' ? [b.text] : b.kind === 'assess' ? [`[assess] ${b.text}`] : [])),
     p_model: model, p_in: inT, p_out: outT,
   });
 
@@ -64,10 +64,11 @@ Deno.serve(async (req) => {
   let catalog: Catalog;
   const GAPS = { mmt: mmtGaps, hmi: hmiGaps, rwf: rwfGaps } as Record<'mmt' | 'hmi' | 'rwf', string[]>;
   const DOC_TOPIC: Record<string, 'mmt' | 'hmi' | 'rwf'> = { S5: 'mmt', S2: 'hmi', S4: 'rwf' };
-  const [g, e, c] = await Promise.all([
+  const [g, e, c, fc] = await Promise.all([
     topic === 'lamtec' ? null : db.from('hmi_guides').select('id,title_he,intro_he,warning_he,steps,printed_page,source_document_id').eq('published', true).in('status', VISIBLE).order('sort').order('id'),
     topic === 'lamtec' ? null : db.from('hmi_entries').select('id,kind,title_he,body_he,effect_he,printed_page,source_document_id').eq('published', true).in('status', VISIBLE).order('id'),
     topic === 'all' || topic === 'lamtec' ? db.from('fault_codes').select('id,canonical_code,original_text,explanation_he,printed_page,fault_code_checks(text_he)').eq('published', true).in('status', VISIBLE).order('canonical_code') : null,
+    topic === 'all' ? db.from('field_cases').select('id,title_he,codes,unit_label,symptoms,seen_he,outside_he,outcome_he,resolution_he,status,field_case_checks(check_he,result_he,site_action)').eq('published', true).order('sort') : null,
   ]);
   if (g?.error || e?.error || c?.error) { await db.rpc('ai_refund_quota'); return json({ error: 'content' }, 502); }
   const rowsOf = (t: 'mmt' | 'hmi' | 'rwf') => ({
@@ -76,7 +77,8 @@ Deno.serve(async (req) => {
     gaps: GAPS[t],
   });
   const codes = (c?.data ?? []) as unknown as CodeRow[];
-  if (topic === 'all') catalog = allCatalog({ mmt: rowsOf('mmt'), hmi: rowsOf('hmi'), rwf: rowsOf('rwf') }, codes, question);
+  if (fc?.error) console.error('field_cases read failed', fc.error.message);
+  if (topic === 'all') catalog = allCatalog({ mmt: rowsOf('mmt'), hmi: rowsOf('hmi'), rwf: rowsOf('rwf') }, codes, question, fc?.error ? [] : (fc?.data ?? []) as unknown as CaseRow[]);
   else if (topic === 'lamtec') catalog = lamtecCatalog(codes, question);
   else { const r = rowsOf(topic); catalog = bookCatalog(topic, r.guides, r.entries, r.gaps); }
   if (catalog.ids.size === 0) { await db.rpc('ai_refund_quota'); return json({ error: 'content' }, 502); }
