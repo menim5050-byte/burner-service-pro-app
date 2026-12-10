@@ -2,7 +2,7 @@
 // pointing at items that are already verified. Every pointed item is rendered HERE from the app's own verified copy
 // (text, book picture, page). Only short connecting notes come from the AI, shown apart and labelled.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { REFER_TEXT, type AskAnswer, type AskBlock, type AskTopic } from '../ai/core';
+import { REFER_TEXT, type AskAnswer, type AskBlock, type AskMode } from '../ai/core';
 import type { CatalogSnapshot } from '../engine/types';
 import { HMI_BOOK, MMT_BOOK, RWF_BOOK, SHOW_WITH, type BookConfig } from '../hmi/screens';
 import type { HmiCatalog, HmiImage } from '../hmi/types';
@@ -10,6 +10,7 @@ import { Accordion, Btn, Card, Choice, Ltr, SourceChip, Tag, TopBar } from '../u
 import { BidiText, Book, BookImage, Detail } from './Hmi';
 import { BookChecks } from './Result';
 import { CaseBody, codeLabels, isolateLatin } from './FieldCases';
+import { MAX_IMAGES, photoToImage, videoToStills, type AskImage } from '../ai/media';
 
 type Loader = (from: number, to: number) => Promise<HmiImage[]>;
 
@@ -45,21 +46,56 @@ const ERRORS: Record<string, string> = {
 };
 
 export function Ask({ ask, catalog, books, loadImages, onBack, onCode, onHome, initialQuestion = '' }: {
-  ask: (topic: AskTopic, question: string) => Promise<AskAnswer>;
+  ask: (topic: AskMode, question: string, images?: AskImage[]) => Promise<AskAnswer>;
   catalog: CatalogSnapshot; books: AskBooks; loadImages?: Loader | undefined; onBack: () => void; onCode: (code: string) => void; onHome: () => void; initialQuestion?: string;
 }) {
   const [q, setQ] = useState(initialQuestion);
-  const [st, setSt] = useState<{ s: 'idle' } | { s: 'busy' } | { s: 'error'; msg: string } | { s: 'ok'; a: AskAnswer; q: string }>({ s: 'idle' });
+  const [st, setSt] = useState<{ s: 'idle' } | { s: 'busy' } | { s: 'error'; msg: string } | { s: 'ok'; a: AskAnswer; q: string; n: number }>({ s: 'idle' });
+  // Stage 4: photos / video stills, shrunk on the phone before sending; never stored.
+  const [pics, setPics] = useState<AskImage[]>([]);
+  const [picMsg, setPicMsg] = useState<string>('');
+  const fileRef = useRef<HTMLInputElement>(null);
+  const addFiles = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setPicMsg('מכין את התמונות…');
+    let next = [...pics];
+    try {
+      for (const f of Array.from(files)) {
+        const room = MAX_IMAGES - next.length;
+        if (room <= 0) break;
+        if (f.type.startsWith('video/')) next = [...next, ...await videoToStills(f, Math.min(room, MAX_IMAGES), (t) => `סרטון, שנייה ${t}`)];
+        else if (f.type.startsWith('image/')) next = [...next, await photoToImage(f, `תמונה ${next.length + 1}`)];
+        else throw new Error('type');
+      }
+      setPics(next); setPicMsg(next.length >= MAX_IMAGES ? `אפשר עד ${MAX_IMAGES} תמונות לשאלה.` : '');
+    } catch { setPics(next); setPicMsg('לא הצלחתי לקרוא את הקובץ. נסה תמונה, או סרטון קצר יותר.'); }
+    if (fileRef.current) fileRef.current.value = '';
+  };
+  const [web, setWeb] = useState<{ s: 'idle' } | { s: 'busy' } | { s: 'error'; msg: string } | { s: 'ok'; a: AskAnswer }>({ s: 'idle' });
+  // A web answer that arrives after a new question was sent is dropped (it belongs to the old question).
+  const webReq = useRef(0);
+  const askWeb = (question: string) => {
+    const id = ++webReq.current;
+    setWeb({ s: 'busy' });
+    ask('web', question)
+      .then((a) => { if (id === webReq.current) setWeb({ s: 'ok', a }); })
+      .catch((e: unknown) => { if (id !== webReq.current) return; const k = e instanceof Error ? e.message : ''; setWeb({ s: 'error', msg: k === 'quota' ? 'הגעת למספר החיפושים ברשת להיום. אפשר לחפש שוב מחר.' : k === 'busy' ? 'החיפוש ברשת עוד לא פעיל בשרת, או לא זמין כרגע. נסה שוב מאוחר יותר.' : ERRORS[k] ?? ERRORS.failed! }); });
+  };
   const result = useRef<HTMLDivElement>(null);
   // The answer opens below the form: bring it into view when it arrives.
   useEffect(() => { if (st.s !== 'idle') result.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [st.s]);
 
   const send = (question: string) => {
     if (!question.trim()) return;
-    setSt({ s: 'busy' });
-    ask('all', question.trim())
-      .then((a) => setSt({ s: 'ok', a, q: question.trim() }))
-      .catch((e: unknown) => setSt({ s: 'error', msg: ERRORS[e instanceof Error ? e.message : ''] ?? ERRORS.failed! }));
+    setSt({ s: 'busy' }); webReq.current++; setWeb({ s: 'idle' });
+    const sent = pics; setPics([]); setPicMsg('');
+    ask('all', question.trim(), sent.length ? sent : undefined)
+      .then((a) => setSt({ s: 'ok', a, q: question.trim(), n: sent.length }))
+      .catch((e: unknown) => {
+        const k = e instanceof Error ? e.message : '';
+        setPics(sent); // keep the pictures so the technician can try again
+        setSt({ s: 'error', msg: sent.length && k === 'quota' ? 'הגעת למספר השאלות עם תמונות להיום (5). אפשר עדיין לשאול בלי תמונה.' : sent.length && k === 'busy' ? 'שאלה עם תמונות לא זמינה כרגע. נסה שוב מאוחר יותר, או שאל בלי תמונה.' : ERRORS[k] ?? ERRORS.failed! });
+      });
   };
 
   return (
@@ -83,21 +119,46 @@ export function Ask({ ask, catalog, books, loadImages, onBack, onCode, onHome, i
                 </button>
               ))}
             </div>
-            <Btn type="submit" className="w-full" disabled={!q.trim() || st.s === 'busy'}>{st.s === 'busy' ? 'מחפש בספר…' : 'שאל'}</Btn>
+            <input ref={fileRef} type="file" accept="image/*,video/*" multiple className="hidden" aria-label="בחירת תמונה או סרטון" onChange={(e) => { void addFiles(e.target.files); }} />
+            <Btn type="button" kind="soft" className="w-full" disabled={pics.length >= MAX_IMAGES} onClick={() => fileRef.current?.click()}>צרף תמונה או סרטון של הצג, הנוריות או הברז</Btn>
+            {pics.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {pics.map((p, i) => (
+                  <div key={i} className="relative">
+                    <img src={`data:${p.media_type};base64,${p.data}`} alt={p.label} className="h-20 w-20 object-cover rounded-xl border border-line" />
+                    <button type="button" aria-label={`הסר ${p.label}`} onClick={() => setPics(pics.filter((_, k) => k !== i))} className="absolute -top-2 -start-2 w-7 h-7 rounded-full bg-card2 border border-line text-sm">✕</button>
+                    <div className="text-[0.7rem] text-mute text-center w-20 truncate">{p.label}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {picMsg && <p className="text-sm text-mute">{picMsg}</p>}
+            {pics.length > 0 && <p className="text-xs text-mute">שאלה עם תמונות נספרת במכסה הנוספת (עד 5 ביום). התמונות נשלחות רק לשאלה הזו ולא נשמרות.</p>}
+            <Btn type="submit" className="w-full" disabled={!q.trim() || st.s === 'busy'}>{st.s === 'busy' ? 'מחפש בספר…' : pics.length === 1 ? 'שאל (עם תמונה אחת)' : pics.length ? `שאל (עם ${pics.length} תמונות)` : 'שאל'}</Btn>
           </form>
         )}
 
         <div ref={result} className="scroll-mt-16" />
         {st.s === 'busy' && <Card><div className="h-5 w-2/3 rounded bg-card2 animate-pulse" /><div className="h-5 w-1/2 rounded bg-card2 animate-pulse mt-3" /><p className="text-sm text-mute mt-3">מחפש בספר. זה לוקח בערך 5 עד 20 שניות.</p></Card>}
         {st.s === 'error' && <Card className="border-steam/40"><p>{st.msg}</p></Card>}
-        {st.s === 'ok' && <AnswerView a={st.a} q={st.q} catalog={catalog} books={books} loadImages={loadImages} onCode={onCode} onHome={onHome} />}
+ {st.s === 'ok' && st.n > 0 && <p className="text-sm text-mute">השאלה נשלחה עם <Ltr>{st.n}</Ltr> תמונות.</p>}
+        {st.s === 'ok' && <AnswerView a={st.a} q={st.q} extra={st.n > 0} catalog={catalog} books={books} loadImages={loadImages} onCode={onCode} onHome={onHome} />}
+        {st.s === 'ok' && st.a.status !== 'refer' && st.a.status !== 'out_of_scope' && (
+          <div className="space-y-3">
+            {web.s === 'idle' && <Btn kind="soft" className="w-full" onClick={() => askWeb(st.q)}>חפש גם באתרי היצרנים (מקור ברשת)</Btn>}
+            {web.s === 'idle' && <p className="text-xs text-mute">רק באתרים הרשמיים של יצרני הציוד בדוד. חיפוש ברשת נספר בנפרד: עד 5 ביום.</p>}
+            {web.s === 'busy' && <Card><div className="h-5 w-2/3 rounded bg-card2 animate-pulse" /><p className="text-sm text-mute mt-3">מחפש באתרי היצרנים. זה לוקח בערך 20 עד 60 שניות.</p></Card>}
+            {web.s === 'error' && <Card className="border-steam/40"><p>{web.msg}</p></Card>}
+            {web.s === 'ok' && <WebView a={web.a} />}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-function AnswerView({ a, q, catalog, books, loadImages, onCode, onHome }: {
-  a: AskAnswer; q: string; catalog: CatalogSnapshot; books: AskBooks; loadImages?: Loader | undefined; onCode: (code: string) => void; onHome: () => void;
+function AnswerView({ a, q, extra = false, catalog, books, loadImages, onCode, onHome }: {
+  a: AskAnswer; q: string; extra?: boolean; catalog: CatalogSnapshot; books: AskBooks; loadImages?: Loader | undefined; onCode: (code: string) => void; onHome: () => void;
 }) {
   const s = STATUS[a.status];
   const hasNote = a.blocks.some((b) => b.kind === 'note');
@@ -119,14 +180,14 @@ function AnswerView({ a, q, catalog, books, loadImages, onCode, onHome }: {
       {(a.status === 'answered' || a.status === 'refer') && (
         <Card className="border-warn/50"><p className="text-sm leading-relaxed">כל עבודה על הדוד, המבער והבקרים נעשית רק על ידי בעל מקצוע מוסמך, לפי נוהל האתר והיצרן.</p></Card>
       )}
-      {a.left !== undefined && a.left >= 0 && <p className="text-sm text-mute">נותרו היום <Ltr>{a.left}</Ltr> שאלות.</p>}
+      {a.left !== undefined && a.left >= 0 && <p className="text-sm text-mute">נותרו היום <Ltr>{a.left}</Ltr> {extra ? 'שאלות עם תמונות' : 'שאלות'}.</p>}
     </div>
   );
 }
 
 /** Book first, then documented field cases, then the assistant's own assessment: the three never mix. */
 function orderBlocks(blocks: AskBlock[]): AskBlock[] {
-  const rank = (b: AskBlock) => (b.kind === 'assess' ? 2 : b.kind === 'ref' && b.ref.startsWith('case:') ? 1 : 0);
+  const rank = (b: AskBlock) => (b.kind === 'seen' ? -1 : b.kind === 'assess' ? 2 : b.kind === 'ref' && b.ref.startsWith('case:') ? 1 : 0);
   return blocks.map((b, i) => ({ b, i })).sort((x, y) => rank(x.b) - rank(y.b) || x.i - y.i).map((x) => x.b);
 }
 
@@ -136,6 +197,33 @@ function Note({ text }: { text: string }) {
       <div className="text-xs text-mute mb-1">הסבר עוזר, לא מהספר</div>
       <p className="text-slate-300 leading-relaxed"><BidiText text={text} /></p>
     </div>
+  );
+}
+
+function WebView({ a }: { a: AskAnswer }) {
+  const items = a.blocks.filter((b): b is Extract<AskBlock, { kind: 'web' }> => b.kind === 'web');
+  const note = a.blocks.find((b): b is Extract<AskBlock, { kind: 'note' }> => b.kind === 'note');
+  return (
+    <Card className="space-y-3 border-accent/40">
+      <div className="flex items-center justify-between gap-2"><span className="font-bold">מה כתוב באתרי היצרנים</span><Tag tone="accent">מקור ברשת (לא מהספר)</Tag></div>
+      {a.status === 'refer' && <p className="font-bold">{REFER_TEXT}</p>}
+      {a.status === 'error' && <p>החיפוש ברשת לא הצליח הפעם. אפשר לנסות שוב מאוחר יותר.</p>}
+      {!items.length && a.status !== 'refer' && a.status !== 'error' && <p>{note?.text ?? 'לא נמצא מידע מתאים באתרי היצרנים.'}</p>}
+      {items.map((b, k) => (
+        <div key={k} className="space-y-1">
+          <p className="leading-relaxed"><BidiText text={b.text} /></p>
+          <div className="flex flex-wrap gap-2">
+            {b.sources.map((s) => (
+              <a key={s.url} href={s.url} target="_blank" rel="noopener noreferrer" dir="ltr" className="inline-block text-left text-sm text-blue-300 underline break-all">
+                {new URL(s.url).hostname.replace(/^www\./, '')} · {s.title}
+              </a>
+            ))}
+          </div>
+        </div>
+      ))}
+      <p className="text-sm text-warn">סיכום ותרגום של העוזר מדף היצרן. לפני כל פעולה פותחים את הקישור ובודקים במקור. כל בדיקה או שינוי רק על ידי טכנאי מוסמך ולפי נוהל האתר.</p>
+      {a.left !== undefined && a.left >= 0 && <p className="text-sm text-mute">נותרו היום <Ltr>{a.left}</Ltr> חיפושים ברשת.</p>}
+    </Card>
   );
 }
 
@@ -153,6 +241,13 @@ function BlockView({ b, catalog, book, loadImages, onCode, onHome }: {
 }) {
   if (b.kind === 'note') return <Note text={b.text} />;
   if (b.kind === 'assess') return <Assess text={b.text} />;
+  if (b.kind === 'web') return null;
+  if (b.kind === 'seen') return (
+    <div className="rounded-2xl border border-dashed border-steam/50 px-4 py-3 bg-bg/40">
+      <div className="text-xs text-steam mb-1">מה רואים בתמונה (קריאה של העוזר, לא מהספר)</div>
+      <p className="text-slate-300 leading-relaxed"><BidiText text={b.text} /></p>
+    </div>
+  );
   const [kind, ...rest] = b.ref.split(':');
   if (kind === 'step') {
     const n = Number(rest[rest.length - 1]); const gid = rest.slice(0, -1).join(':');

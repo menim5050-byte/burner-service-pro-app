@@ -1,6 +1,7 @@
 // AI assistant pilot: pure logic (safety pre-check, catalogs, answer validation). No network.
 import { describe, expect, it } from 'vitest';
-import { allCatalog, codesInQuestion, bookCatalog, lamtecCatalog, needsReferral, stepRef, validateAnswer, assessUnsafe, type CodeRow } from '../src/ai/core';
+import { allCatalog, codesInQuestion, bookCatalog, lamtecCatalog, needsReferral, stepRef, validateAnswer, assessUnsafe, webBlocks, onAllowedSite, checkImages, type CodeRow } from '../src/ai/core';
+import { stillTimes } from '../src/ai/media';
 
 const guides = [{ id: 'MMT-G-CAL', title_he: 'כיול', intro_he: 'פתיחה', warning_he: 'אזהרה', printed_page: 4, steps: [{ he: 'צעד א', page: 4 }, { he: 'צעד ב', page: 5 }] }];
 const entries = [{ id: 'MMT-LED-01', kind: 'alarm', title_he: 'אדום', body_he: 'תקלה', effect_he: null, printed_page: 5 }];
@@ -142,4 +143,59 @@ describe('assessment safety net (code review 10.12.2026)', () => {
     'לצפות בנוריות K2 ו-K3 בבקר העומס ברגע הקפיצה ולרשום איזו דולקת.',
   ];
   it.each(safe)('keeps: %s', (t) => { expect(assessUnsafe(t)).toBe(false); });
+});
+
+describe('stage 3: web search on manufacturer sites only', () => {
+  const cite = (url: string, title = 'Datasheet') => ({ type: 'web_search_result_location', url, title, cited_text: 'x', encrypted_index: 'e' });
+  const tool = { type: 'server_tool_use', id: 's1', name: 'web_search', input: { query: 'SKP' } };
+  it('keeps a cited paragraph from an allowed https site, with short uncited glue inside it', () => {
+    const blocks = webBlocks([
+      { type: 'text', text: 'אחפש באתר של Siemens את נתוני המפעיל ואחזור עם תשובה מסודרת לטכנאי בהקדם.' }, tool,
+      { type: 'web_search_tool_result', tool_use_id: 's1', content: [] },
+      { type: 'text', text: 'לפי Siemens, זמן הפתיחה של SKP15 הוא 6 עד 13 שניות, לפי הקוטר.', citations: [cite('https://www.siemens.com/skp.pdf')] },
+      { type: 'text', text: ' אבל ' },
+      { type: 'text', text: 'הסגירה מהירה.', citations: [cite('https://www.siemens.com/skp.pdf')] },
+    ]);
+    expect(blocks).toEqual([{ kind: 'web', text: 'לפי Siemens, זמן הפתיחה של SKP15 הוא 6 עד 13 שניות, לפי הקוטר. אבל הסגירה מהירה.', sources: [{ url: 'https://www.siemens.com/skp.pdf', title: 'Datasheet' }] }]);
+    expect(onAllowedSite('https://docs.lamtec.de/a')).toBe(true);
+  });
+  it('drops a paragraph with a source off the list, a look-alike or http site, or long uncited text', () => {
+    for (const url of ['https://evil.example.com/x', 'https://siemens.com.evil.net/x', 'http://www.lamtec.de/x']) {
+      expect(webBlocks([{ type: 'text', text: 'משפט.', citations: [cite('https://www.lamtec.de/ok'), cite(url)] }])).toEqual([]);
+    }
+    expect(webBlocks([{ type: 'text', text: 'משפט מצוטט.', citations: [cite('https://www.lamtec.de/ok')] },
+      { type: 'text', text: 'וזה טקסט ארוך שהעוזר כתב בעצמו בלי שום מקור, ולכן אסור להציג אותו לטכנאי בשום מקרה ובשום צורה.' }])).toEqual([]);
+  });
+  it('drops cited text that tells the technician to act, gives a diagnosis, or a recommended value', () => {
+    for (const t of ['כדאי להעלות את לחץ הגז ל-30 mbar.', 'יש לאפס את הבקר.', 'הסיבה היא ברז איטי.', 'אפשר להאריך את זמן הבטיחות ל-5 שניות.', 'להחליף את חיישן הלהבה.', 'Siemens ממליצה על לחץ 20 mbar.', 'ערך ברירת המחדל הוא 3 s.']) {
+      expect(webBlocks([{ type: 'text', text: t, citations: [cite('https://www.lamtec.de/x')] }])).toEqual([]);
+    }
+  });
+});
+
+describe('stage 4: photos and video stills', () => {
+  it('accepts up to 6 small base64 pictures; refuses bad shapes', () => {
+    expect(checkImages(undefined)).toEqual([]);
+    expect(checkImages([{ media_type: 'image/jpeg', data: 'QUJD', label: 'תמונה 1' }])).toEqual([{ media_type: 'image/jpeg', data: 'QUJD', label: 'תמונה 1' }]);
+    expect(checkImages([{ media_type: 'image/gif', data: 'QUJD' }])).toBeNull();
+    expect(checkImages([{ media_type: 'image/jpeg', data: 'not base64!' }])).toBeNull();
+    expect(checkImages(Array.from({ length: 7 }, () => ({ media_type: 'image/jpeg', data: 'QUJD' })))).toBeNull();
+    expect(checkImages([{ media_type: 'image/jpeg', data: 'A'.repeat(1_000_004) }])).toBeNull();
+  });
+  it('"seen" blocks only with pictures; a display value is kept, an action or a cause is not', () => {
+    const raw = { status: 'answered', blocks: [
+      { kind: 'seen', ref: '', text: 'בתמונה 1 הצג מראה H009 ולחץ 6.2 bar.' },
+      { kind: 'seen', ref: '', text: 'בתמונה 2 צריך לאפס את הבקר.' },
+      { kind: 'seen', ref: '', text: 'הסיבה היא ברז איטי.' },
+      { kind: 'ref', ref: 'code:X', text: '' },
+    ] };
+    const ids = new Set(['code:X']);
+    expect(validateAnswer(raw, ids, true).blocks).toEqual([{ kind: 'seen', text: 'בתמונה 1 הצג מראה H009 ולחץ 6.2 bar.' }, { kind: 'ref', ref: 'code:X' }]);
+    expect(validateAnswer(raw, ids, false).blocks).toEqual([{ kind: 'ref', ref: 'code:X' }]);
+  });
+  it('video stills are spread over the clip, away from the first and last frames', () => {
+    expect(stillTimes(10, 6)).toEqual([0.3, 2.2, 4.1, 5.9, 7.8, 9.7]);
+    expect(stillTimes(0, 6)).toEqual([]);
+    expect(stillTimes(8, 1)).toEqual([4]);
+  });
 });

@@ -12,7 +12,8 @@ import { UnitSheet } from './screens/UnitSheet';
 import { Hmi } from './screens/Hmi';
 import { Ask } from './screens/Ask';
 import { FieldCasesScreen } from './screens/FieldCases';
-import type { AskAnswer, AskTopic } from './ai/core';
+import type { AskAnswer, AskMode } from './ai/core';
+import type { AskImage } from './ai/media';
 import { MMT_BOOK, RWF_BOOK } from './hmi/screens';
 import type { HmiCatalog, HmiImage } from './hmi/types';
 import { Btn, Footer } from './ui/parts';
@@ -56,7 +57,7 @@ export interface AppEnv {
   /** Owner tools (change the shared field password), shown on the literature screen only to an app owner. */
   admin?: ReactNode;
   /** Live only: AI assistant pilot (server function "ask"). */
-  ask?: (topic: AskTopic, question: string) => Promise<AskAnswer>;
+  ask?: (topic: AskMode, question: string, images?: AskImage[]) => Promise<AskAnswer>;
   /** Live only: book screenshots for a page range. */
   loadHmiImages?: (from: number, to: number) => Promise<HmiImage[]>;
 }

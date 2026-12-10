@@ -7,6 +7,8 @@ import { findForbidden, isActionRequest } from '../engine/phrases';
 /** 'all' = one entry point (Meni, 8.12.2026): the assistant looks in all four books itself. */
 export type AskTopic = 'all' | 'mmt' | 'lamtec' | 'hmi' | 'rwf';
 export const ASK_TOPICS: AskTopic[] = ['all', 'mmt', 'lamtec', 'hmi', 'rwf'];
+/** What the app may ask the server: a book topic, or 'web' (stage 3, manufacturer sites, own quota). */
+export type AskMode = AskTopic | 'web';
 type BookTopic = 'mmt' | 'hmi' | 'rwf';
 /** Book of each book topic (rows in hmi_guides / hmi_entries). */
 export const TOPIC_DOC: Record<BookTopic, 'S2' | 'S4' | 'S5'> = { mmt: 'S5', hmi: 'S2', rwf: 'S4' };
@@ -17,10 +19,39 @@ const BOOK_HEADER: Record<BookTopic, string> = {
 };
 export type AskStatus = 'answered' | 'not_in_book' | 'out_of_scope' | 'refer' | 'error';
 /** assess = the assistant's own reasoning (Meni, 10.12.2026), shown apart as "הערכת העוזר (לא מהספר)": observe/measure only. */
-export type AskBlock = { kind: 'ref'; ref: string } | { kind: 'note'; text: string } | { kind: 'assess'; text: string };
+export type AskBlock = { kind: 'ref'; ref: string } | { kind: 'note'; text: string } | { kind: 'assess'; text: string }
+  /** web = a sentence the assistant wrote from a manufacturer web page (stage 3), shown only with its source links. */
+  | { kind: 'web'; text: string; sources: WebSource[] }
+  /** seen = what the assistant reads in the technician's photo or video still (stage 4): display text, LED, scale. */
+  | { kind: 'seen'; text: string };
+export interface WebSource { url: string; title: string }
 export interface AskAnswer { status: AskStatus; blocks: AskBlock[]; left?: number }
 
 export const QUESTION_MAX = 500;
+
+// ── Stage 4: photos / video stills (Meni, 10.12.2026) ────────────────────────────────────────────────────────────
+export interface AskImageIn { media_type: 'image/jpeg' | 'image/png' | 'image/webp'; data: string; label: string }
+export const IMAGES_MAX = 6;
+const IMAGE_B64_MAX = 1_000_000;
+/** Checks what the phone sent. null = refuse the request (bad shape); [] = no pictures. */
+export function checkImages(raw: unknown): AskImageIn[] | null {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw) || raw.length > IMAGES_MAX) return null;
+  const out: AskImageIn[] = [];
+  for (const x of raw as { media_type?: unknown; data?: unknown; label?: unknown }[]) {
+    if (x?.media_type !== 'image/jpeg' && x?.media_type !== 'image/png' && x?.media_type !== 'image/webp') return null;
+    if (typeof x.data !== 'string' || !x.data || x.data.length > IMAGE_B64_MAX || !/^[A-Za-z0-9+/]+={0,2}$/.test(x.data)) return null;
+    out.push({ media_type: x.media_type, data: x.data, label: typeof x.label === 'string' ? x.label.replace(/\s+/g, ' ').slice(0, 60) : '' });
+  }
+  return out;
+}
+/** Sent with the question (not in the cached system prompt). */
+export const IMAGES_PROMPT = [
+  'The technician attached photos or stills from a video of the equipment (each one labelled above it, stills in time order).',
+  'Look at them carefully: read display texts, fault codes, numbers on a display, LED colours, needle or scale positions, labels and type plates.',
+  'Write what you see in {"kind":"seen","ref":"","text":"<Hebrew>"} blocks, one short block per picture or per finding, naming the picture (for example "תמונה 2" or "שנייה 4.5"). Only what is visible; if something cannot be read, say so. No cause, no instruction, no value to set.',
+  'If a picture shows a fault code or alarm that is in the catalog, reference that entry. Then answer the question as usual.',
+].join('\n');
 export const MODEL = 'claude-opus-5-5';
 
 /** Same referral text as the fault engine (decide.ts MSG.refer). */
@@ -179,7 +210,7 @@ export const ANSWER_SCHEMA = {
       type: 'array',
       items: {
         type: 'object', additionalProperties: false, required: ['kind', 'ref', 'text'],
-        properties: { kind: { type: 'string', enum: ['ref', 'note', 'assess'] }, ref: { type: 'string' }, text: { type: 'string' } },
+        properties: { kind: { type: 'string', enum: ['ref', 'note', 'assess', 'seen'] }, ref: { type: 'string' }, text: { type: 'string' } },
       },
     },
   },
@@ -214,13 +245,13 @@ export function assessUnsafe(t: string): boolean {
 const NOTE_MAX = 300;
 const ASSESS_MAX = 450;
 /** Keeps only what may be shown: known ids (once each), short notes without forbidden phrases. */
-export function validateAnswer(raw: unknown, ids: Set<string>): AskAnswer {
+export function validateAnswer(raw: unknown, ids: Set<string>, withImages = false): AskAnswer {
   const r = (raw ?? {}) as { status?: unknown; blocks?: unknown };
   let status: AskStatus = r.status === 'answered' || r.status === 'not_in_book' || r.status === 'out_of_scope' || r.status === 'refer' ? r.status : 'error';
   if (status === 'error') return { status, blocks: [] };
   const seen = new Set<string>();
   const blocks: AskBlock[] = [];
-  let notes = 0; let assess = 0;
+  let notes = 0; let assess = 0; let seenN = 0;
   for (const b of Array.isArray(r.blocks) ? r.blocks.slice(0, 60) : []) {
     const x = b as { kind?: unknown; ref?: unknown; text?: unknown };
     if (x.kind === 'ref' && typeof x.ref === 'string' && ids.has(x.ref) && !seen.has(x.ref)) {
@@ -232,8 +263,79 @@ export function validateAnswer(raw: unknown, ids: Set<string>): AskAnswer {
       // The assistant's own reasoning: dropped if it reads as an action on the equipment or names a forbidden phrase.
       const t = x.text.replace(/\s+/g, ' ').trim();
       if (t && t.length <= ASSESS_MAX && !assessUnsafe(t) && assess < 5) { assess++; blocks.push({ kind: 'assess', text: t }); }
+    } else if (x.kind === 'seen' && withImages && typeof x.text === 'string') {
+      // A reading of the photo may hold the value shown on a display; it may not hold an action, a cause or a "set to".
+      const t = x.text.replace(/\s+/g, ' ').trim();
+      if (t && t.length <= ASSESS_MAX && !webUnsafe(t) && seenN < 8) { seenN++; blocks.push({ kind: 'seen', text: t }); }
     }
   }
   if (status === 'answered' && !blocks.some((b) => b.kind === 'ref')) status = 'not_in_book';
   return { status, blocks };
+}
+
+// ── Stage 3: web search on manufacturer sites only (Meni, 10.12.2026) ───────────────────────────────────────────────
+/** Only the makers of the equipment on this boiler, plus their parent companies. Anything else is never searched. */
+export const WEB_DOMAINS = [
+  'siemens.com', 'lamtec.de', 'dungs.com', 'kromschroeder.com', 'honeywell.com', 'unical.eu', 'weintek.com', 'durag.com', 'spiraxsarco.com',
+];
+export const WEB_MAX_SEARCHES = 3;
+const WEB_TEXT_MAX = 600;
+export const onAllowedSite = (url: string) => {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && WEB_DOMAINS.some((d) => u.hostname === d || u.hostname.endsWith(`.${d}`));
+  } catch { return false; }
+};
+
+export function webSystemPrompt(): string {
+  return [
+    'You help field technicians of a steam boiler in Israel. The equipment: LAMTEC ETAMATIC OEM burner controller, Siemens RWF55 load controller, Siemens VGD40 gas valve with SKP actuators and AGA22 regulator, Dungs GW gas pressure switches, UNICAL DE 3 8000 panel (Weintek HMI), M.M.T. 452 level probe.',
+    'Search ONLY the manufacturer web sites you are given, and answer ONLY from what the pages say. Answer in short Hebrew sentences, each one directly supported by a search result (cite it). Do not write anything that no search result supports.',
+    'Explain what the manufacturer says (how the part works, what a message means, what the maker lists to check). Never tell the technician to adjust, set, change, bridge, reset, open, close, switch on or off, clean or replace anything, never give a value to set, never say what the cause is, and never suggest returning the boiler to service. Every adjustment is done only by an authorized technician according to the site procedure.',
+    'If the manufacturer pages do not answer the question, say so in one short Hebrew sentence.',
+  ].join('\n');
+}
+
+/** A maker value near a recommendation word reads as "set it to this": dropped (code review 10.12.2026). */
+const WEB_RECOMMENDED_VALUE = /(?:מומלצ|מומלץ|ממליצ|ממליץ|ברירת[ -]המחדל|ברירת מחדל|recommend|default|setpoint|set point)/iu;
+/** Drops web text that reads as an action on the equipment or a diagnosis. Cited numbers from the maker are kept
+ *  (facts from the page, shown with the link), except a recommended/default value or a safety time with a number. */
+export function webUnsafe(t: string): boolean {
+  return ASSESS_ACTION.test(t) || ASSESS_CAUSE.test(t) || isActionRequest(t) || findForbidden(t).some((x) => x !== '<seconds value>')
+    || (WEB_RECOMMENDED_VALUE.test(t) && /\d/.test(t));
+}
+
+const WEB_GLUE_MAX = 80;
+/** Turns the model's content blocks into web paragraphs. A paragraph is a run of text blocks between tool blocks; it
+ *  is kept only if it cites at least one result on an allowed https site, cites nothing elsewhere, holds no long
+ *  uncited part (short uncited glue such as "ולכן" or "לא" stays inside, so a negation is never cut away), and the
+ *  WHOLE paragraph passes the safety filter. */
+export function webBlocks(content: unknown[]): AskBlock[] {
+  const out: AskBlock[] = [];
+  let cur: { text: string; sources: WebSource[]; bad: boolean } | null = null;
+  const flush = () => {
+    if (cur && !cur.bad && cur.sources.length) {
+      const t = cur.text.replace(/\s+/g, ' ').trim();
+      if (t && t.length <= WEB_TEXT_MAX * 2 && !webUnsafe(t) && out.length < 12) out.push({ kind: 'web', text: t, sources: cur.sources });
+    }
+    cur = null;
+  };
+  for (const raw of content) {
+    const b = raw as { type?: unknown; text?: unknown; citations?: unknown };
+    if (b.type !== 'text' || typeof b.text !== 'string') { flush(); continue; }
+    const cites = Array.isArray(b.citations) ? b.citations as { type?: unknown; url?: unknown; title?: unknown }[] : [];
+    cur ??= { text: '', sources: [], bad: false };
+    if (!cites.length) {
+      // Long uncited text is the model's own: the paragraph is not shown.
+      if (b.text.trim().length > WEB_GLUE_MAX) cur.bad = true;
+      cur.text += b.text; continue;
+    }
+    for (const c of cites) {
+      if (c.type !== 'web_search_result_location' || typeof c.url !== 'string' || !onAllowedSite(c.url)) { cur.bad = true; continue; }
+      if (!cur.sources.some((x) => x.url === c.url)) cur.sources.push({ url: c.url, title: typeof c.title === 'string' ? c.title.slice(0, 160) : c.url });
+    }
+    cur.text += b.text;
+  }
+  flush();
+  return out;
 }

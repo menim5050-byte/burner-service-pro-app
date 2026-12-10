@@ -116,6 +116,25 @@ var BOOK_HEADER = {
   rwf: "ספר: Siemens RWF55, בקר העומס של המבער (בדוד: RWF55.50A9CB, בלי Profibus), CC1U7867en."
 };
 var QUESTION_MAX = 500;
+var IMAGES_MAX = 6;
+var IMAGE_B64_MAX = 1e6;
+function checkImages(raw) {
+  if (raw === void 0 || raw === null) return [];
+  if (!Array.isArray(raw) || raw.length > IMAGES_MAX) return null;
+  const out = [];
+  for (const x of raw) {
+    if (x?.media_type !== "image/jpeg" && x?.media_type !== "image/png" && x?.media_type !== "image/webp") return null;
+    if (typeof x.data !== "string" || !x.data || x.data.length > IMAGE_B64_MAX || !/^[A-Za-z0-9+/]+={0,2}$/.test(x.data)) return null;
+    out.push({ media_type: x.media_type, data: x.data, label: typeof x.label === "string" ? x.label.replace(/\s+/g, " ").slice(0, 60) : "" });
+  }
+  return out;
+}
+var IMAGES_PROMPT = [
+  "The technician attached photos or stills from a video of the equipment (each one labelled above it, stills in time order).",
+  "Look at them carefully: read display texts, fault codes, numbers on a display, LED colours, needle or scale positions, labels and type plates.",
+  'Write what you see in {"kind":"seen","ref":"","text":"<Hebrew>"} blocks, one short block per picture or per finding, naming the picture (for example "תמונה 2" or "שנייה 4.5"). Only what is visible; if something cannot be read, say so. No cause, no instruction, no value to set.',
+  "If a picture shows a fault code or alarm that is in the catalog, reference that entry. Then answer the question as usual."
+].join("\n");
 var MODEL = "claude-opus-5-5";
 var REFER_TEXT = "פעולה בציוד נעשית רק על ידי איש שירות מוסמך, לפי נוהל האתר. אפשר לתעד את השאלה.";
 var stepRef = (guide, n) => `step:${guide}:${n}`;
@@ -241,7 +260,7 @@ var ANSWER_SCHEMA = {
         type: "object",
         additionalProperties: false,
         required: ["kind", "ref", "text"],
-        properties: { kind: { type: "string", enum: ["ref", "note", "assess"] }, ref: { type: "string" }, text: { type: "string" } }
+        properties: { kind: { type: "string", enum: ["ref", "note", "assess", "seen"] }, ref: { type: "string" }, text: { type: "string" } }
       }
     }
   }
@@ -369,7 +388,7 @@ function assessUnsafe(t) {
 }
 var NOTE_MAX = 300;
 var ASSESS_MAX = 450;
-function validateAnswer(raw, ids) {
+function validateAnswer(raw, ids, withImages = false) {
   const r = raw ?? {};
   let status = r.status === "answered" || r.status === "not_in_book" || r.status === "out_of_scope" || r.status === "refer" ? r.status : "error";
   if (status === "error") return { status, blocks: [] };
@@ -377,6 +396,7 @@ function validateAnswer(raw, ids) {
   const blocks = [];
   let notes = 0;
   let assess = 0;
+  let seenN = 0;
   for (const b of Array.isArray(r.blocks) ? r.blocks.slice(0, 60) : []) {
     const x = b;
     if (x.kind === "ref" && typeof x.ref === "string" && ids.has(x.ref) && !seen.has(x.ref)) {
@@ -394,10 +414,85 @@ function validateAnswer(raw, ids) {
         assess++;
         blocks.push({ kind: "assess", text: t });
       }
+    } else if (x.kind === "seen" && withImages && typeof x.text === "string") {
+      const t = x.text.replace(/\s+/g, " ").trim();
+      if (t && t.length <= ASSESS_MAX && !webUnsafe(t) && seenN < 8) {
+        seenN++;
+        blocks.push({ kind: "seen", text: t });
+      }
     }
   }
   if (status === "answered" && !blocks.some((b) => b.kind === "ref")) status = "not_in_book";
   return { status, blocks };
+}
+var WEB_DOMAINS = [
+  "siemens.com",
+  "lamtec.de",
+  "dungs.com",
+  "kromschroeder.com",
+  "honeywell.com",
+  "unical.eu",
+  "weintek.com",
+  "durag.com",
+  "spiraxsarco.com"
+];
+var WEB_MAX_SEARCHES = 3;
+var WEB_TEXT_MAX = 600;
+var onAllowedSite = (url) => {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && WEB_DOMAINS.some((d) => u.hostname === d || u.hostname.endsWith(`.${d}`));
+  } catch {
+    return false;
+  }
+};
+function webSystemPrompt() {
+  return [
+    "You help field technicians of a steam boiler in Israel. The equipment: LAMTEC ETAMATIC OEM burner controller, Siemens RWF55 load controller, Siemens VGD40 gas valve with SKP actuators and AGA22 regulator, Dungs GW gas pressure switches, UNICAL DE 3 8000 panel (Weintek HMI), M.M.T. 452 level probe.",
+    "Search ONLY the manufacturer web sites you are given, and answer ONLY from what the pages say. Answer in short Hebrew sentences, each one directly supported by a search result (cite it). Do not write anything that no search result supports.",
+    "Explain what the manufacturer says (how the part works, what a message means, what the maker lists to check). Never tell the technician to adjust, set, change, bridge, reset, open, close, switch on or off, clean or replace anything, never give a value to set, never say what the cause is, and never suggest returning the boiler to service. Every adjustment is done only by an authorized technician according to the site procedure.",
+    "If the manufacturer pages do not answer the question, say so in one short Hebrew sentence."
+  ].join("\n");
+}
+var WEB_RECOMMENDED_VALUE = /(?:מומלצ|מומלץ|ממליצ|ממליץ|ברירת[ -]המחדל|ברירת מחדל|recommend|default|setpoint|set point)/iu;
+function webUnsafe(t) {
+  return ASSESS_ACTION.test(t) || ASSESS_CAUSE.test(t) || isActionRequest(t) || findForbidden(t).some((x) => x !== "<seconds value>") || WEB_RECOMMENDED_VALUE.test(t) && /\d/.test(t);
+}
+var WEB_GLUE_MAX = 80;
+function webBlocks(content) {
+  const out = [];
+  let cur = null;
+  const flush = () => {
+    if (cur && !cur.bad && cur.sources.length) {
+      const t = cur.text.replace(/\s+/g, " ").trim();
+      if (t && t.length <= WEB_TEXT_MAX * 2 && !webUnsafe(t) && out.length < 12) out.push({ kind: "web", text: t, sources: cur.sources });
+    }
+    cur = null;
+  };
+  for (const raw of content) {
+    const b = raw;
+    if (b.type !== "text" || typeof b.text !== "string") {
+      flush();
+      continue;
+    }
+    const cites = Array.isArray(b.citations) ? b.citations : [];
+    cur ??= { text: "", sources: [], bad: false };
+    if (!cites.length) {
+      if (b.text.trim().length > WEB_GLUE_MAX) cur.bad = true;
+      cur.text += b.text;
+      continue;
+    }
+    for (const c of cites) {
+      if (c.type !== "web_search_result_location" || typeof c.url !== "string" || !onAllowedSite(c.url)) {
+        cur.bad = true;
+        continue;
+      }
+      if (!cur.sources.some((x) => x.url === c.url)) cur.sources.push({ url: c.url, title: typeof c.title === "string" ? c.title.slice(0, 160) : c.url });
+    }
+    cur.text += b.text;
+  }
+  flush();
+  return out;
 }
 
 // supabase/functions-src/ask.ts
@@ -415,9 +510,14 @@ Deno.serve(async (req) => {
   if (!auth) return json({ error: "auth" }, 401);
   let topic;
   let question;
+  let web = false;
+  let images = [];
   try {
     const b = await req.json();
-    topic = b.topic ?? "all";
+    web = b.topic === "web";
+    images = web ? [] : checkImages(b.images);
+    if (images === null) return json({ error: "images" }, 400);
+    topic = web ? "all" : b.topic ?? "all";
     if (!["all", "mmt", "lamtec", "hmi", "rwf"].includes(topic)) return json({ error: "topic" }, 400);
     question = typeof b.question === "string" ? b.question.replace(/\s+/g, " ").trim() : "";
   } catch {
@@ -429,7 +529,7 @@ Deno.serve(async (req) => {
     auth: { persistSession: false }
   });
   const log = (a, model, inT, outT) => db.rpc("ai_log", {
-    p_topic: topic,
+    p_topic: pics.length ? "image" : topic,
     p_question: question,
     p_status: a.status,
     p_refs: a.blocks.flatMap((b) => b.kind === "ref" ? [b.ref] : []),
@@ -438,14 +538,20 @@ Deno.serve(async (req) => {
     p_in: inT,
     p_out: outT
   });
-  const q = await db.rpc("ai_take_quota");
+  if (web) return askWeb(db, question, auth);
+  const pics = images ?? [];
+  const refundOne = pics.length ? serverRefund(db, auth) : async () => {
+    await db.rpc("ai_refund_quota");
+  };
+  const q = await db.rpc(pics.length ? "ai_take_extra_quota" : "ai_take_quota");
+  if (q.error && pics.length && (q.error.code === "42883" || q.error.code === "PGRST202")) return json({ error: "busy" }, 503);
   if (q.error) return json({ error: "access" }, 403);
   const left = q.data;
   if (left < 0) return json({ error: "quota" }, 429);
   if (needsReferral(topic, question)) {
     const a = { status: "refer", blocks: [{ kind: "note", text: REFER_TEXT }] };
     await log(a, null, null, null);
-    await db.rpc("ai_refund_quota");
+    await refundOne();
     return json({ ...a, left: left + 1 });
   }
   let catalog;
@@ -458,7 +564,7 @@ Deno.serve(async (req) => {
     topic === "all" ? db.from("field_cases").select("id,title_he,codes,unit_label,symptoms,seen_he,outside_he,outcome_he,resolution_he,status,field_case_checks(check_he,result_he,site_action)").eq("published", true).order("sort") : null
   ]);
   if (g?.error || e?.error || c?.error) {
-    await db.rpc("ai_refund_quota");
+    await refundOne();
     return json({ error: "content" }, 502);
   }
   const rowsOf = (t) => ({
@@ -475,7 +581,7 @@ Deno.serve(async (req) => {
     catalog = bookCatalog(topic, r.guides, r.entries, r.gaps);
   }
   if (catalog.ids.size === 0) {
-    await db.rpc("ai_refund_quota");
+    await refundOne();
     return json({ error: "content" }, 502);
   }
   try {
@@ -491,10 +597,18 @@ Deno.serve(async (req) => {
         { type: "text", text: `CATALOG
 ${catalog.text}`, cache_control: { type: "ephemeral", ttl: "1h" } }
       ],
-      messages: [{ role: "user", content: `${catalog.detail ? `${catalog.detail}
+      messages: [{ role: "user", content: [
+        ...pics.flatMap((p, i) => [
+          { type: "text", text: p.label || `תמונה ${i + 1}` },
+          { type: "image", source: { type: "base64", media_type: p.media_type, data: p.data } }
+        ]),
+        { type: "text", text: `${pics.length ? `${IMAGES_PROMPT}
+
+` : ""}${catalog.detail ? `${catalog.detail}
 
 ` : ""}שאלת הטכנאי:
-${question}` }]
+${question}` }
+      ] }]
     });
     const inT = res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + (res.usage.cache_creation_input_tokens ?? 0);
     if (res.stop_reason === "refusal" || res.stop_reason === "max_tokens") {
@@ -509,12 +623,87 @@ ${question}` }]
     } catch {
       parsed = null;
     }
-    const a = validateAnswer(parsed, catalog.ids);
+    const a = validateAnswer(parsed, catalog.ids, pics.length > 0);
     await log(a, res.model, inT, res.usage.output_tokens);
     return json({ ...a, left });
   } catch (err) {
     console.error("ask: AI call failed", err instanceof Error ? err.message : err);
-    await db.rpc("ai_refund_quota");
+    await refundOne();
     return json({ error: "ai" }, 503);
   }
 });
+function serverRefund(db, auth) {
+  return async () => {
+    const { data } = await db.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
+    if (!data.user) return;
+    const admin = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
+    await admin.rpc("ai_refund_extra_quota", { p_user: data.user.id });
+  };
+}
+async function askWeb(db, question, auth) {
+  const refund = serverRefund(db, auth);
+  const log = (a, model, inT, outT) => db.rpc("ai_log", {
+    p_topic: "web",
+    p_question: question,
+    p_status: a.status,
+    p_refs: [],
+    p_notes: a.blocks.flatMap((b) => b.kind === "web" ? [`[web] ${b.text} | ${b.sources.map((x) => x.url).join(" ")}`] : b.kind === "note" ? [b.text] : []),
+    p_model: model,
+    p_in: inT,
+    p_out: outT
+  });
+  const q = await db.rpc("ai_take_extra_quota");
+  if (q.error) return json({ error: q.error.code === "42883" || q.error.code === "PGRST202" ? "busy" : "access" }, q.error.code === "42883" || q.error.code === "PGRST202" ? 503 : 403);
+  const left = q.data;
+  if (left < 0) return json({ error: "quota" }, 429);
+  if (needsReferral("all", question)) {
+    const a = { status: "refer", blocks: [{ kind: "note", text: REFER_TEXT }] };
+    await log(a, null, null, null);
+    await refund();
+    return json({ ...a, left: left + 1 });
+  }
+  try {
+    const client = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY"), timeout: 55e3, maxRetries: 0 });
+    const started = Date.now();
+    let searches = 0;
+    const messages = [{ role: "user", content: question }];
+    const content = [];
+    let inT = 0;
+    let outT = 0;
+    let model = MODEL;
+    let stop = "";
+    for (let round = 0; round < 2; round++) {
+      const res = await client.beta.messages.create({
+        model: MODEL,
+        max_tokens: 8e3,
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        output_config: { effort: "medium" },
+        system: webSystemPrompt(),
+        tools: [{ type: "web_search_20260318", name: "web_search", max_uses: WEB_MAX_SEARCHES, allowed_domains: WEB_DOMAINS }],
+        messages
+      });
+      content.push(...res.content);
+      inT += res.usage.input_tokens;
+      outT += res.usage.output_tokens;
+      model = res.model;
+      stop = res.stop_reason;
+      searches += res.usage.server_tool_use?.web_search_requests ?? 0;
+      if (stop !== "pause_turn" || searches >= WEB_MAX_SEARCHES || Date.now() - started > 6e4) break;
+      messages.push({ role: "assistant", content: res.content });
+    }
+    if (stop === "refusal" || stop === "max_tokens") {
+      const a2 = { status: "error", blocks: [] };
+      await log(a2, model, inT, outT);
+      return json({ ...a2, left });
+    }
+    const blocks = webBlocks(content);
+    const a = blocks.length ? { status: "answered", blocks } : { status: "not_in_book", blocks: [{ kind: "note", text: "לא נמצא מידע מתאים באתרי היצרנים." }] };
+    await log(a, model, inT, outT);
+    return json({ ...a, left });
+  } catch (err) {
+    console.error("ask web: AI call failed", err instanceof Error ? err.message : err);
+    await refund();
+    return json({ error: "ai" }, 503);
+  }
+}
