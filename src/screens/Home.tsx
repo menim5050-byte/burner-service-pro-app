@@ -3,9 +3,9 @@ import { DemoBanner, Ltr, SafetyNote } from '../ui/parts';
 import type { LogEntry } from './Log';
 import { STATE_HE } from './Result';
 
-export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel, onUnit, onFault, onLearn, onSearch, recent, onLog, onHmi, onRwf, onMmt, onAsk }: {
+export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel, onUnit, onFault, onLearn, onSearch, recent, onLog, onHmi, onRwf, onMmt, onAsk, onCases }: {
   siteName?: string | undefined; sitePhone?: string | undefined; unitTag?: string; unitLabel: string; onUnit: () => void; onFault: () => void; onLearn: () => void;
-  onSearch: (q: string) => void; recent: LogEntry[]; onLog: () => void; onHmi: () => void; onRwf?: () => void; onMmt?: (() => void) | undefined; onAsk?: (() => void) | undefined;
+  onSearch: (q: string) => void; recent: LogEntry[]; onLog: () => void; onHmi: () => void; onRwf?: () => void; onMmt?: (() => void) | undefined; onAsk?: (() => void) | undefined; onCases?: (() => void) | undefined;
 }) {
   const [q, setQ] = useState('');
   return (
@@ -63,6 +63,18 @@ export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel,
             </div>
           </div>
         </button>
+
+        {onCases && (
+          <button onClick={onCases} className="w-full text-start rounded-2xl px-4 py-3 bg-card border border-line hover:border-accent flex items-center gap-3">
+            <div className="h-11 w-11 rounded-xl bg-accent/15 grid place-items-center text-accent shrink-0">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h12l4 4v12H4z" /><path d="M8 10h8M8 14h8M8 18h5" /></svg>
+            </div>
+            <div>
+              <div className="font-extrabold">מקרי שטח</div>
+              <div className="text-sm text-slate-300">תקלות שקרו: מה נבדק ומה עזר. חיפוש לפי סימפטום</div>
+            </div>
+          </button>
+        )}
 
         <button onClick={onLearn} className="w-full text-start rounded-3xl p-5 bg-card border border-line hover:border-accent">
           <div className="flex items-center gap-4">

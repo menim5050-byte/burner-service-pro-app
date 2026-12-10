@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import type { BookParam, CatalogRecord, Decision, FieldCase, DecisionState, UserInput, Variant } from '../engine/types';
+import type { BookParam, CatalogRecord, Decision, DecisionState, UserInput, Variant } from '../engine/types';
+import { FieldCasesCard, isolateLatin } from './FieldCases';
 import { Accordion, Btn, Card, Ltr, SafetyNote, SourceChip, Tag, TopBar } from '../ui/parts';
 
 export const STATE_HE: Record<DecisionState, { label: string; tone: 'ok' | 'steam' | 'accent' | 'mute' }> = {
@@ -11,9 +11,11 @@ export const STATE_HE: Record<DecisionState, { label: string; tone: 'ok' | 'stea
   refer_to_authorized_service: { label: 'הפניה לאיש מוסמך', tone: 'accent' },
 };
 
-export function Result({ decision: d, input, setInput, onBack, setVariant, onSummary, onRetype }: {
+export function Result({ decision: d, input, setInput, onBack, setVariant, onSummary, onRetype, history }: {
   decision: Decision; input: UserInput; setInput: (i: UserInput) => void; onBack: () => void;
   setVariant: (v: Variant | null) => void; onSummary: () => void; onRetype: () => void;
+  /** How often this code is in the unit's log, and when last (field memory, Meni 10.12.2026). */
+  history?: { count: number; last: string } | undefined;
 }) {
   const st = STATE_HE[d.state];
   return (
@@ -42,7 +44,7 @@ export function Result({ decision: d, input, setInput, onBack, setVariant, onSum
         {d.state === 'matched' && d.card && !d.card.bookChecks && !d.card.isDemo && (
           <Card><p className="text-sm text-slate-300">חסר בספר: מתחת לקוד הזה הספר נותן רק את התיאור שלמעלה, בלי סיבות ובלי בדיקות.</p></Card>
         )}
-        {d.state === 'matched' && d.card?.fieldCases && <FieldCases cases={d.card.fieldCases} />}
+        {d.state === 'matched' && d.card && <FieldCasesCard cases={d.card.fieldCases} history={history} />}
 
         {d.state === 'needs_review' && d.pending && (
           <Card className="border-steam/50 space-y-3">
@@ -133,45 +135,6 @@ function lines(t: string): string[] {
     if (out.length && /^\d+\.$/.test(out[out.length - 1]!)) out[out.length - 1] += ' ' + part; else out.push(part);
   }
   return out.filter((x) => x.trim()).map(isolateLatin);
-}
-
-/** A run of several English/number words ("660 R 0016 V4.3") inside Hebrew is flipped by the RTL layout; isolate it as LTR. */
-const TOK = '[A-Za-z0-9](?:[A-Za-z0-9.\\-_/]*[A-Za-z0-9])?';
-const LATIN_RUN = new RegExp(`${TOK}(?: ${TOK})+`, 'g');
-function isolateLatin(l: string): string {
-  return l.replace(LATIN_RUN, (m) => `\u2066${m}\u2069`);
-}
-
-/** Field cases (Meni, 10.12.2026): out-of-the-box directions from the field, always apart from the book and labelled. */
-export function FieldCases({ cases }: { cases: FieldCase[] }) {
-  return (
-    <Card className="border-accent/50 space-y-3">
-      <div className="space-y-1">
-        <h2 className="font-extrabold text-lg">מקרי שטח: כיוונים נוספים</h2>
-        <Tag tone="accent">ניסיון שטח (לא מהספר)</Tag>
-      </div>
-      <p className="text-sm text-slate-300">מקרים אמיתיים מהשטח עם הקוד הזה. הם לא מחליפים את ספר היצרן. כל הבדיקות כאן הן צפייה או מדידה בלבד.</p>
-      {cases.map((c) => (
-        <Accordion key={c.id} title={c.title}>
-          <div className="space-y-3 text-[0.95rem] leading-relaxed">
-            <p className="text-sm text-mute">{c.unit} · {c.date.split('-').reverse().join('.')} · {c.author}</p>
-            <CasePart h="מה ראו בשטח">{isolateLatin(c.seen)}</CasePart>
-            <CasePart h="מה הספר אומר">{isolateLatin(c.book)}</CasePart>
-            <CasePart h="לחשוב מחוץ לקופסה">{isolateLatin(c.outside)}</CasePart>
-            <div><h3 className="font-bold text-accent">כיוונים לבדיקה (צפייה ומדידה בלבד)</h3>
-              <ol className="list-decimal ps-5 space-y-1.5 mt-1">{c.checks.map((x, i) => <li key={i}>{isolateLatin(x)}</li>)}</ol></div>
-            <CasePart h="מלכודות">{isolateLatin(c.traps)}</CasePart>
-            <CasePart h="מה התברר בסוף">{c.outcome ? isolateLatin(c.outcome) : 'עדיין פתוח.'}</CasePart>
-          </div>
-        </Accordion>
-      ))}
-      <p className="text-sm text-red-300">כל שינוי, כיוון או החזרה לעבודה נעשים רק בידי טכנאי מוסמך, לפי נוהל האתר.</p>
-    </Card>
-  );
-}
-
-function CasePart({ h, children }: { h: string; children: ReactNode }) {
-  return <div><h3 className="font-bold text-accent">{h}</h3><p className="mt-0.5">{children}</p></div>;
 }
 
 /** What the LAMTEC book says under the code (S3 §10.4): faithful Hebrew, the book's English below (Meni, 8.12.2026). */

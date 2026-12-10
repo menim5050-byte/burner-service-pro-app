@@ -4,6 +4,7 @@ import type { Session } from '@supabase/supabase-js';
 import App, { type AppEnv } from './App';
 import { supabase } from './data/client';
 import { askAssistant, claimDevice, isAppOwner, loadCatalog, loadEvents, loadHmi, loadUnits, saveEvent, sessionEnded, signOut, type DeviceState } from './data/api';
+import { AdminFieldCases } from './screens/AdminFieldCases';
 import { AdminCustomers } from './screens/AdminCustomers';
 import { loadHmiImages } from './hmi/images';
 import { unitToProfile, type UnitRow } from './data/mappers';
@@ -84,6 +85,8 @@ function SignedIn({ session, onEnded }: { session: Session; onEnded: (why: strin
   }, [uid, retry]);
 
   const out = () => { setUnit(null); void signOut(); };
+  // After the owner saves a field case: read the codes again without resetting the unit or the screens.
+  const reloadCatalog = () => { loadCatalog(uid).then((v) => setCat({ s: 'ok', v })).catch(() => { /* the old copy stays on screen */ }); };
   const [owner, setOwner] = useState(false);
   useEffect(() => { isAppOwner().then(setOwner).catch(() => setOwner(false)); }, [uid]);
   // A password change by the owner ends the shared account's sessions: check on start, every 5 minutes and when the app comes back to the screen.
@@ -102,7 +105,7 @@ function SignedIn({ session, onEnded }: { session: Session; onEnded: (why: strin
     if (!unit || cat.s !== 'ok') return null;
     const { catalog, fromCache } = cat.v;
     return {
-      live: true, catalog, hmi: hmi.hmi, rwf: hmi.rwf, mmt: hmi.mmt, unitTag: unit.tag, siteName: unit.sites?.name, sitePhone: unit.sites?.phone ?? undefined, onSignOut: out, loadHmiImages, ask: askAssistant, admin: owner ? <AdminCustomers /> : undefined,
+      live: true, catalog, hmi: hmi.hmi, rwf: hmi.rwf, mmt: hmi.mmt, unitTag: unit.tag, siteName: unit.sites?.name, sitePhone: unit.sites?.phone ?? undefined, onSignOut: out, loadHmiImages, ask: askAssistant, admin: owner ? <div className="space-y-4"><AdminCustomers /><AdminFieldCases catalog={catalog} onChanged={reloadCatalog} /></div> : undefined,
       makeProfile: (variant) => unitToProfile(unit, variant),
       saveEvent: (clientRequestId, input, decision) => saveEvent({ clientRequestId, siteId: unit.site_id, unitId: unit.id, input, decision }),
       loadLog: async () => (await loadEvents(unit.id)).map((e) => ({

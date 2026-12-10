@@ -11,12 +11,13 @@ import { Sources } from './screens/Sources';
 import { UnitSheet } from './screens/UnitSheet';
 import { Hmi } from './screens/Hmi';
 import { Ask } from './screens/Ask';
+import { FieldCasesScreen } from './screens/FieldCases';
 import type { AskAnswer, AskTopic } from './ai/core';
 import { MMT_BOOK, RWF_BOOK } from './hmi/screens';
 import type { HmiCatalog, HmiImage } from './hmi/types';
 import { Btn, Footer } from './ui/parts';
 
-export type Screen = 'home' | 'fault' | 'result' | 'summary' | 'learn' | 'log' | 'sources' | 'hmi' | 'rwf' | 'mmt' | 'ask';
+export type Screen = 'home' | 'fault' | 'result' | 'summary' | 'learn' | 'log' | 'sources' | 'hmi' | 'rwf' | 'mmt' | 'ask' | 'cases';
 
 export const emptyInput = (rawText = ''): UserInput => ({
   rawText, displayKind: 'unknown', stage: 'unknown', fieldReports: [], hypotheses: [],
@@ -99,6 +100,15 @@ export default function App({ env }: { env: AppEnv }) {
     setLog((l) => [entry, ...l]);
   };
 
+  // Field memory: how often the shown code is in this unit's log (the raw code as typed, compared without case/spaces).
+  const codeHistory = useMemo(() => {
+    const card = decision.state === 'matched' ? decision.card : undefined;
+    if (!card || !env.live) return undefined;
+    const keys = new Set([card.canonicalCode, ...card.approvedAliases].map((x) => x.replace(/\s+/g, '').toUpperCase()));
+    const hits = log.filter((e) => keys.has(e.decision.rawInput.replace(/\s+/g, '').toUpperCase()));
+    return hits.length ? { count: hits.length, last: hits[0]!.at } : undefined;
+  }, [decision, log, env.live]);
+
   const unitLabel = variant ? (variant === 'OEM' ? 'ETAMATIC OEM' : 'ETAMATIC S OEM') : 'ETAMATIC · וריאנט לא ידוע';
 
   return (
@@ -106,14 +116,15 @@ export default function App({ env }: { env: AppEnv }) {
       {env.banner}
       {screen === 'home' && (
         <Home siteName={env.siteName} sitePhone={env.sitePhone} unitTag={env.unitTag} unitLabel={unitLabel} onUnit={() => setUnitOpen(true)} onFault={() => startFault()} onLearn={() => go('learn')}
-          onSearch={homeSearch} recent={log.slice(0, 3)} onLog={() => go('log')} onHmi={() => go('hmi')} onRwf={() => go('rwf')} onMmt={env.mmt ? () => go('mmt') : undefined} onAsk={env.ask ? () => { setAskQ(''); go('ask'); } : undefined} />
+          onSearch={homeSearch} recent={log.slice(0, 3)} onLog={() => go('log')} onHmi={() => go('hmi')} onRwf={() => go('rwf')} onMmt={env.mmt ? () => go('mmt') : undefined} onAsk={env.ask ? () => { setAskQ(''); go('ask'); } : undefined}
+          onCases={env.catalog.fieldCases ? () => go('cases') : undefined} />
       )}
       {screen === 'fault' && (
         <FaultFlow input={input} setInput={setInput} onBack={back} onDone={() => go('result')} />
       )}
       {screen === 'result' && (
         <Result decision={decision} input={input} setInput={setInput} onBack={back}
-          setVariant={setVariant} onSummary={() => go('summary')} onRetype={() => startFault()} />
+          setVariant={setVariant} onSummary={() => go('summary')} onRetype={() => startFault()} history={codeHistory} />
       )}
       {screen === 'summary' && <Summary decision={decision} onBack={back} onSave={save} onHome={home} />}
       {screen === 'learn' && <Learn onBack={back} />}
@@ -125,6 +136,7 @@ export default function App({ env }: { env: AppEnv }) {
       {screen === 'ask' && env.ask && (
         <Ask key={askQ} ask={env.ask} catalog={env.catalog} books={{ mmt: env.mmt ?? EMPTY, hmi: env.hmi, rwf: env.rwf ?? EMPTY }} loadImages={env.loadHmiImages} onBack={back} onCode={searchNow} onHome={home} initialQuestion={askQ} />
       )}
+      {screen === 'cases' && <FieldCasesScreen catalog={env.catalog} onBack={back} />}
       {screen === 'sources' && env.admin && <div className="px-4 pt-2">{env.admin}</div>}
       {screen === 'sources' && env.onSignOut && (
         <div className="px-4 pt-2"><Btn kind="ghost" className="w-full" onClick={env.onSignOut}>יציאה מהחשבון</Btn></div>

@@ -141,8 +141,9 @@ export async function loadCatalog(uid: string): Promise<{ catalog: CatalogSnapsh
       c.from('source_documents').select('id,title,publication_no,pdf_page_offset').abortSignal(readSignal()),
       c.from('lamtec_parameters').select('id,param_no,source_document_id,section,printed_page,pdf_page,title_en,title_he,min_value,max_value,default_value,text_en,text_he')
         .eq('published', true).in('status', VISIBLE).abortSignal(readSignal()),
-      c.from('field_cases').select('id,codes,unit_label,case_date,author,title_he,seen_he,book_he,outside_he,checks_he,traps_he,outcome_he,sort')
-        .eq('published', true).abortSignal(readSignal()),
+      c.from('field_cases').select('*, field_case_checks(*)').eq('published', true).abortSignal(readSignal())
+        // a server with field_cases but without the checks log yet: the cases still load, without their log
+        .then((r) => (r.error ? c.from('field_cases').select('*').eq('published', true).abortSignal(readSignal()) : r)),
     ]);
     if (codes.error) throw new NetError(codes.error.message);
     if (docs.error) throw new NetError(docs.error.message);
@@ -230,3 +231,22 @@ export async function askAssistant(topic: AskTopic, question: string): Promise<A
   const kind: AskError = status === 429 ? 'quota' : status === 401 || status === 403 ? 'access' : status === 503 || status === 502 ? 'busy' : isNetworkFailure(error) ? 'offline' : 'failed';
   throw new NetError(kind);
 }
+
+/** Field cases, written by a publisher (the owner) on the phone; members only read (RLS). Meni, 10.12.2026. */
+export interface NewFieldCase {
+  id: string; codes: string[]; unit_label: string; case_date: string; author: string; title_he: string; seen_he: string;
+  book_he: string; outside_he: string; checks_he: string; traps_he: string; symptoms: string[];
+}
+async function must<T>(p: PromiseLike<{ data: T; error: { message: string } | null }>): Promise<T> {
+  const { data, error } = await p;
+  if (error) throw new NetError(error.message);
+  return data;
+}
+export const fieldCases = {
+  add: (c: NewFieldCase) => must(db().from('field_cases').insert({ ...c, status: 'open', published: true, sort: Date.now() % 1_000_000_000 })),
+  close: (id: string, outcome: string, resolution: string) =>
+    must(db().from('field_cases').update({ outcome_he: outcome, resolution_he: resolution, status: 'closed', updated_at: new Date().toISOString() }).eq('id', id)),
+  reopen: (id: string) => must(db().from('field_cases').update({ status: 'open', updated_at: new Date().toISOString() }).eq('id', id)),
+  addCheck: (caseId: string, doneOn: string, by: string, check: string, result: string, siteAction: boolean) =>
+    must(db().from('field_case_checks').insert({ case_id: caseId, done_on: doneOn, done_by: by, check_he: check, result_he: result, site_action: siteAction })),
+};

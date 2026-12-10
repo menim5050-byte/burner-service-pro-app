@@ -22,6 +22,8 @@ export interface ParamRow {
 export interface FieldCaseRow {
   id: string; codes: string[]; unit_label: string; case_date: string; author: string; title_he: string; seen_he: string;
   book_he: string; outside_he: string; checks_he: string; traps_he: string; outcome_he: string | null; sort: number;
+  resolution_he?: string | null; symptoms?: string[] | null; status?: 'open' | 'closed' | null;
+  field_case_checks?: { done_on: string; done_by: string; check_he: string; result_he: string; id?: number; site_action?: boolean | null }[] | null;
 }
 export interface UnitRow {
   id: string; site_id: string; tag: string; manufacturer: string | null; family: string | null;
@@ -56,12 +58,9 @@ export function rowsToCatalog(rows: FaultCodeRow[], docs: SourceDocRow[], params
   }));
   const toParams = (refs: string[] | null | undefined): BookParam[] | undefined =>
     params === null || !refs?.length ? undefined : refs.map((no) => { const b = paramByNo.get(no); return b ? { no, book: b } : { no }; });
+  const allCases: FieldCase[] = [...(cases ?? [])].sort((a, b) => a.sort - b.sort || a.id.localeCompare(b.id)).map(rowToCase);
   const casesByCode = new Map<string, FieldCase[]>();
-  for (const c of [...(cases ?? [])].sort((a, b) => a.sort - b.sort || a.id.localeCompare(b.id))) {
-    const fc: FieldCase = { id: c.id, unit: c.unit_label, date: c.case_date, author: c.author, title: c.title_he, seen: c.seen_he, book: c.book_he,
-      outside: c.outside_he, checks: c.checks_he.split(/\r?\n/).map((x) => x.trim()).filter(Boolean), traps: c.traps_he, outcome: c.outcome_he?.trim() || null };
-    for (const code of c.codes ?? []) casesByCode.set(code, [...(casesByCode.get(code) ?? []), fc]);
-  }
+  for (const fc of allCases) for (const code of fc.codes) casesByCode.set(code, [...(casesByCode.get(code) ?? []), fc]);
   const records: CatalogRecord[] = rows.map((r) => {
     const doc = byId.get(r.source_document_id);
     // A page pair that disagrees with the document's offset is a data error, never shown silently.
@@ -78,7 +77,19 @@ export function rowsToCatalog(rows: FaultCodeRow[], docs: SourceDocRow[], params
       ...(casesByCode.get(r.id) ? { fieldCases: casesByCode.get(r.id)! } : {}),
     };
   });
-  return { contentVersion: rows[0]!.content_version, records, generalSources: [] };
+  return { contentVersion: rows[0]!.content_version, records, generalSources: [], ...(cases ? { fieldCases: allCases } : {}) };
+}
+
+const nz = (s: string | null | undefined): string | null => (s && s.trim() ? s.trim() : null);
+export function rowToCase(c: FieldCaseRow): FieldCase {
+  return {
+    id: c.id, unit: c.unit_label, date: c.case_date, author: c.author, title: c.title_he, codes: c.codes ?? [], seen: c.seen_he, book: c.book_he,
+    outside: c.outside_he, checks: c.checks_he.split(/\r?\n/).map((x) => x.trim()).filter(Boolean), traps: c.traps_he,
+    outcome: nz(c.outcome_he), resolution: nz(c.resolution_he), symptoms: (c.symptoms ?? []).filter((x) => x.trim()),
+    status: c.status === 'closed' ? 'closed' : 'open',
+    done: [...(c.field_case_checks ?? [])].sort((a, b) => a.done_on.localeCompare(b.done_on) || (a.id ?? 0) - (b.id ?? 0))
+      .map((d) => ({ date: d.done_on, by: d.done_by, check: d.check_he, result: d.result_he, siteAction: d.site_action === true })),
+  };
 }
 
 function withParams<T extends object>(c: T, p: BookParam[] | undefined): T & { params?: BookParam[] } {

@@ -102,8 +102,15 @@ export interface CatalogRecord {
 
 /** A field case: what was seen, what the book says, out-of-the-box directions (observe/measure only), traps, outcome. */
 export interface FieldCase {
-  id: string; unit: string; date: string; author: string; title: string;
+  id: string; unit: string; date: string; author: string; title: string; codes: string[];
   seen: string; book: string; outside: string; checks: string[]; traps: string; outcome: string | null;
+  /** What was done that solved it; null = not known yet. */
+  resolution: string | null;
+  symptoms: string[];
+  status: 'open' | 'closed';
+  /** What was checked on site, when, by whom and what came out (documentation, not instructions). */
+  /** siteAction = a site action on a safety item or a setting (bridging, safety time…): shown with a red warning. */
+  done: { date: string; by: string; check: string; result: string; siteAction: boolean }[];
 }
 
 /** A parameter the book text under a code names (e.g. H009: 774, 775, 788), with the book's own explanation of it.
@@ -116,6 +123,8 @@ export interface BookParam {
 export interface CatalogSnapshot {
   contentVersion: string;
   records: CatalogRecord[];
+  /** All field cases (also those whose code is not in the catalog), for the field-cases screen and search. */
+  fieldCases?: FieldCase[];
   /** Family-level sources shown when nothing matched. */
   generalSources: SourceRef[];
 }
