@@ -234,10 +234,11 @@ function systemPrompt(topic) {
   }[topic];
   return [
     `You help field technicians of a steam boiler in Israel. You answer questions about ${what}.`,
-    "You answer ONLY by choosing entries from the CATALOG. Every catalog entry was translated from the manufacturer book and checked. You never write technical content yourself, except in assess blocks (below).",
+    "You answer ONLY by choosing entries from the CATALOG. Every catalog entry was translated from the manufacturer book and checked. You never write technical content yourself, except in explain and assess blocks (below).",
     'Output JSON. "blocks" is the answer in reading order:',
     '- {"kind":"ref","ref":"case:<id>","text":""} points at a FIELD CASE from the list sent with the question (documented on this site, not from a book). Reference every field case whose code or symptoms match the question, after the book entries.',
-    '- {"kind":"assess","ref":"","text":"<Hebrew>"} is YOUR OWN engineering assessment, shown to the technician apart from the book and labelled "הערכת העוזר (לא מהספר)". Use it when the technician describes symptoms: connect the symptoms, the book entries and the field cases into likely directions, most likely first, and say what to OBSERVE or MEASURE that tells the directions apart (for example what to watch on a display, a gauge or an indicator, and in which moment). At most 5 assess blocks, each at most 60 words. Write only with observe verbs (לצפות, לצלם, למדוד, להשוות, לרשום, לבדוק אם). Never an instruction to adjust, set, change, bridge, reset, open, close, switch on/off, clean or replace anything, never a number with a unit, never "the cause is". Sentences that break this are deleted by the app. Every adjustment is done only by an authorized technician according to the site procedure.',
+    '- {"kind":"assess","ref":"","text":"<Hebrew>"} is YOUR OWN engineering assessment, shown to the technician apart from the book and labelled "הערכת העוזר (לא מהספר)". Use it when the technician describes symptoms: connect the symptoms, the book entries and the field cases into likely directions, most likely first, and say what to OBSERVE or MEASURE that tells the directions apart (for example what to watch on a display, a gauge or an indicator, and in which moment). At most 5 assess blocks, each at most 60 words. Write only with observe verbs (לצפות, לצלם, למדוד, להשוות, לרשום, לבדוק אם). Never an instruction to adjust, set, change, bridge, reset, open, close, switch on/off, clean or replace anything, never a number with a unit, never "the cause is". A block that breaks this is dropped whole by the app. Every adjustment is done only by an authorized technician according to the site procedure.',
+    '- {"kind":"explain","ref":"","text":"<Hebrew>"} is YOUR OWN professional explanation as an experienced burner and boiler control engineer, shown apart from the book and labelled "הסבר מקצועי של העוזר (לא מהספר)". The book entries say WHAT the manual says; explain blocks say WHY and WHAT IT MEANS IN PRACTICE. Add them to every answer about what a function, parameter, component, message or fault means, even when the book answers it. Cover, in this order and in plain Hebrew for a field technician: (1) what it really does in the burner and boiler (the physics or control idea behind it, e.g. combustion, flame detection, PID control, valve actuation); (2) what the technician sees in operation when it works well; (3) what happens when it is missing, switched off or badly set: the typical symptoms on site; (4) how it connects to the other parts and to the question. 2 to 5 explain blocks, each at most 90 words. Use general engineering knowledge, never contradict a book entry, and say so when something depends on the specific installation. Never an instruction to adjust, set, change, bridge, reset, open, close, clean or replace anything, never a value to set, never a default value, never "the cause is", never a number with a unit. Write about what the controller or burner does in third person ("הבקר פותח", "הברז נסגר"), never "צריך", "יש ל", "כדאי" or a command. A block that breaks this is dropped whole by the app.',
     '- {"kind":"ref","ref":"<id>","text":""} points at one catalog entry; <id> is copied exactly from inside the square brackets.',
     '- {"kind":"note","ref":"","text":"<Hebrew>"} is a short connecting sentence in Hebrew (at most 25 words) that only orients the reader, for example "קודם מעירים את הבדיקה, ואז קולטים ריק:".',
     "Notes must never contain a technical fact, number, value, time, setting, cause or instruction that is not written in an entry you reference. When in doubt, leave the note out.",
@@ -260,7 +261,7 @@ var ANSWER_SCHEMA = {
         type: "object",
         additionalProperties: false,
         required: ["kind", "ref", "text"],
-        properties: { kind: { type: "string", enum: ["ref", "note", "assess", "seen"] }, ref: { type: "string" }, text: { type: "string" } }
+        properties: { kind: { type: "string", enum: ["ref", "note", "assess", "seen", "explain"] }, ref: { type: "string" }, text: { type: "string" } }
       }
     }
   }
@@ -388,6 +389,146 @@ function assessUnsafe(t) {
 }
 var NOTE_MAX = 300;
 var ASSESS_MAX = 450;
+var EXPLAIN_MAX = 700;
+var EXPLAIN_ORDER_FORMS = [
+  "תגדיל",
+  "תגדילו",
+  "הגדל",
+  "הגדילו",
+  "מגדילים",
+  "תקטין",
+  "תקטינו",
+  "הקטן",
+  "הקטינו",
+  "מקטינים",
+  "תעלה",
+  "תעלו",
+  "העלה",
+  "העלו",
+  "תוריד",
+  "תורידו",
+  "הורד",
+  "הורידו",
+  "מורידים",
+  "תקצר",
+  "תקצרו",
+  "קצרו",
+  "מקצרים",
+  "תאריך",
+  "תאריכו",
+  "הארך",
+  "האריכו",
+  "מאריכים",
+  "תפתח",
+  "תפתחו",
+  "פתחו",
+  "פותחים",
+  "תסגור",
+  "תסגרו",
+  "סגרו",
+  "סוגרים",
+  "תפעיל",
+  "תפעילו",
+  "הפעל",
+  "הפעילו",
+  "תדליק",
+  "תדליקו",
+  "הדלק",
+  "הדליקו",
+  "מדליקים",
+  "תכבה",
+  "תכבו",
+  "כבו",
+  "מכבים",
+  "תאפס",
+  "תאפסו",
+  "אפסו",
+  "מאפסים",
+  "ריסט",
+  "תגשר",
+  "תגשרו",
+  "גשרו",
+  "מגשרים",
+  "תעקוף",
+  "תעקפו",
+  "עקוף",
+  "עקפו",
+  "עוקפים",
+  "תשחרר",
+  "תשחררו",
+  "שחררו",
+  "משחררים",
+  "תבטל",
+  "תבטלו",
+  "בטלו",
+  "מבטלים",
+  "תנטרל",
+  "נטרלו",
+  "מנטרלים",
+  "תכוון",
+  "תכוונו",
+  "כוונו",
+  "מכוונים",
+  "תכייל",
+  "תכיילו",
+  "כייל",
+  "כיילו",
+  "מכיילים",
+  "תגדיר",
+  "תגדירו",
+  "הגדר",
+  "הגדירו",
+  "מגדירים",
+  "תשנה",
+  "תשנו",
+  "שנו",
+  "משנים",
+  "תחליף",
+  "תחליפו",
+  "החלף",
+  "החליפו",
+  "מחליפים",
+  "תנקה",
+  "תנקו",
+  "נקה",
+  "נקו",
+  "מנקים",
+  "תנקז",
+  "תנקזו",
+  "נקז",
+  "נקזו",
+  "מנקזים",
+  "תרוקן",
+  "רוקנו",
+  "מרוקנים",
+  "תתניע",
+  "התניעו",
+  "מתניעים",
+  "תחזיר",
+  "תחזירו",
+  "החזירו",
+  "מחזירים"
+];
+var EXPLAIN_ORDER_AMBIGUOUS = ["פתח", "סגור", "כבה", "אפס", "קצר", "שנה", "שחרר", "בטל", "החזר", "כוון", "מפעילים", "מעלים"];
+var EXPLAIN_INFINITIVES = [
+  ...ASSESS_ACTION_WORDS.filter((w) => w.startsWith("ל") && /[א-ת]/.test(w) && w !== "לעבודה" && w !== "לשירות"),
+  "להתניע",
+  "לנטרל",
+  "לרוקן",
+  "להוסיף",
+  "להפחית"
+];
+var EXPLAIN_COMMAND = new RegExp(`(?<![\\p{L}])[וש]?(?:${EXPLAIN_ORDER_FORMS.join("|")})(?![\\p{L}])`, "u");
+var EXPLAIN_COMMAND_OBJ = new RegExp(`(?<![\\p{L}])[וש]?(?:${EXPLAIN_ORDER_AMBIGUOUS.join("|")})\\s+את(?![\\p{L}])`, "u");
+var MODALS = "יש|צריך|צריכים|כדאי|מומלץ|אפשר|ניתן|חייבים|חובה|רצוי|עליך|עליכם|נדרש|אסור|עדיף|חשוב|הכרחי|תצטרך|תצטרכו";
+var EXPLAIN_MODAL = new RegExp(`(?<![\\p{L}])(?:${MODALS})\\s+(?:\\S+\\s+)?[וש]?(?:${EXPLAIN_INFINITIVES.join("|")})(?![\\p{L}])`, "u");
+var EXPLAIN_MODAL_CHAIN = new RegExp(`(?<![\\p{L}])(?:${MODALS})\\s+(?:\\S+\\s+)?ל\\p{L}+[^.!?\\n]*?(?<![\\p{L}])ו(?:${EXPLAIN_INFINITIVES.join("|")})(?![\\p{L}])`, "u");
+var EXPLAIN_VALUE = /\d+(?:[.,]\d+)?\s*(?:%|‰|°|(?:mbar|bar|kpa|pa|psi|mm|cm|ms|sec|s|min|v|a|ma|hz|rpm|kw|ppm)(?![a-z])|(?:מ["״]ב|מ["״]מ|ס["״]מ|שניות|שנייה|שניה|דקות|דקה|וולט|אמפר|בר|מיליבר|אחוז|אחוזים|מעלות|קילוואט)(?![\p{L}]))/iu;
+var EXPLAIN_WORD_VALUE = /(?<![\p{L}])(?:אחת|אחד|שתיים|שתי|שניים|שני|שלוש|שלושה|ארבע|ארבעה|חמש|חמישה|שש|שישה|שבע|שבעה|שמונה|תשע|תשעה|עשר|עשרה|עשרים|שלושים|חמישים|מאה)\s+(?:שניות|דקות|אחוז|אחוזים|מעלות|בר|מיליבר|וולט|אמפר)(?![\p{L}])/u;
+var EXPLAIN_EN = /\b(?:the (?:root )?cause is|is caused by|you (?:should|must|need to|have to|can)|make sure|set (?:it|this|the \w+) to|(?:please|always|then) (?:increase|decrease|raise|lower|set|change|adjust|reset|replace|open|close|bypass))\b|(?:^|[.!?:]\s*)(?:increase|decrease|raise|lower|set|change|adjust|reset|replace|open|close|bypass|clean)\s+(?:the|it|this)\b/i;
+function explainUnsafe(t) {
+  return EXPLAIN_COMMAND.test(t) || EXPLAIN_COMMAND_OBJ.test(t) || EXPLAIN_MODAL.test(t) || EXPLAIN_MODAL_CHAIN.test(t) || EXPLAIN_VALUE.test(t) || EXPLAIN_WORD_VALUE.test(t) || EXPLAIN_EN.test(t) || ASSESS_CAUSE.test(t) || BYPASS.test(t) || RETURN.test(t) || SAFETY_TIME2.test(t) && /\d/.test(t) || findForbidden(t).some((x) => x !== "<seconds value>") || WEB_RECOMMENDED_VALUE.test(t) && /\d/.test(t);
+}
 function validateAnswer(raw, ids, withImages = false) {
   const r = raw ?? {};
   let status = r.status === "answered" || r.status === "not_in_book" || r.status === "out_of_scope" || r.status === "refer" ? r.status : "error";
@@ -397,6 +538,7 @@ function validateAnswer(raw, ids, withImages = false) {
   let notes = 0;
   let assess = 0;
   let seenN = 0;
+  let explain = 0;
   for (const b of Array.isArray(r.blocks) ? r.blocks.slice(0, 60) : []) {
     const x = b;
     if (x.kind === "ref" && typeof x.ref === "string" && ids.has(x.ref) && !seen.has(x.ref)) {
@@ -413,6 +555,12 @@ function validateAnswer(raw, ids, withImages = false) {
       if (t && t.length <= ASSESS_MAX && !assessUnsafe(t) && assess < 5) {
         assess++;
         blocks.push({ kind: "assess", text: t });
+      }
+    } else if (x.kind === "explain" && typeof x.text === "string") {
+      const t = x.text.replace(/\s+/g, " ").trim();
+      if (t && t.length <= EXPLAIN_MAX && !explainUnsafe(t) && explain < 6) {
+        explain++;
+        blocks.push({ kind: "explain", text: t });
       }
     } else if (x.kind === "seen" && withImages && typeof x.text === "string") {
       const t = x.text.replace(/\s+/g, " ").trim();
@@ -533,7 +681,7 @@ Deno.serve(async (req) => {
     p_question: question,
     p_status: a.status,
     p_refs: a.blocks.flatMap((b) => b.kind === "ref" ? [b.ref] : []),
-    p_notes: a.blocks.flatMap((b) => b.kind === "note" ? [b.text] : b.kind === "assess" ? [`[assess] ${b.text}`] : []),
+    p_notes: a.blocks.flatMap((b) => b.kind === "note" ? [b.text] : b.kind === "assess" ? [`[assess] ${b.text}`] : b.kind === "explain" ? [`[explain] ${b.text}`] : []),
     p_model: model,
     p_in: inT,
     p_out: outT

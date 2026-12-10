@@ -1,6 +1,6 @@
 // AI assistant pilot: pure logic (safety pre-check, catalogs, answer validation). No network.
 import { describe, expect, it } from 'vitest';
-import { allCatalog, codesInQuestion, bookCatalog, lamtecCatalog, needsReferral, stepRef, validateAnswer, assessUnsafe, webBlocks, onAllowedSite, checkImages, type CodeRow } from '../src/ai/core';
+import { allCatalog, codesInQuestion, bookCatalog, lamtecCatalog, needsReferral, stepRef, validateAnswer, assessUnsafe, webBlocks, onAllowedSite, checkImages, explainUnsafe, type CodeRow } from '../src/ai/core';
 import { stillTimes } from '../src/ai/media';
 
 const guides = [{ id: 'MMT-G-CAL', title_he: 'כיול', intro_he: 'פתיחה', warning_he: 'אזהרה', printed_page: 4, steps: [{ he: 'צעד א', page: 4 }, { he: 'צעד ב', page: 5 }] }];
@@ -198,4 +198,23 @@ describe('stage 4: photos and video stills', () => {
     expect(stillTimes(0, 6)).toEqual([]);
     expect(stillTimes(8, 1)).toEqual([4]);
   });
+});
+
+describe('professional explanation (Meni, 10.12.2026: more than the book translation)', () => {
+  it('keeps an explanation of what a function does; drops one that tells to act or gives a default value', () => {
+    const raw = { status: 'answered', blocks: [
+      { kind: 'ref', ref: 'item:X', text: '' },
+      { kind: 'explain', ref: '', text: 'בקר PID מחשב כמה לפתוח את הגז לפי ההפרש בין לחץ הקיטור ליעד. Pb קובע כמה חזק הוא מגיב להפרש.' },
+      { kind: 'explain', ref: '', text: 'כדאי להפעיל כיוונון עצמי.' },
+      { kind: 'explain', ref: '', text: 'ערך ברירת המחדל של Pb1 הוא 10.' },
+    ] };
+    expect(validateAnswer(raw, new Set(['item:X'])).blocks).toEqual([
+      { kind: 'ref', ref: 'item:X' },
+      { kind: 'explain', text: 'בקר PID מחשב כמה לפתוח את הגז לפי ההפרש בין לחץ הקיטור ליעד. Pb קובע כמה חזק הוא מגיב להפרש.' },
+    ]);
+  });
+});
+describe('explanation filter', () => {
+  it.each(['כדאי להפעיל כיוונון עצמי.', 'יש לאפס את הבקר.', 'הפעל את המבער.', 'מגשרים את המפסק.', 'זמן הבטיחות 5 שניות.', 'הסיבה היא ברז איטי.', 'אפשר להחזיר את הדוד לעבודה.', 'ערך ברירת המחדל של Pb1 הוא 10.', 'תגדיל את כמות האוויר.', 'תורידו את הלחץ.', 'הגדילו את הזמן.', 'הקטינו את ההספק.', 'תנקה את העין.', 'you should increase the air', 'מגדילים את כמות האוויר כשהלהבה כבה.', 'יש לבדוק את החיווט ולהגדיל את הזמן.', 'עדיף להגדיל את הזמן.', 'הערך התקין הוא 3% חמצן.', 'בדרך כלל זמן ההצתה הוא 3 שניות.', 'מומלץ חמש שניות.', 'the cause is a slow valve', 'set it to 5 s', 'סגור את ברז הגז.', 'צריך להגדיל את הזמן.', 'תעלה את הלחץ.'])('drops: %s', (t) => { expect(explainUnsafe(t)).toBe(true); });
+  it.each(['בקר PID מחשב כמה לפתוח את הגז לפי ההפרש בין לחץ הקיטור ליעד.', 'בלי כיוונון מתאים הבקר עלול להגיב חזק מדי: הברז נפתח ונסגר שוב ושוב והלחץ מתנדנד סביב היעד.', 'הבקר לא יכול להפעיל את המבער בלי אישור מבקר הלהבה.', 'ה-set point הוא היעד של לחץ הקיטור.', 'השסתום סגור כשהמבער בהמתנה.', 'קצר בחיווט של העין יכול להיראות כאות חלש.', 'המפעילים רואים את הלחץ עולה לאט.', 'הלהבה כבה מיד אחרי ההצתה.', 'אות אפס בצג פירושו שאין להבה.', 'שחרור לחץ קורה דרך שסתום הבטיחות.', 'פתח האוויר קובע כמה אוויר נכנס.', 'החזר הקונדנסט משפיע על טמפרטורת מי ההזנה.', 'בכל שנה הבקר רושם את המונים.', 'מצב בטל בצג.', 'הבקר פותח את שסתום הגז בהדרגה ומעלה את ההספק לפי הלחץ.', 'בלי כיוונון עצמי הפרמטרים נשארים כמו שהוגדרו במפעל.'])('keeps: %s', (t) => { expect(explainUnsafe(t)).toBe(false); });
 });

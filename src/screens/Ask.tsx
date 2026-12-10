@@ -187,7 +187,7 @@ function AnswerView({ a, q, extra = false, catalog, books, loadImages, onCode, o
 
 /** Book first, then documented field cases, then the assistant's own assessment: the three never mix. */
 function orderBlocks(blocks: AskBlock[]): AskBlock[] {
-  const rank = (b: AskBlock) => (b.kind === 'seen' ? -1 : b.kind === 'assess' ? 2 : b.kind === 'ref' && b.ref.startsWith('case:') ? 1 : 0);
+  const rank = (b: AskBlock) => (b.kind === 'seen' ? -1 : b.kind === 'explain' ? 0.5 : b.kind === 'assess' ? 2 : b.kind === 'ref' && b.ref.startsWith('case:') ? 1 : 0);
   return blocks.map((b, i) => ({ b, i })).sort((x, y) => rank(x.b) - rank(y.b) || x.i - y.i).map((x) => x.b);
 }
 
@@ -242,6 +242,12 @@ function BlockView({ b, catalog, book, loadImages, onCode, onHome }: {
   if (b.kind === 'note') return <Note text={b.text} />;
   if (b.kind === 'assess') return <Assess text={b.text} />;
   if (b.kind === 'web') return null;
+  if (b.kind === 'explain') return (
+    <div className="rounded-2xl border border-accent/40 px-4 py-3 bg-accent/5">
+      <div className="text-xs text-blue-300 mb-1">הסבר מקצועי של העוזר (לא מהספר) · למה זה קיים ומה זה עושה בפועל</div>
+      <p className="leading-relaxed"><BidiText text={b.text} /></p>
+    </div>
+  );
   if (b.kind === 'seen') return (
     <div className="rounded-2xl border border-dashed border-steam/50 px-4 py-3 bg-bg/40">
       <div className="text-xs text-steam mb-1">מה רואים בתמונה (קריאה של העוזר, לא מהספר)</div>

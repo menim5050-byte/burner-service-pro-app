@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
   });
   const log = (a: AskAnswer, model: string | null, inT: number | null, outT: number | null) => db.rpc('ai_log', {
     p_topic: pics.length ? 'image' : topic, p_question: question, p_status: a.status,
-    p_refs: a.blocks.flatMap((b) => (b.kind === 'ref' ? [b.ref] : [])), p_notes: a.blocks.flatMap((b) => (b.kind === 'note' ? [b.text] : b.kind === 'assess' ? [`[assess] ${b.text}`] : [])),
+    p_refs: a.blocks.flatMap((b) => (b.kind === 'ref' ? [b.ref] : [])), p_notes: a.blocks.flatMap((b) => (b.kind === 'note' ? [b.text] : b.kind === 'assess' ? [`[assess] ${b.text}`] : b.kind === 'explain' ? [`[explain] ${b.text}`] : [])),
     p_model: model, p_in: inT, p_out: outT,
   });
 
