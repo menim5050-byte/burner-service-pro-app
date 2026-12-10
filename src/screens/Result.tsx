@@ -123,13 +123,21 @@ export function Result({ decision: d, input, setInput, onBack, setVariant, onSum
   );
 }
 
-/** Split the book text into short lines a technician can scan: one sentence per line ("1." stays with its step). */
+/** Split the book text into short lines a technician can scan: one sentence per line ("1." stays with its step).
+ * Only a full stop or "!" ends a line: a line ending in ":" or ";" stays with what follows (H004 "e.g.: ...; ..."). */
 function lines(t: string): string[] {
   const out: string[] = [];
-  for (const part of t.split(/(?<=[.!:;])\s+/)) {
+  for (const part of t.split(/(?<=[.!])\s+/)) {
     if (out.length && /^\d+\.$/.test(out[out.length - 1]!)) out[out.length - 1] += ' ' + part; else out.push(part);
   }
-  return out.filter((x) => x.trim());
+  return out.filter((x) => x.trim()).map(isolateLatin);
+}
+
+/** A run of several English/number words ("660 R 0016 V4.3") inside Hebrew is flipped by the RTL layout; isolate it as LTR. */
+const TOK = '[A-Za-z0-9](?:[A-Za-z0-9.\\-_/]*[A-Za-z0-9])?';
+const LATIN_RUN = new RegExp(`${TOK}(?: ${TOK})+`, 'g');
+function isolateLatin(l: string): string {
+  return l.replace(LATIN_RUN, (m) => `\u2066${m}\u2069`);
 }
 
 /** What the LAMTEC book says under the code (S3 §10.4): faithful Hebrew, the book's English below (Meni, 8.12.2026). */
