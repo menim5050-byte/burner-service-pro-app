@@ -38,7 +38,7 @@ export interface HmiCatalog {
 export interface HmiImage { id: string; printedPage: number; pdfPage: number; width: number; height: number; src: string }
 
 /** One step of a guide: Hebrew text, the book screenshot (or none), and the printed page it comes from. */
-export interface HmiGuideStep { he: string; image: string | null; page: number }
+export interface HmiGuideStep { he: string; image: string | null; page: number; /** The book's own words for this step, when stored. */ en?: string }
 
 /** A step-by-step guide built from the boiler book (S2). */
 export interface HmiGuide {

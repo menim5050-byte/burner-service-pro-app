@@ -117,6 +117,12 @@ function GuideView({ g, load, onClose }: { g: HmiGuide; load?: Loader | undefine
           <span className="shrink-0 w-9 h-9 rounded-full bg-accent text-white font-extrabold grid place-items-center">{n + 1}</span>
           <p className="text-lg leading-relaxed"><BidiText text={st.he} /></p>
         </div>
+        {st.en && (
+          <div className="rounded-xl bg-bg/60 border border-line p-3">
+            <div className="text-sm text-mute mb-1">הנוסח בספר</div>
+            <p dir="ltr" className="font-mono text-sm text-left">{st.en}</p>
+          </div>
+        )}
         {st.image && load && SHOW_WITH[st.image] && <BookImage id={SHOW_WITH[st.image]!} load={load} />}
         {st.image && load && <BookImage id={st.image} load={load} />}
         <BookPage page={st.page} />

@@ -147,7 +147,7 @@ export function rowsToHmi(rows: HmiRow[], docs: SourceDocRow[], gaps: string[] =
 
 export interface HmiGuideRow {
   id: string; content_version: string; title_he: string; title_en: string; intro_he: string; warning_he: string;
-  steps: { he: string; image: string | null; page: number }[]; section: string; source_document_id: string;
+  steps: { he: string; image: string | null; page: number; en?: string | null }[]; section: string; source_document_id: string;
   printed_page: number; pdf_page: number; sort: number; status: HmiItem['status']; published: boolean;
 }
 
@@ -160,7 +160,7 @@ export function rowsToGuides(rows: HmiGuideRow[], docs: SourceDocRow[]): HmiGuid
     }
     return {
       id: r.id, titleHe: r.title_he, titleEn: r.title_en, introHe: r.intro_he ?? '', warningHe: r.warning_he ?? '',
-      steps: r.steps.map((s) => ({ he: s.he, image: s.image ?? null, page: s.page })), section: r.section,
+      steps: r.steps.map((s) => ({ he: s.he, image: s.image ?? null, page: s.page, ...(typeof s.en === 'string' && s.en ? { en: s.en } : {}) })), section: r.section,
       documentId: docLabel(byId.get(r.source_document_id), r.source_document_id), printedPage: r.printed_page, pdfPage: r.pdf_page, status: r.status,
     };
   });

@@ -18,7 +18,7 @@ do $$ declare n int; begin
   update public.hmi_entries set status = 'verified'; get diagnostics n = row_count; assert n = 0, 'non-publisher changed HMI content';
   delete from public.hmi_entries; get diagnostics n = row_count; assert n = 0, 'non-publisher deleted HMI content';
   select count(*) into n from public.hmi_guides where source_document_id = 'S2'; assert n = 11, format('member sees %s guides, expected 11', n);
-  select count(*) into n from public.hmi_guides where source_document_id = 'S4'; assert n = 11, format('member sees %s RWF55 guides, expected 11', n);
+  select count(*) into n from public.hmi_guides where source_document_id = 'S4'; assert n = 18, format('member sees %s RWF55 guides, expected 18', n);
   select count(*) into n from public.hmi_guides where source_document_id = 'S5'; assert n = 2, format('member sees %s MMT452 guides, expected 2', n);
   update public.hmi_guides set status = 'verified'; get diagnostics n = row_count; assert n = 0, 'non-publisher changed a guide';
 end $$;
