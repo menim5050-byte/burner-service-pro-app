@@ -137,7 +137,7 @@ export function rowsToHmi(rows: HmiRow[], docs: SourceDocRow[], gaps: string[] =
     }
     return {
       id: r.id, kind: r.kind, titleEn: r.title_en, titleHe: r.title_he ?? '', bodyEn: r.body_en ?? '', bodyHe: r.body_he ?? '',
-      ...(r.effect_en ? { effectEn: r.effect_en, effectHe: r.effect_he ?? '' } : {}),
+      ...(r.effect_en ? { effectEn: r.effect_en, effectHe: r.effect_he ?? '' } : r.kind === 'page' && r.effect_he ? { effectHe: r.effect_he } : {}), // page: effect_he = explanation NOT from the book
       ...(r.access ? { access: r.access } : {}), ...(r.section ? { section: r.section } : {}),
       documentId: docLabel(doc, r.source_document_id), printedPage: r.printed_page, pdfPage: r.pdf_page, status: r.status, isDemo: false,
     };

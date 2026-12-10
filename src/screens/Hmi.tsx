@@ -197,13 +197,20 @@ export function Detail({ i, onBurner, cat, loadImages }: { i: HmiItem; onBurner:
         <div className="flex items-start justify-between gap-2 mb-2"><Title i={i} big /><StatusTag i={i} /></div>
         {i.kind === 'parameter' && <div className="mb-2"><Tag tone="accent">{i.access === 'write' ? 'שדה לכתיבה וקריאה' : 'לקריאה בלבד'}</Tag></div>}
         {he && i.bodyHe && <p className="text-lg leading-relaxed whitespace-pre-line">{i.bodyHe}</p>}
-        {(i.bodyEn || i.kind === 'page') && (
+        {(i.bodyEn || i.kind === 'page') && (i.bodyEn.length > 500 ? (
+          // Long book text (e.g. RWF55 §9.1, full chapter): folded so the Hebrew stays readable on the phone.
+          <details className="rounded-xl bg-bg/60 border border-line p-3 mt-2">
+            <summary className="text-sm text-mute cursor-pointer">הנוסח בספר (לחיצה פותחת)</summary>
+            {i.kind === 'page' && <Ltr className="font-mono text-sm block font-bold mt-1">{i.section} {i.titleEn}</Ltr>}
+            <p dir="ltr" className="font-mono text-sm text-left whitespace-pre-line">{i.bodyEn}</p>
+          </details>
+        ) : (
           <div className="rounded-xl bg-bg/60 border border-line p-3 mt-2">
             <div className="text-sm text-mute mb-1">הנוסח בספר</div>
             {i.kind === 'page' && <Ltr className="font-mono text-sm block font-bold">{i.section} {i.titleEn}</Ltr>}
-            {i.bodyEn && <p dir="ltr" className="font-mono text-sm text-left">{i.bodyEn}</p>}
+            {i.bodyEn && <p dir="ltr" className="font-mono text-sm text-left whitespace-pre-line">{i.bodyEn}</p>}
           </div>
-        )}
+        ))}
         {i.kind === 'alarm' && (
           <div className="mt-3">
             <div className="font-bold mb-1">{book.effectLabel}</div>
@@ -212,6 +219,13 @@ export function Detail({ i, onBurner, cat, loadImages }: { i: HmiItem; onBurner:
         )}
         <div className="mt-3"><SourceChip s={src} /></div>
       </Card>
+      {i.kind === 'page' && he && i.effectHe && (
+        <Card className="border-steam/50">
+          <div className="font-bold">הסבר מקצועי כללי</div>
+          <p className="text-sm text-steam mb-2">לא מהספר ולא של היצרן: הסבר של האפליקציה. מה שכתוב בספר מופיע למעלה.</p>
+          <p className="leading-relaxed whitespace-pre-line"><BidiText text={i.effectHe} /></p>
+        </Card>
+      )}
       {loadImages && <Screens cat={cat} i={i} load={loadImages} />}
       <Card><BookPage page={i.printedPage} /></Card>
       {i.id === 'HMI-AL-21' && (

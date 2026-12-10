@@ -157,7 +157,7 @@ function bookCatalog(topic, guides, entries, gaps) {
   for (const e of entries) {
     const id = `item:${e.id}`;
     ids.add(id);
-    out.push(`[${id}] (עמ' ${e.printed_page}) ${oneLine(e.title_he)}: ${oneLine(e.body_he)}${e.effect_he ? ` | מה עושים: ${oneLine(e.effect_he)}` : ""}`);
+    out.push(`[${id}] (עמ' ${e.printed_page}) ${oneLine(e.title_he)}: ${oneLine(e.body_he)}${e.effect_he ? ` | ${e.kind === "page" ? "הסבר כללי של האפליקציה, לא מהספר" : "מה עושים"}: ${oneLine(e.effect_he)}` : ""}`);
   }
   if (gaps.length) {
     out.push("", "מה שחסר בספר (אי אפשר להפנות לזה):");
