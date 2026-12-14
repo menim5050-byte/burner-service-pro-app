@@ -116,7 +116,7 @@ export default function App({ env }: { env: AppEnv }) {
     <div className="min-h-dvh max-w-[520px] mx-auto pb-24">
       {env.banner}
       {screen === 'home' && (
-        <Home siteName={env.siteName} sitePhone={env.sitePhone} unitTag={env.unitTag} unitLabel={unitLabel} onUnit={() => setUnitOpen(true)} onFault={() => startFault()} onLearn={() => go('learn')}
+        <Home unitTag={env.unitTag} unitLabel={unitLabel} onUnit={() => setUnitOpen(true)} onFault={() => startFault()} onLearn={() => go('learn')}
           onSearch={homeSearch} recent={log.slice(0, 3)} onLog={() => go('log')} onHmi={() => go('hmi')} onRwf={() => go('rwf')} onMmt={env.mmt ? () => go('mmt') : undefined} onAsk={env.ask ? () => { setAskQ(''); go('ask'); } : undefined}
           onCases={env.catalog.fieldCases ? () => go('cases') : undefined} />
       )}
