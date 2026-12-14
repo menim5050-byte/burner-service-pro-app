@@ -77,16 +77,43 @@ export function deviceToken(): string {
   } catch { return ''; }
 }
 
-export type DeviceState = 'ok' | 'other_device' | 'blocked' | 'not_customer' | 'offline';
+export type DeviceState = 'ok' | 'other_device' | 'blocked' | 'not_customer' | 'trial_expired' | 'offline';
 /** Binds a customer to this device on first entry; later entries must come from the same device (checked by the server). */
 export async function claimDevice(): Promise<DeviceState> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return 'offline';
   const { data, error } = await db().rpc('claim_device', { p_token: deviceToken() });
   if (error) return 'offline';   // no answer: keep working from the offline copy; the server still refuses data to a wrong device
-  return (['ok', 'other_device', 'blocked', 'not_customer'].includes(data as string) ? data : 'offline') as DeviceState;
+  return (['ok', 'other_device', 'blocked', 'not_customer', 'trial_expired'].includes(data as string) ? data : 'offline') as DeviceState;
 }
 
-export interface CustomerRow { user_id: string; name: string; username: string; device_lock: boolean; has_device: boolean; device_bound_at: string | null; blocked: boolean; last_sign_in_at: string | null; created_at: string }
+/** Trial link (Meni, 14.12.2026): end of this user's trial, or null when the user is not on a trial (or the server is older). */
+export async function myTrialEnd(): Promise<Date | null> {
+  const { data, error } = await db().rpc('my_trial_end');
+  return !error && typeof data === 'string' ? new Date(data) : null;
+}
+/** The trial's end is also kept on the phone, so an ended trial does not open from the offline copy. */
+const TRIAL_KEY = (uid: string) => `bsp-trial-end:${uid}`;
+export function saveTrialEnd(uid: string, end: Date): void { try { localStorage.setItem(TRIAL_KEY(uid), end.toISOString()); } catch { /* no storage */ } }
+export function savedTrialEnd(uid: string): Date | null {
+  try { const v = localStorage.getItem(TRIAL_KEY(uid)); return v ? new Date(v) : null; } catch { return null; }
+}
+
+/** A trial link carries a random user name and password after '#trial=' (the part after # never reaches any server log). */
+export function makeTrialCredentials(): { username: string; password: string } {
+  const hex = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
+  return { username: `trial-${hex(5)}`, password: hex(16) };
+}
+export const trialLink = (username: string, password: string) =>
+  `${location.origin}${location.pathname}#trial=${username}.${password}`;
+/** Reads and removes a trial link from the address bar. */
+export function takeTrialFromUrl(): { username: string; password: string } | null {
+  const m = /^#trial=(trial-[0-9a-f]{10})\.([0-9a-f]{32})$/.exec(location.hash);
+  if (!m) return null;
+  history.replaceState(null, '', location.pathname + location.search);
+  return { username: m[1]!, password: m[2]! };
+}
+
+export interface CustomerRow { user_id: string; name: string; username: string; device_lock: boolean; has_device: boolean; device_bound_at: string | null; blocked: boolean; last_sign_in_at: string | null; created_at: string; trial_minutes?: number | null; trial_ends_at?: string | null }
 const rpc = async <T,>(fn: string, args?: Record<string, unknown>): Promise<T> => {
   const { data, error } = await db().rpc(fn, args);
   if (error) throw new NetError(error.message);
@@ -96,6 +123,7 @@ const rpc = async <T,>(fn: string, args?: Record<string, unknown>): Promise<T> =
 export const admin = {
   list: () => rpc<CustomerRow[]>('admin_list_customers'),
   add: (name: string, username: string, password: string) => rpc<string>('admin_add_customer', { p_name: name, p_username: username, p_password: password }),
+  addTrial: (name: string, username: string, password: string, minutes: number) => rpc<string>('admin_add_trial', { p_name: name, p_username: username, p_password: password, p_minutes: minutes }),
   setPassword: (user: string, password: string) => rpc<void>('admin_set_customer_password', { p_user: user, p_password: password }),
   block: (user: string, blocked: boolean) => rpc<void>('admin_block_customer', { p_user: user, p_blocked: blocked }),
   releaseDevice: (user: string) => rpc<void>('admin_release_device', { p_user: user }),
