@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import App, { type AppEnv } from './App';
 import { supabase } from './data/client';
-import { askAssistant, claimDevice, isAppOwner, loadCatalog, loadEvents, loadHmi, loadUnits, saveEvent, sessionEnded, signOut, type DeviceState } from './data/api';
+import { askAssistant, claimDevice, isAppOwner, loadCatalog, loadEvents, loadHmi, loadUnits, myTrialEnd, savedTrialEnd, saveEvent, saveTrialEnd, sessionEnded, signInCustomer, signOut, takeTrialFromUrl, type DeviceState } from './data/api';
 import { AdminFieldCases } from './screens/AdminFieldCases';
 import { AdminCustomers } from './screens/AdminCustomers';
 import { loadHmiImages } from './hmi/images';
@@ -26,16 +26,48 @@ function Shell({ title, children, onSignOut }: { title: string; children: React.
   );
 }
 
+const TRIAL_OVER = 'זמן הניסיון הסתיים. תודה שניסית את העוזר לבקר מבער. לגישה מלאה פנה למני מנשס, 0528280234.';
+
+/** Trial countdown (Meni, 14.12.2026). The server closes the data at the same moment; this strip only shows it and signs out. */
+function TrialBar({ end, onEnd }: { end: Date; onEnd: () => void }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
+  const left = Math.max(0, end.getTime() - now);
+  useEffect(() => { if (left === 0) onEnd(); }, [left === 0]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const mm = Math.floor(left / 60000), ss = Math.floor((left % 60000) / 1000);
+  return (
+    <div role="timer" className="sticky top-0 z-50 bg-steam/20 text-steam text-sm text-center py-1.5 px-3 border-b border-steam/40 font-bold">
+      גרסת ניסיון · נשארו <bdi dir="ltr">{String(mm).padStart(2, '0')}:{String(ss).padStart(2, '0')}</bdi> דקות
+    </div>
+  );
+}
+
 export default function Live() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
-  const [device, setDevice] = useState<{ uid: string; s: DeviceState } | null>(null);
+  const [device, setDevice] = useState<{ uid: string; s: DeviceState; trialEnd: Date | null } | null>(null);
   const [notice, setNotice] = useState('');
+  // A trial link (#trial=...) signs in by itself, after closing any other account on this phone.
+  const [trialEntry, setTrialEntry] = useState(() => takeTrialFromUrl());
 
   useEffect(() => {
     if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => data.subscription.unsubscribe();
+    let alive = true;
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => { if (alive) setSession(s); });
+    (async () => {
+      if (trialEntry) {
+        const { data: cur } = await supabase.auth.getSession();
+        if (cur.session && cur.session.user.email !== `${trialEntry.username}@customers.example.com`) await signOut().catch(() => undefined);
+        try { await signInCustomer(trialEntry.username, trialEntry.password); setNotice(''); }
+        catch (e) {
+          setNotice(/invalid/i.test(String(e)) ? 'הקישור לא תקף, או שזמן הניסיון שלו הסתיים. לגישה פנה למני מנשס, 0528280234.' : 'לא הצלחנו לפתוח את קישור הניסיון. בדוק את החיבור לאינטרנט ופתח את הקישור שוב.');
+        }
+        if (alive) setTrialEntry(null);
+      }
+      const { data: d } = await supabase.auth.getSession();
+      if (alive) setSession(d.session);
+    })();
+    return () => { alive = false; data.subscription.unsubscribe(); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Customer device lock: checked by the server on every entry before the app opens.
@@ -44,21 +76,29 @@ export default function Live() {
     setDevice(null);
     if (!uid) return;
     let alive = true;
-    claimDevice().then((s) => {
+    (async () => {
+      const s = await claimDevice();
+      // A trial: the end time comes from the server; offline, the copy kept on this phone decides.
+      let trialEnd: Date | null = null;
+      if (s === 'ok') { trialEnd = await myTrialEnd(); if (trialEnd) saveTrialEnd(uid, trialEnd); }
+      else if (s === 'offline') trialEnd = savedTrialEnd(uid);
       if (!alive) return;
+      if (s === 'trial_expired' || (trialEnd && trialEnd.getTime() <= Date.now())) { setNotice(TRIAL_OVER); void signOut(); return; }
       if (s === 'other_device' || s === 'blocked') {
         setNotice(s === 'blocked' ? 'הגישה של שם המשתמש הזה נחסמה. לפרטים פנה למני מנשס.' : 'שם המשתמש הזה כבר פעיל בטלפון אחר. כל שם משתמש עובד בטלפון אחד. כדי לעבור לטלפון הזה, בקש ממני מנשס לשחרר את המכשיר. שים לב: באייפון, הדפדפן Safari והאפליקציה שהותקנה במסך הבית נחשבים שני מכשירים, וכך גם אחרי ניקוי נתוני הדפדפן.');
         void signOut();
-      } else { setNotice(''); setDevice({ uid, s }); }
-    });
+      } else { setNotice(''); setDevice({ uid, s, trialEnd }); }
+    })();
     return () => { alive = false; };
   }, [uid]);
 
+  if (trialEntry) return <Shell title="פותח גרסת ניסיון…"><Card><p className="text-mute">מכין לך את העוזר לבקר מבער…</p></Card></Shell>;
   if (session === undefined) return <Shell title="טוען…"><Card><p className="text-mute">בודק כניסה…</p></Card></Shell>;
   if (!session) return <Login notice={notice} />;
   if (!device || device.uid !== session.user.id) return <Shell title="בודק מכשיר…"><Card><p className="text-mute">בודק שהכניסה מהטלפון הזה מורשית…</p></Card></Shell>;
   // key = user id: a new sign-in starts with empty state, so nothing of the previous user (unit, lists) is ever shown.
-  return <SignedIn key={session.user.id} session={session} onEnded={(why) => setNotice(why)} />;
+  const app = <SignedIn key={session.user.id} session={session} onEnded={(why) => setNotice(why)} />;
+  return device.trialEnd ? <>{<TrialBar end={device.trialEnd} onEnd={() => { setNotice(TRIAL_OVER); void signOut(); }} />}{app}</> : app;
 }
 
 const cachedAt = (iso: string) => new Date(iso).toLocaleString('he-IL');
