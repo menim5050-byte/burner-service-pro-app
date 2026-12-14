@@ -3,8 +3,8 @@ import { DemoBanner, Ltr, SafetyNote } from '../ui/parts';
 import type { LogEntry } from './Log';
 import { STATE_HE } from './Result';
 
-export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel, onUnit, onFault, onLearn, onSearch, recent, onLog, onHmi, onRwf, onMmt, onAsk, onCases }: {
-  siteName?: string | undefined; sitePhone?: string | undefined; unitTag?: string; unitLabel: string; onUnit: () => void; onFault: () => void; onLearn: () => void;
+export function Home({ unitTag = 'DEMO-UNIT-01', onUnit, onFault, onLearn, onSearch, recent, onLog, onHmi, onRwf, onMmt, onAsk, onCases }: {
+  unitTag?: string; unitLabel: string; onUnit: () => void; onFault: () => void; onLearn: () => void;
   onSearch: (q: string) => void; recent: LogEntry[]; onLog: () => void; onHmi: () => void; onRwf?: () => void; onMmt?: (() => void) | undefined; onAsk?: (() => void) | undefined; onCases?: (() => void) | undefined;
 }) {
   const [q, setQ] = useState('');
@@ -12,9 +12,8 @@ export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel,
     <div className="enter">
       <DemoBanner />
       <div className="px-4 pt-5 space-y-5">
-        <div className="rounded-2xl bg-[#E8E8F8] px-4 py-2.5 flex items-center justify-between gap-3">
+        <div className="rounded-2xl bg-[#E8E8F8] px-4 py-2.5 flex items-center justify-start gap-3">
           <img src={`${import.meta.env.BASE_URL ?? './'}brand/schuster.webp`} width={600} height={91} alt="schuster" className="h-6 w-auto min-w-0" />
-          <img src={`${import.meta.env.BASE_URL ?? './'}brand/c-hagay.webp`} width={400} height={132} alt="C-HAGAY Energy Services" className="h-9 w-auto min-w-0" />
         </div>
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -22,11 +21,10 @@ export function Home({ siteName, sitePhone, unitTag = 'DEMO-UNIT-01', unitLabel,
             <div className="text-2xl font-extrabold leading-tight">עוזר בקר מבער</div>
           </div>
           <button onClick={onUnit} className="min-h-11 max-w-[60%] rounded-full border border-line bg-card px-3 text-sm text-start">
-            {siteName && <span className="block truncate text-sm font-bold text-accent">{siteName}</span>}
+            {/* Meni, 14.12.2026: no company branding; the app is signed as his operating guide. */}
+            <span className="block truncate text-sm font-bold text-accent">מדריך לתפעול</span>
             <span className="block text-xs text-mute">יחידה <bdi>{unitTag}</bdi></span>
-            {sitePhone
-              ? <span className="block truncate font-medium">טלפון <bdi dir="ltr">{sitePhone}</bdi></span>
-              : <span className="block truncate font-medium"><bdi>{unitLabel}</bdi></span>}
+            <span className="block truncate font-medium">מאת מני <bdi dir="ltr">0528280234</bdi></span>
           </button>
         </div>
 

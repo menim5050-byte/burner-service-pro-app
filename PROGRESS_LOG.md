@@ -97,3 +97,6 @@
 - Meni: "I want an extra explanation in the app for every code number" (H009 names parameters 774, 775, 788).
 - Built: content/lamtec-parameters.json (book text + Hebrew line by line, page, min/max/default) for 774 (p.20), 775 (p.21), 788 (p.107, default 1), 904 (p.44); refs = which book texts name which parameters (18 codes). Table lamtec_parameters + fault_code_checks.param_refs (migration 20261210000000), seed_params.sql (scripts/build_params_seed.py). Card: "מה אומרים הפרמטרים האלה, לפי הספר" under the book checks, one accordion per parameter with page + "פתח בספר"; parameters the book does not describe (777, 789, 713, 714, 19, 2, 12-16, 390-394, 966) are shown as "חסר בספר".
 - Checked: independent review agent (book vs translation): PASS; fixes applied (oil = שמן, 904 neutral-value lines). Book-sync test 7, mapper tests, e2e (390px), local DB + RUN_ME on a DB without the change, md5 lines 'params' and 'params-links'.
+
+## 2026-12-14 – Company branding removed (Meni)
+- Home: C-HAGAY logo removed (file deleted); the unit pill no longer shows the site (company) name or company phone. It now reads "מדריך לתפעול", the unit tag, and "מאת מני 0528280234". The SCHUSTER (boiler maker) logo stays. The site row in the DB keeps its name and phone, they are simply not shown.
