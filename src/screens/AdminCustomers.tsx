@@ -9,6 +9,8 @@ const errHe = (e: unknown) => {
   return /already used/i.test(m) ? 'שם המשתמש הזה כבר קיים. בחר שם אחר.'
     : /username/i.test(m) ? 'שם משתמש: 2 עד 30 אותיות באנגלית או ספרות, בלי רווחים.'
     : /6 to 72/i.test(m) ? 'הסיסמה צריכה להיות בין 6 ל־72 תווים (בעברית: עד 36 אותיות).'
+    : /8 to 72/i.test(m) ? 'סיסמת העל צריכה להיות בין 8 ל־72 תווים (בעברית: עד 36 אותיות).'
+    : /admin_set_master_password|admin_master_status/i.test(m) ? 'השרת עדיין לא עודכן לסיסמת על. הרץ את קובץ השרת מהמחשב.'
     : /admin_add_trial|could not find the function/i.test(m) ? 'השרת עדיין לא עודכן לקישורי ניסיון.'
     : 'הפעולה לא נשמרה. בדוק חיבור ונסה שוב.';
 };
@@ -23,6 +25,18 @@ export function AdminCustomers() {
   const [pwFor, setPwFor] = useState<string | null>(null); const [newPw, setNewPw] = useState('');
   const [trialName, setTrialName] = useState(''); const [trialMin, setTrialMin] = useState(10);
   const [link, setLink] = useState(''); const [copied, setCopied] = useState(false);
+  // Super password (Meni, 18.12.2026): set or changed here, kept by the server only as a hash, never shown again.
+  const [master, setMaster] = useState<'unknown' | 'missing' | 'old-server' | string>('unknown');
+  const [newMaster, setNewMaster] = useState(''); const [showMaster, setShowMaster] = useState(false);
+  const loadMaster = useCallback(() => {
+    admin.masterStatus().then((t) => setMaster(t ?? 'missing'))
+      .catch((e) => setMaster(/admin_master_status|could not find the function/i.test(String(e)) ? 'old-server' : 'unknown'));
+  }, []);
+  useEffect(loadMaster, [loadMaster]);
+  const saveMaster = async () => {
+    const ok = await run(() => admin.setMaster(newMaster), 'סיסמת העל נשמרה. מעכשיו כל טלפון חדש של לקוח יצטרך אותה. טלפונים של לקוחות שכבר עובדים לא מושפעים. הסיסמה המשותפת הישנה (שם משתמש ריק) כבר לא פותחת את האפליקציה.');
+    if (ok) { setNewMaster(''); setShowMaster(false); loadMaster(); }
+  };
 
   // Trial link (Meni, 14.12.2026): random user name + password, shown once as a link; the clock starts when the customer opens it.
   const makeTrial = async () => {
@@ -50,6 +64,22 @@ export function AdminCustomers() {
         <div className="font-bold">ניהול · לקוחות וסיסמאות</div>
         <p className="text-sm text-mute">רק אתה רואה את החלון הזה. לכל לקוח שם משתמש וסיסמה משלו, והסיסמה ננעלת על הטלפון הראשון שנכנס איתה. באייפון, Safari והאפליקציה במסך הבית נחשבים שני מכשירים: אם לקוח נחסם אחרי התקנה, לחץ "שחרר מכשיר". שם משתמש של לקוח שהוסר לא חוזר לשימוש.</p>
       </div>
+
+      <form className="space-y-2 rounded-xl bg-card2 border border-line p-3" onSubmit={(e) => { e.preventDefault(); if (newMaster.length >= 8 && !busy) void saveMaster(); }}>
+        <div className="font-bold">סיסמת על</div>
+        <p className="text-sm text-mute">
+          {master === 'missing' ? 'עדיין לא נקבעה. כל עוד היא לא נקבעה, טלפון חדש של לקוח נפתח בלי אישור שלך. כשתקבע אותה, הסיסמה המשותפת הישנה (שם משתמש ריק) תפסיק לעבוד.'
+            : master === 'old-server' ? 'השרת עדיין לא עודכן לסיסמת על. הרץ את קובץ השרת מהמחשב.'
+            : master === 'unknown' ? 'בודק מול השרת…'
+            : `פעילה, עודכנה ב־${when(master)}. טלפון חדש של לקוח נפתח רק אחרי שמקלידים אותה. רק אתה יודע אותה: היא נשמרת מוצפנת ולא מוצגת שוב.`}
+        </p>
+        <label className="block text-sm" htmlFor="m-pw">{master === 'missing' ? 'סיסמת על חדשה (לפחות 8 תווים)' : 'החלף לסיסמת על חדשה (לפחות 8 תווים)'}</label>
+        <div className="relative">
+          <input id="m-pw" type={showMaster ? 'text' : 'password'} dir="ltr" autoComplete="new-password" value={newMaster} onChange={(e) => setNewMaster(e.target.value)} className={`${input} pl-20 text-left`} />
+          <button type="button" onClick={() => setShowMaster((v) => !v)} className="absolute left-2 top-1/2 -translate-y-1/2 text-sm text-accent px-2 py-1">{showMaster ? 'הסתר' : 'הצג'}</button>
+        </div>
+        <Btn type="submit" className="w-full" disabled={busy || newMaster.length < 8 || master === 'old-server'}>שמור סיסמת על</Btn>
+      </form>
 
       {list === null && !err && <div className="h-5 w-2/3 rounded bg-card2 animate-pulse" />}
       {list && list.length === 0 && <p className="text-sm text-mute">אין עדיין לקוחות.</p>}
