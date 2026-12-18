@@ -82,13 +82,26 @@ export function deviceToken(): string {
   } catch { return ''; }
 }
 
-export type DeviceState = 'ok' | 'other_device' | 'blocked' | 'not_customer' | 'trial_expired' | 'offline';
+export type DeviceState = 'ok' | 'other_device' | 'blocked' | 'not_customer' | 'trial_expired' | 'needs_master' | 'offline';
 /** Binds a customer to this device on first entry; later entries must come from the same device (checked by the server). */
 export async function claimDevice(): Promise<DeviceState> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return 'offline';
   const { data, error } = await db().rpc('claim_device', { p_token: deviceToken() });
   if (error) return 'offline';   // no answer: keep working from the offline copy; the server still refuses data to a wrong device
-  return (['ok', 'other_device', 'blocked', 'not_customer', 'trial_expired'].includes(data as string) ? data : 'offline') as DeviceState;
+  return (['ok', 'other_device', 'blocked', 'not_customer', 'trial_expired', 'needs_master'].includes(data as string) ? data : 'offline') as DeviceState;
+}
+
+/** Super password (Meni, 18.12.2026): a new phone of a customer is bound only after Meni's super password is typed on it.
+ *  The server compares it with a bcrypt hash and locks this customer's tries for 15 minutes after 5 wrong ones. */
+export type MasterAnswer = 'ok' | 'wrong' | 'locked' | 'other_device' | 'blocked' | 'error';
+export const masterAnswer = (data: unknown): MasterAnswer =>
+  data === 'ok' ? 'ok' : data === 'master_wrong' ? 'wrong' : data === 'master_locked' ? 'locked'
+    : data === 'other_device' ? 'other_device' : data === 'blocked' || data === 'not_customer' || data === 'trial_expired' ? 'blocked' : 'error';
+export async function claimDeviceWithMaster(master: string): Promise<MasterAnswer> {
+  try {
+    const { data, error } = await db().rpc('claim_device_master', { p_token: deviceToken(), p_master: master });
+    return error ? 'error' : masterAnswer(data);
+  } catch { return 'error'; }
 }
 
 /** Trial link (Meni, 14.12.2026): end of this user's trial from the server.
@@ -159,6 +172,9 @@ export const admin = {
   block: (user: string, blocked: boolean) => rpc<void>('admin_block_customer', { p_user: user, p_blocked: blocked }),
   releaseDevice: (user: string) => rpc<void>('admin_release_device', { p_user: user }),
   remove: (user: string) => rpc<void>('admin_remove_customer', { p_user: user }),
+  /** When the super password was last set (null = never). */
+  masterStatus: () => rpc<string | null>('admin_master_status'),
+  setMaster: (password: string) => rpc<void>('admin_set_master_password', { p_password: password }),
 };
 
 /** Asks the server whether this session still exists. A session ended by a password change is signed out here.

@@ -51,3 +51,18 @@ describe('trial link parts', () => {
     expect(parseTrialHash('')).toBeNull();
   });
 });
+
+describe('super password answers (Meni 18.12)', () => {
+  it('maps the server answers', async () => {
+    const { masterAnswer } = await import('../src/data/api');
+    expect(masterAnswer('ok')).toBe('ok');
+    expect(masterAnswer('master_wrong')).toBe('wrong');
+    expect(masterAnswer('master_locked')).toBe('locked');
+    expect(masterAnswer('other_device')).toBe('other_device');
+    expect(masterAnswer('blocked')).toBe('blocked');
+    expect(masterAnswer('not_customer')).toBe('blocked');
+    expect(masterAnswer('trial_expired')).toBe('blocked');
+    expect(masterAnswer('needs_master')).toBe('error');
+    expect(masterAnswer(null)).toBe('error');
+  });
+});

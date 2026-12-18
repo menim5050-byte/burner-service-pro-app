@@ -11,6 +11,7 @@ import { unitToProfile, type UnitRow } from './data/mappers';
 import type { CatalogSnapshot } from './engine';
 import type { HmiCatalog } from './hmi/types';
 import { Login } from './screens/Login';
+import { MasterGate } from './screens/MasterGate';
 import { Btn, Card, Choice } from './ui/parts';
 
 type Load<T> = { s: 'loading' } | { s: 'error'; msg: string } | { s: 'ok'; v: T };
@@ -91,6 +92,8 @@ export default function Live() {
         void signOut();
         return;
       }
+      // A new phone of a regular customer waits for Meni's super password (server answer 'needs_master'): nothing is bound yet.
+      if (s === 'needs_master') { setNotice(''); setDevice({ uid, s, trialEnd: null }); return; }
       // A trial: the end time comes from the server (asked twice); if it does not answer, the copy kept on this phone decides.
       // A trial account with no known end never opens: fail closed (Codex review 14.12).
       let lookup: TrialEndLookup | null = null;
@@ -114,6 +117,13 @@ export default function Live() {
   if (session === undefined) return <Shell title="טוען…"><Card><p className="text-mute">בודק כניסה…</p></Card></Shell>;
   if (!session) return <Login notice={notice} />;
   if (!device || device.uid !== session.user.id) return <Shell title="בודק מכשיר…"><Card><p className="text-mute">בודק שהכניסה מהטלפון הזה מורשית…</p></Card></Shell>;
+  if (device.s === 'needs_master') {
+    return <MasterGate onSignOut={() => void signOut()} onDone={(a) => {
+      if (a === 'ok') { setDevice({ uid: device.uid, s: 'ok', trialEnd: null }); return; }
+      setNotice(a === 'blocked' ? 'הגישה של שם המשתמש הזה נחסמה. לפרטים פנה למני מנשס.' : 'שם המשתמש הזה כבר פעיל בטלפון אחר. כדי לעבור לטלפון הזה, בקש ממני מנשס לשחרר את המכשיר.');
+      void signOut();
+    }} />;
+  }
   // key = user id: a new sign-in starts with empty state, so nothing of the previous user (unit, lists) is ever shown.
   const app = <SignedIn key={session.user.id} session={session} onEnded={(why) => setNotice(why)} />;
   return device.trialEnd ? <>{<TrialBar end={device.trialEnd} onEnd={() => closeTrial(TRIAL_OVER)} />}{app}</> : app;
