@@ -139,6 +139,16 @@ export function savedTrialEnd(uid: string): Date | null {
   try { const v = localStorage.getItem(TRIAL_KEY(uid)); const d = v ? new Date(v) : null; return d && !Number.isNaN(d.getTime()) ? d : null; } catch { return null; }
 }
 
+/** After a trial ends, this phone shows the "about" window instead of the sign-in screen, also after a reload (Meni 18.12).
+ *  Cleared by a new trial link or by "I have a user name and password". */
+const TRIAL_OVER_KEY = 'bsp-trial-over';
+export type TrialOver = '' | 'over' | 'invalid';
+export function markTrialOver(kind: 'over' | 'invalid' = 'over'): void { try { localStorage.setItem(TRIAL_OVER_KEY, kind); } catch { /* no storage: shown until reload */ } }
+export function clearTrialOver(): void { try { localStorage.removeItem(TRIAL_OVER_KEY); } catch { /* no storage */ } }
+export function trialOverMarked(): TrialOver {
+  try { const v = localStorage.getItem(TRIAL_OVER_KEY); return v === 'over' || v === 'invalid' ? v : ''; } catch { return ''; }
+}
+
 /** A trial account's user name is always trial-<10 hex> (made by makeTrialCredentials). */
 export const TRIAL_USER = /^trial-[0-9a-f]{10}$/;
 export const isTrialEmail = (email: string | null | undefined) => TRIAL_USER.test((email ?? '').replace(/@customers\.example\.com$/, ''));

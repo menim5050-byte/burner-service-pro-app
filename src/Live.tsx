@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import App, { type AppEnv } from './App';
 import { openedFromRecovery, openedWithLinkError, supabase } from './data/client';
-import { askAssistant, claimDevice, isAppOwner, loadCatalog, loadEvents, loadHmi, loadUnits, clearTrialFromUrl, isTrialEmail, myTrialEnd, readTrialFromUrl, savedTrialEnd, saveEvent, saveTrialEnd, sessionEnded, signInCustomer, signOut, signOutHere, trialGate, type DeviceState, type TrialEndLookup } from './data/api';
+import { askAssistant, claimDevice, isAppOwner, loadCatalog, loadEvents, loadHmi, loadUnits, clearTrialFromUrl, clearTrialOver, isTrialEmail, markTrialOver, myTrialEnd, readTrialFromUrl, savedTrialEnd, saveEvent, saveTrialEnd, sessionEnded, signInCustomer, signOut, signOutHere, trialGate, trialOverMarked, type DeviceState, type TrialOver, type TrialEndLookup } from './data/api';
 import { AdminFieldCases } from './screens/AdminFieldCases';
 import { AdminCustomers } from './screens/AdminCustomers';
 import { loadHmiImages } from './hmi/images';
@@ -13,6 +13,7 @@ import type { HmiCatalog } from './hmi/types';
 import { Login } from './screens/Login';
 import { MasterGate } from './screens/MasterGate';
 import { NewOwnerPassword } from './screens/OwnerPassword';
+import { TrialEnded } from './screens/TrialEnded';
 import { Btn, Card, Choice } from './ui/parts';
 
 type Load<T> = { s: 'loading' } | { s: 'error'; msg: string } | { s: 'ok'; v: T };
@@ -57,22 +58,29 @@ export default function Live() {
   // A closed trial stays closed on screen even if the sign-out cannot reach the server (no internet): code-doctor review 18.12.
   const [closed, setClosed] = useState('');
   const closedUid = useRef<string | null>(null);
-  const closeTrial = (why: string) => { closedUid.current = session?.user.id ?? null; setClosed(why); setDevice(null); void signOutHere(); };
+  const closeTrial = (why: string) => {
+    closedUid.current = session?.user.id ?? null; setClosed(why); setDevice(null);
+    if (why === TRIAL_OVER) { markTrialOver(); setTrialOver('over'); }
+    void signOutHere();
+  };
   // A trial link (#trial=...) signs in by itself, after closing any other account on this phone.
   const [trialEntry, setTrialEntry] = useState(() => readTrialFromUrl());
+  // After a trial ends, the "about" window stays on this phone, also after a reload (Meni 18.12). A new trial link starts fresh.
+  const [trialOver, setTrialOver] = useState<TrialOver>(() => (trialEntry ? '' : trialOverMarked()));
 
   useEffect(() => {
     if (!supabase) return;
     let alive = true;
     const { data } = supabase.auth.onAuthStateChange((e, s) => { if (!alive) return; if (e === 'PASSWORD_RECOVERY') setRecovery(true); if (e === 'SIGNED_IN' && s?.user.id !== closedUid.current) { closedUid.current = null; setClosed(''); } setSession(s); });
-    if (trialEntry) clearTrialFromUrl();   // the user name and password are in state now; keep them out of the address bar
+    if (trialEntry) { clearTrialFromUrl(); clearTrialOver(); }   // the user name and password are in state now; keep them out of the address bar
     (async () => {
       if (trialEntry) {
         const { data: cur } = await supabase.auth.getSession();
         if (cur.session && cur.session.user.email !== `${trialEntry.username}@customers.example.com`) await signOutHere();
         try { await signInCustomer(trialEntry.username, trialEntry.password); setNotice(''); }
         catch (e) {
-          setNotice(/invalid/i.test(String(e)) ? 'הקישור לא תקף, או שזמן הניסיון שלו הסתיים. לגישה פנה למני מנשס, 0528280234.' : 'לא הצלחנו לפתוח את קישור הניסיון. בדוק את החיבור לאינטרנט ופתח את הקישור שוב.');
+          if (/invalid/i.test(String(e))) { markTrialOver('invalid'); if (alive) setTrialOver('invalid'); }
+          else setNotice('לא הצלחנו לפתוח את קישור הניסיון. בדוק את החיבור לאינטרנט ופתח את הקישור שוב.');
         }
         if (alive) setTrialEntry(null);
       }
@@ -93,6 +101,9 @@ export default function Live() {
   }, [recovery, session?.user.id]);   // eslint-disable-line react-hooks/exhaustive-deps
   // An expired link leaves its error in the address bar; remove it so a reload does not show the notice again.
   useEffect(() => { if (openedWithLinkError) window.history.replaceState(null, '', window.location.pathname + window.location.search); }, []);
+
+  // A real account seen on this phone ends the trial-ended screen here, so a later sign-out shows the normal sign-in (code-doctor 18.12).
+  useEffect(() => { if (session && !isTrialEmail(session.user.email) && trialOver) { clearTrialOver(); setTrialOver(''); } }, [session, trialOver]);
 
   // Customer device lock: checked by the server on every entry before the app opens.
   const uid = session?.user.id;
@@ -129,6 +140,10 @@ export default function Live() {
   }, [uid]);
 
   if (trialEntry) return <Shell title="פותח גרסת ניסיון…"><Card><p className="text-mute">מכין לך את העוזר לבקר מבער…</p></Card></Shell>;
+  // Only over no session (once known) or a trial account: a real account signed in on this phone is never covered by it.
+  if (trialOver && (session === null || (session && isTrialEmail(session.user.email)))) {
+    return <TrialEnded invalidLink={trialOver === 'invalid'} onLogin={() => { clearTrialOver(); setTrialOver(''); }} />;
+  }
   // A sign-in the person makes on this screen may reopen the same account (it is checked again from the start): Codex review 18.12.
   if (closed) return <Login notice={closed} onSubmit={() => { closedUid.current = null; }} />;
   if (session === undefined) return <Shell title="טוען…"><Card><p className="text-mute">בודק כניסה…</p></Card></Shell>;
