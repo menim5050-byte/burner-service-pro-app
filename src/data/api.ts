@@ -52,6 +52,11 @@ export async function signInPassword(email: string, password: string): Promise<v
 }
 
 export async function signOut(): Promise<void> { clearCaches(); await db().auth.signOut(); }
+/** Closes the sign-in on this phone first and only then tells the server, so it works with no internet (trial end, Meni 18.12). */
+export async function signOutHere(): Promise<void> {
+  clearCaches();
+  try { await db().auth.signOut({ scope: 'local' }); } catch { /* the phone copy is already removed */ }
+}
 
 /** True when the signed-in user is an app owner (Meni). The server decides (public.is_app_owner). */
 export async function isAppOwner(): Promise<boolean> {
@@ -86,16 +91,39 @@ export async function claimDevice(): Promise<DeviceState> {
   return (['ok', 'other_device', 'blocked', 'not_customer', 'trial_expired'].includes(data as string) ? data : 'offline') as DeviceState;
 }
 
-/** Trial link (Meni, 14.12.2026): end of this user's trial, or null when the user is not on a trial (or the server is older). */
-export async function myTrialEnd(): Promise<Date | null> {
-  const { data, error } = await db().rpc('my_trial_end');
-  return !error && typeof data === 'string' ? new Date(data) : null;
+/** Trial link (Meni, 14.12.2026): end of this user's trial from the server.
+ *  ok:false = the server did not answer (network, or an older server): never read that as "not a trial" (Codex review 14.12). */
+export type TrialEndLookup = { ok: true; end: Date | null } | { ok: false };
+export async function myTrialEnd(): Promise<TrialEndLookup> {
+  try {
+    const { data, error } = await db().rpc('my_trial_end');
+    if (error) return { ok: false };
+    if (data === null) return { ok: true, end: null };
+    if (typeof data !== 'string') return { ok: false };
+    const end = new Date(data);
+    return Number.isNaN(end.getTime()) ? { ok: false } : { ok: true, end };
+  } catch { return { ok: false }; }
 }
 /** The trial's end is also kept on the phone, so an ended trial does not open from the offline copy. */
 const TRIAL_KEY = (uid: string) => `bsp-trial-end:${uid}`;
 export function saveTrialEnd(uid: string, end: Date): void { try { localStorage.setItem(TRIAL_KEY(uid), end.toISOString()); } catch { /* no storage */ } }
 export function savedTrialEnd(uid: string): Date | null {
-  try { const v = localStorage.getItem(TRIAL_KEY(uid)); return v ? new Date(v) : null; } catch { return null; }
+  try { const v = localStorage.getItem(TRIAL_KEY(uid)); const d = v ? new Date(v) : null; return d && !Number.isNaN(d.getTime()) ? d : null; } catch { return null; }
+}
+
+/** A trial account's user name is always trial-<10 hex> (made by makeTrialCredentials). */
+export const TRIAL_USER = /^trial-[0-9a-f]{10}$/;
+export const isTrialEmail = (email: string | null | undefined) => TRIAL_USER.test((email ?? '').replace(/@customers\.example\.com$/, ''));
+
+export type TrialGate = { kind: 'open'; end: Date | null } | { kind: 'over' } | { kind: 'unknown' };
+/** Decides at entry whether the app may open (fail closed, Codex review 14.12):
+ *  - the server's answer wins; if it did not answer, the end saved on this phone decides;
+ *  - a trial account whose end is not known does NOT open (no timer = no limit), it asks to open the link again. */
+export function trialGate(state: DeviceState, lookup: TrialEndLookup | null, saved: Date | null, isTrial: boolean, now: number): TrialGate {
+  if (state === 'trial_expired') return { kind: 'over' };
+  const end = lookup && lookup.ok ? lookup.end : saved;
+  if (end) return end.getTime() <= now ? { kind: 'over' } : { kind: 'open', end };
+  return isTrial ? { kind: 'unknown' } : { kind: 'open', end: null };
 }
 
 /** A trial link carries a random user name and password after '#trial=' (the part after # never reaches any server log). */
@@ -105,12 +133,15 @@ export function makeTrialCredentials(): { username: string; password: string } {
 }
 export const trialLink = (username: string, password: string) =>
   `${location.origin}${location.pathname}#trial=${username}.${password}`;
-/** Reads and removes a trial link from the address bar. */
-export function takeTrialFromUrl(): { username: string; password: string } | null {
-  const m = /^#trial=(trial-[0-9a-f]{10})\.([0-9a-f]{32})$/.exec(location.hash);
-  if (!m) return null;
-  history.replaceState(null, '', location.pathname + location.search);
-  return { username: m[1]!, password: m[2]! };
+/** Reads a trial link from the address bar. Read-only, so it is safe in a React state initializer (Codex review 14.12). */
+export function parseTrialHash(hash: string): { username: string; password: string } | null {
+  const m = /^#trial=(trial-[0-9a-f]{10})\.([0-9a-f]{32})$/.exec(hash);
+  return m ? { username: m[1]!, password: m[2]! } : null;
+}
+export const readTrialFromUrl = () => (typeof location === 'undefined' ? null : parseTrialHash(location.hash));
+/** Removes the trial link from the address bar (called from an effect, after the credentials are in state). */
+export function clearTrialFromUrl(): void {
+  if (/^#trial=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
 }
 
 export interface CustomerRow { user_id: string; name: string; username: string; device_lock: boolean; has_device: boolean; device_bound_at: string | null; blocked: boolean; last_sign_in_at: string | null; created_at: string; trial_minutes?: number | null; trial_ends_at?: string | null }
