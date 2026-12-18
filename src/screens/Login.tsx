@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { signInCustomer, signInPassword } from '../data/api';
+import { sendOwnerReset, signInCustomer, signInPassword } from '../data/api';
 import { Btn, Card, Footer, SafetyNote } from '../ui/parts';
 
 const errText = (e: unknown) => {
@@ -19,14 +19,30 @@ export function Login({ notice, onSubmit }: { notice?: string; onSubmit?: () => 
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [info, setInfo] = useState('');
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
   const ok = password.length > 0 && (!admin || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()));
 
   const enter = async () => {
-    onSubmit?.(); setBusy(true); setErr('');
+    onSubmit?.(); setBusy(true); setErr(''); setInfo('');
     try { await (admin ? signInPassword(email, password) : signInCustomer(user, password)); }
     catch (e) { setErr(admin && /invalid/i.test(String(e)) ? 'המייל או הסיסמה שגויים.' : errText(e)); }
     finally { setBusy(false); }
+  };
+
+  // Owner "forgot password" (Meni 18.12): an e-mail with a one-time link that opens a "new password" screen here.
+  const forgot = async () => {
+    setErr(''); setInfo('');
+    if (!emailOk) { setErr('הקלד קודם את המייל שלך בתיבה "מייל מנהל", ואז לחץ שוב על "שכחתי סיסמה".'); return; }
+    setBusy(true);
+    try { await sendOwnerReset(email); setInfo('אם זה המייל של המנהל, נשלח אליו מייל מ-Supabase Auth. פתח אותו בטלפון הזה ולחץ על הקישור. הקישור טוב לפעם אחת ולזמן קצר.'); }
+    catch (e) {
+      const m = String(e);
+      setErr(/not_owner_email/.test(m) ? 'איפוס במייל הוא רק למנהל. לקוח מקבל סיסמה חדשה ממני מנשס.'
+        : /rate|seconds|too many|429/i.test(m) ? 'כבר נשלח מייל לפני רגע. חכה דקה ונסה שוב.'
+        : 'לא הצלחנו לשלוח את המייל. בדוק את החיבור לאינטרנט ונסה שוב.');
+    } finally { setBusy(false); }
   };
 
   return (
@@ -61,9 +77,13 @@ export function Login({ notice, onSubmit }: { notice?: string; onSubmit?: () => 
           {!admin && <p className="text-sm text-mute">את שם המשתמש והסיסמה מקבלים ממני מנשס. הסיסמה עובדת בטלפון אחד בלבד. מי שקיבל רק סיסמה משותפת משאיר את שם המשתמש ריק.</p>}
           <Btn type="submit" className="w-full" disabled={!ok || busy}>{busy ? 'מתחבר…' : 'כניסה'}</Btn>
         </form>
+        {admin && (
+          <button type="button" className="w-full py-3 text-accent underline" disabled={busy} onClick={() => void forgot()}>שכחתי סיסמה</button>
+        )}
+        {info && <p role="status" className="text-green-300 text-sm">{info}</p>}
         {err && <p role="alert" className="text-red-300 text-sm">{err}</p>}
       </Card>
-      <button type="button" className="w-full text-sm text-mute underline" onClick={() => { setAdmin((a) => !a); setErr(''); }}>
+      <button type="button" className="w-full text-sm text-mute underline" onClick={() => { setAdmin((a) => !a); setErr(''); setInfo(''); }}>
         {admin ? 'חזרה לכניסה בסיסמה' : 'כניסת מנהל'}
       </button>
       <SafetyNote />

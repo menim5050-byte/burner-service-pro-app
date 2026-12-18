@@ -58,6 +58,21 @@ export async function signOutHere(): Promise<void> {
   try { await db().auth.signOut({ scope: 'local' }); } catch { /* the phone copy is already removed */ }
 }
 
+/** Owner "forgot password" (Meni 18.12): Supabase e-mails a one-time link back to this page.
+ *  Customer accounts have no real mailbox, so they are refused here. */
+export async function sendOwnerReset(email: string): Promise<void> {
+  const e = email.trim();
+  if (/@(customers\.)?example\.com$/i.test(e)) throw new Error('not_owner_email');
+  const { error } = await db().auth.resetPasswordForEmail(e, { redirectTo: window.location.origin + window.location.pathname });
+  if (error) throw error;
+}
+
+/** Sets a new password for the signed-in account (owner after a reset link, or from the admin window). */
+export async function setMyPassword(password: string): Promise<void> {
+  const { error } = await db().auth.updateUser({ password });
+  if (error) throw error;
+}
+
 /** True when the signed-in user is an app owner (Meni). The server decides (public.is_app_owner). */
 export async function isAppOwner(): Promise<boolean> {
   const { data, error } = await db().rpc('is_app_owner');
