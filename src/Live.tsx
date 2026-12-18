@@ -109,7 +109,8 @@ export default function Live() {
   }, [uid]);
 
   if (trialEntry) return <Shell title="פותח גרסת ניסיון…"><Card><p className="text-mute">מכין לך את העוזר לבקר מבער…</p></Card></Shell>;
-  if (closed) return <Login notice={closed} />;
+  // A sign-in the person makes on this screen may reopen the same account (it is checked again from the start): Codex review 18.12.
+  if (closed) return <Login notice={closed} onSubmit={() => { closedUid.current = null; }} />;
   if (session === undefined) return <Shell title="טוען…"><Card><p className="text-mute">בודק כניסה…</p></Card></Shell>;
   if (!session) return <Login notice={notice} />;
   if (!device || device.uid !== session.user.id) return <Shell title="בודק מכשיר…"><Card><p className="text-mute">בודק שהכניסה מהטלפון הזה מורשית…</p></Card></Shell>;

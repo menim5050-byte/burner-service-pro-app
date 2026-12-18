@@ -11,7 +11,7 @@ const errText = (e: unknown) => {
 
 /** Customer entry: user name + password (empty user name = the old shared password). Admin entry: e-mail + password.
  *  notice = why the last session was closed (other device, blocked, password changed). */
-export function Login({ notice }: { notice?: string }) {
+export function Login({ notice, onSubmit }: { notice?: string; onSubmit?: () => void }) {
   const [user, setUser] = useState('');
   const [admin, setAdmin] = useState(false);
   const [email, setEmail] = useState('');
@@ -23,7 +23,7 @@ export function Login({ notice }: { notice?: string }) {
   const ok = password.length > 0 && (!admin || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()));
 
   const enter = async () => {
-    setBusy(true); setErr('');
+    onSubmit?.(); setBusy(true); setErr('');
     try { await (admin ? signInPassword(email, password) : signInCustomer(user, password)); }
     catch (e) { setErr(admin && /invalid/i.test(String(e)) ? 'המייל או הסיסמה שגויים.' : errText(e)); }
     finally { setBusy(false); }
