@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { admin, makeTrialCredentials, trialLink, type CustomerRow } from '../data/api';
 import { Btn, Card, Tag } from '../ui/parts';
+import { OwnerPasswordForm } from './OwnerPassword';
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) : 'עדיין לא נכנס');
 const errHe = (e: unknown) => {
@@ -81,6 +82,8 @@ export function AdminCustomers() {
         <Btn type="submit" className="w-full" disabled={busy || newMaster.length < 8 || master === 'old-server'}>שמור סיסמת על</Btn>
       </form>
 
+      <OwnerPasswordBox />
+
       {list === null && !err && <div className="h-5 w-2/3 rounded bg-card2 animate-pulse" />}
       {list && list.length === 0 && <p className="text-sm text-mute">אין עדיין לקוחות.</p>}
       <ul className="space-y-3">
@@ -151,5 +154,21 @@ export function AdminCustomers() {
       {msg && <p role="status" className="text-sm text-ok">{msg}</p>}
       {err && <p role="alert" className="text-sm text-red-300">{err}</p>}
     </Card>
+  );
+}
+
+/** The owner's own sign-in password (Meni 18.12): change it here; "שכחתי סיסמה" on the admin sign-in screen sends a reset e-mail. */
+function OwnerPasswordBox() {
+  const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState(false);
+  return (
+    <div className="space-y-2 rounded-xl bg-card2 border border-line p-3">
+      <div className="font-bold">סיסמת מנהל (הכניסה שלך)</div>
+      <p className="text-sm text-mute">הסיסמה שאיתה אתה נכנס ב"כניסת מנהל" עם המייל שלך. היא לא סיסמת העל. שכחת אותה? במסך הכניסה יש "שכחתי סיסמה".</p>
+      {saved && <p role="status" className="text-sm text-green-300">סיסמת המנהל עודכנה. מהכניסה הבאה משתמשים בה.</p>}
+      {open
+        ? <OwnerPasswordForm label="שמור סיסמת מנהל" onSaved={() => { setSaved(true); setOpen(false); }} />
+        : <Btn kind="ghost" className="w-full" onClick={() => { setSaved(false); setOpen(true); }}>שנה סיסמת מנהל</Btn>}
+    </div>
   );
 }

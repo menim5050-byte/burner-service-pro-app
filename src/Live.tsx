@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import App, { type AppEnv } from './App';
-import { supabase } from './data/client';
+import { openedFromRecovery, openedWithLinkError, supabase } from './data/client';
 import { askAssistant, claimDevice, isAppOwner, loadCatalog, loadEvents, loadHmi, loadUnits, clearTrialFromUrl, isTrialEmail, myTrialEnd, readTrialFromUrl, savedTrialEnd, saveEvent, saveTrialEnd, sessionEnded, signInCustomer, signOut, signOutHere, trialGate, type DeviceState, type TrialEndLookup } from './data/api';
 import { AdminFieldCases } from './screens/AdminFieldCases';
 import { AdminCustomers } from './screens/AdminCustomers';
@@ -12,6 +12,7 @@ import type { CatalogSnapshot } from './engine';
 import type { HmiCatalog } from './hmi/types';
 import { Login } from './screens/Login';
 import { MasterGate } from './screens/MasterGate';
+import { NewOwnerPassword } from './screens/OwnerPassword';
 import { Btn, Card, Choice } from './ui/parts';
 
 type Load<T> = { s: 'loading' } | { s: 'error'; msg: string } | { s: 'ok'; v: T };
@@ -28,6 +29,7 @@ function Shell({ title, children, onSignOut }: { title: string; children: React.
 }
 
 const TRIAL_UNKNOWN = 'לא הצלחנו לבדוק מול השרת כמה זמן נשאר לניסיון, ולכן הוא לא נפתח. בדוק את החיבור לאינטרנט ופתח את קישור הניסיון שוב.';
+const LINK_EXPIRED = 'הקישור מהמייל לא תקף או שכבר השתמשו בו. במסך "כניסת מנהל" הקלד את המייל ולחץ "שכחתי סיסמה" כדי לקבל קישור חדש.';
 const TRIAL_OVER = 'זמן הניסיון הסתיים. תודה שניסית את העוזר לבקר מבער. לגישה מלאה פנה למני מנשס, 0528280234.';
 
 /** Trial countdown (Meni, 14.12.2026). The server closes the data at the same moment; this strip only shows it and signs out. */
@@ -47,7 +49,11 @@ function TrialBar({ end, onEnd }: { end: Date; onEnd: () => void }) {
 export default function Live() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [device, setDevice] = useState<{ uid: string; s: DeviceState; trialEnd: Date | null } | null>(null);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(openedWithLinkError ? LINK_EXPIRED : '');
+  // Opened from the owner's "forgot password" e-mail: ask for a new password before the app opens (Meni 18.12).
+  const [recovery, setRecovery] = useState(openedFromRecovery);
+  // The "new password" screen is only for the app owner (code-doctor 18.12): checked by the server before it shows.
+  const [recoveryOwner, setRecoveryOwner] = useState(false);
   // A closed trial stays closed on screen even if the sign-out cannot reach the server (no internet): code-doctor review 18.12.
   const [closed, setClosed] = useState('');
   const closedUid = useRef<string | null>(null);
@@ -58,12 +64,12 @@ export default function Live() {
   useEffect(() => {
     if (!supabase) return;
     let alive = true;
-    const { data } = supabase.auth.onAuthStateChange((e, s) => { if (!alive) return; if (e === 'SIGNED_IN' && s?.user.id !== closedUid.current) { closedUid.current = null; setClosed(''); } setSession(s); });
+    const { data } = supabase.auth.onAuthStateChange((e, s) => { if (!alive) return; if (e === 'PASSWORD_RECOVERY') setRecovery(true); if (e === 'SIGNED_IN' && s?.user.id !== closedUid.current) { closedUid.current = null; setClosed(''); } setSession(s); });
     if (trialEntry) clearTrialFromUrl();   // the user name and password are in state now; keep them out of the address bar
     (async () => {
       if (trialEntry) {
         const { data: cur } = await supabase.auth.getSession();
-        if (cur.session && cur.session.user.email !== `${trialEntry.username}@customers.example.com`) await signOut().catch(() => undefined);
+        if (cur.session && cur.session.user.email !== `${trialEntry.username}@customers.example.com`) await signOutHere();
         try { await signInCustomer(trialEntry.username, trialEntry.password); setNotice(''); }
         catch (e) {
           setNotice(/invalid/i.test(String(e)) ? 'הקישור לא תקף, או שזמן הניסיון שלו הסתיים. לגישה פנה למני מנשס, 0528280234.' : 'לא הצלחנו לפתוח את קישור הניסיון. בדוק את החיבור לאינטרנט ופתח את הקישור שוב.');
@@ -76,6 +82,17 @@ export default function Live() {
     return () => { alive = false; data.subscription.unsubscribe(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // A reset link that did not sign anyone in (expired, used twice): drop the "new password" step and say why.
+  useEffect(() => { if (recovery && session === null) { setRecovery(false); setNotice(LINK_EXPIRED); } }, [recovery, session]);
+  useEffect(() => {
+    if (!recovery || !session) return;
+    let alive = true;
+    isAppOwner().then((o) => { if (!alive) return; if (o) setRecoveryOwner(true); else setRecovery(false); }).catch(() => { if (alive) setRecovery(false); });
+    return () => { alive = false; };
+  }, [recovery, session?.user.id]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // An expired link leaves its error in the address bar; remove it so a reload does not show the notice again.
+  useEffect(() => { if (openedWithLinkError) window.history.replaceState(null, '', window.location.pathname + window.location.search); }, []);
 
   // Customer device lock: checked by the server on every entry before the app opens.
   const uid = session?.user.id;
@@ -116,6 +133,8 @@ export default function Live() {
   if (closed) return <Login notice={closed} onSubmit={() => { closedUid.current = null; }} />;
   if (session === undefined) return <Shell title="טוען…"><Card><p className="text-mute">בודק כניסה…</p></Card></Shell>;
   if (!session) return <Login notice={notice} />;
+  if (recovery && !recoveryOwner) return <Shell title="בודק…"><Card><p className="text-mute">בודק את הקישור מהמייל…</p></Card></Shell>;
+  if (recovery) return <NewOwnerPassword onDone={() => { setRecovery(false); setRecoveryOwner(false); }} onSignOut={() => { setRecovery(false); setRecoveryOwner(false); void signOutHere(); }} />;
   if (!device || device.uid !== session.user.id) return <Shell title="בודק מכשיר…"><Card><p className="text-mute">בודק שהכניסה מהטלפון הזה מורשית…</p></Card></Shell>;
   if (device.s === 'needs_master') {
     return <MasterGate onSignOut={() => void signOut()} onDone={(a) => {
