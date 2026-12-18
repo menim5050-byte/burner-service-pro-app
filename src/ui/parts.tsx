@@ -123,6 +123,20 @@ const OWNER_PHONE = '0528280234';
 /** Demo video (demo data only), public with the site: <site>/demo.html plays demo.mp4 full screen. */
 const DEMO_VIDEO = `${import.meta.env.BASE_URL}demo.html`;
 
+/** The "about" text, contact and demo video: in the footer window and on the trial-ended screen. */
+export function AboutContent() {
+  return (
+    <div className="space-y-3">
+      <p className="leading-relaxed">האפליקציה נבנתה על ידי מני מנשס, איש מערכות אנרגיה ותשתיות תעשייתיות עם ניסיון שטח של יותר מ־25 שנה.</p>
+      <p className="leading-relaxed">אני בונה לפי דרישה אפליקציות עזר לטכנאים ולצוותי אחזקה: מדריכי תקלות לבקרים, הוראות כיול צעד אחרי צעד, יומני שטח וסיכומים לטכנאי. הכול בעברית ומבוסס על ספרי היצרן.</p>
+      <p className="leading-relaxed font-bold">יש לכם ציוד שהטכנאים מתקשים איתו? דברו איתי.</p>
+      <a href={DEMO_VIDEO} target="_blank" rel="noopener" className="flex items-center justify-center min-h-12 rounded-xl bg-card2 border border-line font-bold">צפו בסרטון הדגמה (דקה)</a>
+      <a href={`tel:${OWNER_PHONE}`} className="flex items-center justify-center gap-2 min-h-12 rounded-xl bg-accent text-white font-bold">התקשרו: <Ltr>{OWNER_PHONE}</Ltr></a>
+      <p className="text-sm text-mute">© 2026 מני מנשס · כל הזכויות שמורות. ספרי היצרן והתמונות מתוכם שייכים ליצרנים שלהם.</p>
+    </div>
+  );
+}
+
 export function Footer() {
   const [open, setOpen] = useState(false);
   return (
@@ -137,12 +151,7 @@ export function Footer() {
         <div className="fixed inset-0 z-50 bg-black/70 grid place-items-center p-4" role="dialog" aria-label="אודות האפליקציה" onClick={() => setOpen(false)}>
           <div className="max-w-[440px] w-full bg-card border border-line rounded-2xl p-5 text-start text-slate-100 space-y-3" onClick={(e) => e.stopPropagation()}>
             <h2 className="text-xl font-extrabold">אודות</h2>
-            <p className="leading-relaxed">האפליקציה נבנתה על ידי מני מנשס, איש מערכות אנרגיה ותשתיות תעשייתיות עם ניסיון שטח של יותר מ־25 שנה.</p>
-            <p className="leading-relaxed">אני בונה לפי דרישה אפליקציות עזר לטכנאים ולצוותי אחזקה: מדריכי תקלות לבקרים, הוראות כיול צעד אחרי צעד, יומני שטח וסיכומים לטכנאי. הכול בעברית ומבוסס על ספרי היצרן.</p>
-            <p className="leading-relaxed font-bold">יש לכם ציוד שהטכנאים מתקשים איתו? דברו איתי.</p>
-            <a href={DEMO_VIDEO} target="_blank" rel="noopener" className="flex items-center justify-center min-h-12 rounded-xl bg-card2 border border-line font-bold">צפו בסרטון הדגמה (דקה)</a>
-            <a href={`tel:${OWNER_PHONE}`} className="flex items-center justify-center gap-2 min-h-12 rounded-xl bg-accent text-white font-bold">התקשרו: <Ltr>{OWNER_PHONE}</Ltr></a>
-            <p className="text-sm text-mute">© 2026 מני מנשס · כל הזכויות שמורות. ספרי היצרן והתמונות מתוכם שייכים ליצרנים שלהם.</p>
+            <AboutContent />
             <button type="button" onClick={() => setOpen(false)} className="w-full min-h-11 rounded-xl bg-card2 border border-line">סגור</button>
           </div>
         </div>
