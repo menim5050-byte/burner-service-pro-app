@@ -1,9 +1,9 @@
 // Live mode: sign-in → site membership → unit → catalog from Supabase → the same screens as the prototype.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import App, { type AppEnv } from './App';
 import { supabase } from './data/client';
-import { askAssistant, claimDevice, isAppOwner, loadCatalog, loadEvents, loadHmi, loadUnits, myTrialEnd, savedTrialEnd, saveEvent, saveTrialEnd, sessionEnded, signInCustomer, signOut, takeTrialFromUrl, type DeviceState } from './data/api';
+import { askAssistant, claimDevice, isAppOwner, loadCatalog, loadEvents, loadHmi, loadUnits, clearTrialFromUrl, isTrialEmail, myTrialEnd, readTrialFromUrl, savedTrialEnd, saveEvent, saveTrialEnd, sessionEnded, signInCustomer, signOut, signOutHere, trialGate, type DeviceState, type TrialEndLookup } from './data/api';
 import { AdminFieldCases } from './screens/AdminFieldCases';
 import { AdminCustomers } from './screens/AdminCustomers';
 import { loadHmiImages } from './hmi/images';
@@ -26,6 +26,7 @@ function Shell({ title, children, onSignOut }: { title: string; children: React.
   );
 }
 
+const TRIAL_UNKNOWN = 'לא הצלחנו לבדוק מול השרת כמה זמן נשאר לניסיון, ולכן הוא לא נפתח. בדוק את החיבור לאינטרנט ופתח את קישור הניסיון שוב.';
 const TRIAL_OVER = 'זמן הניסיון הסתיים. תודה שניסית את העוזר לבקר מבער. לגישה מלאה פנה למני מנשס, 0528280234.';
 
 /** Trial countdown (Meni, 14.12.2026). The server closes the data at the same moment; this strip only shows it and signs out. */
@@ -46,13 +47,18 @@ export default function Live() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [device, setDevice] = useState<{ uid: string; s: DeviceState; trialEnd: Date | null } | null>(null);
   const [notice, setNotice] = useState('');
+  // A closed trial stays closed on screen even if the sign-out cannot reach the server (no internet): code-doctor review 18.12.
+  const [closed, setClosed] = useState('');
+  const closedUid = useRef<string | null>(null);
+  const closeTrial = (why: string) => { closedUid.current = session?.user.id ?? null; setClosed(why); setDevice(null); void signOutHere(); };
   // A trial link (#trial=...) signs in by itself, after closing any other account on this phone.
-  const [trialEntry, setTrialEntry] = useState(() => takeTrialFromUrl());
+  const [trialEntry, setTrialEntry] = useState(() => readTrialFromUrl());
 
   useEffect(() => {
     if (!supabase) return;
     let alive = true;
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => { if (alive) setSession(s); });
+    const { data } = supabase.auth.onAuthStateChange((e, s) => { if (!alive) return; if (e === 'SIGNED_IN' && s?.user.id !== closedUid.current) { closedUid.current = null; setClosed(''); } setSession(s); });
+    if (trialEntry) clearTrialFromUrl();   // the user name and password are in state now; keep them out of the address bar
     (async () => {
       if (trialEntry) {
         const { data: cur } = await supabase.auth.getSession();
@@ -72,33 +78,44 @@ export default function Live() {
 
   // Customer device lock: checked by the server on every entry before the app opens.
   const uid = session?.user.id;
+  const email = session?.user.email;
   useEffect(() => {
     setDevice(null);
     if (!uid) return;
     let alive = true;
     (async () => {
       const s = await claimDevice();
-      // A trial: the end time comes from the server; offline, the copy kept on this phone decides.
-      let trialEnd: Date | null = null;
-      if (s === 'ok') { trialEnd = await myTrialEnd(); if (trialEnd) saveTrialEnd(uid, trialEnd); }
-      else if (s === 'offline') trialEnd = savedTrialEnd(uid);
       if (!alive) return;
-      if (s === 'trial_expired' || (trialEnd && trialEnd.getTime() <= Date.now())) { setNotice(TRIAL_OVER); void signOut(); return; }
       if (s === 'other_device' || s === 'blocked') {
         setNotice(s === 'blocked' ? 'הגישה של שם המשתמש הזה נחסמה. לפרטים פנה למני מנשס.' : 'שם המשתמש הזה כבר פעיל בטלפון אחר. כל שם משתמש עובד בטלפון אחד. כדי לעבור לטלפון הזה, בקש ממני מנשס לשחרר את המכשיר. שים לב: באייפון, הדפדפן Safari והאפליקציה שהותקנה במסך הבית נחשבים שני מכשירים, וכך גם אחרי ניקוי נתוני הדפדפן.');
         void signOut();
-      } else { setNotice(''); setDevice({ uid, s, trialEnd }); }
+        return;
+      }
+      // A trial: the end time comes from the server (asked twice); if it does not answer, the copy kept on this phone decides.
+      // A trial account with no known end never opens: fail closed (Codex review 14.12).
+      let lookup: TrialEndLookup | null = null;
+      if (s === 'ok') {
+        lookup = await myTrialEnd();
+        if (!lookup.ok) { await new Promise((r) => window.setTimeout(r, 1500)); if (!alive) return; lookup = await myTrialEnd(); }
+        if (lookup.ok && lookup.end) saveTrialEnd(uid, lookup.end);
+      }
+      if (!alive) return;
+      const gate = trialGate(s, lookup, savedTrialEnd(uid), isTrialEmail(email), Date.now());
+      if (gate.kind === 'over') { closeTrial(TRIAL_OVER); return; }
+      if (gate.kind === 'unknown') { closeTrial(TRIAL_UNKNOWN); return; }
+      setNotice(''); setDevice({ uid, s, trialEnd: gate.end });
     })();
     return () => { alive = false; };
   }, [uid]);
 
   if (trialEntry) return <Shell title="פותח גרסת ניסיון…"><Card><p className="text-mute">מכין לך את העוזר לבקר מבער…</p></Card></Shell>;
+  if (closed) return <Login notice={closed} />;
   if (session === undefined) return <Shell title="טוען…"><Card><p className="text-mute">בודק כניסה…</p></Card></Shell>;
   if (!session) return <Login notice={notice} />;
   if (!device || device.uid !== session.user.id) return <Shell title="בודק מכשיר…"><Card><p className="text-mute">בודק שהכניסה מהטלפון הזה מורשית…</p></Card></Shell>;
   // key = user id: a new sign-in starts with empty state, so nothing of the previous user (unit, lists) is ever shown.
   const app = <SignedIn key={session.user.id} session={session} onEnded={(why) => setNotice(why)} />;
-  return device.trialEnd ? <>{<TrialBar end={device.trialEnd} onEnd={() => { setNotice(TRIAL_OVER); void signOut(); }} />}{app}</> : app;
+  return device.trialEnd ? <>{<TrialBar end={device.trialEnd} onEnd={() => closeTrial(TRIAL_OVER)} />}{app}</> : app;
 }
 
 const cachedAt = (iso: string) => new Date(iso).toLocaleString('he-IL');
