@@ -260,15 +260,18 @@ function BlockView({ b, catalog, book, loadImages, onCode, onHome }: {
     const g = book.guides?.find((x) => x.id === gid); const step = g?.steps[n - 1];
     if (!g || !step) return null;
     return (
-      <Card className="space-y-3">
+      <Card className={`space-y-3 ${step.field ? 'border-steam/60' : ''}`}>
         <div className="flex items-center justify-between text-sm"><span className="font-bold">{g.titleHe}</span><span className="text-mute">צעד {n} מתוך {g.steps.length}</span></div>
+        {step.field && <div><Tag tone="steam">מניסיון השטח, לא מהספר</Tag></div>}
         <div className="flex gap-3 items-start">
-          <span className="shrink-0 w-9 h-9 rounded-full bg-accent text-white font-extrabold grid place-items-center">{n}</span>
+          <span className={`shrink-0 w-9 h-9 rounded-full ${step.field ? 'bg-steam' : 'bg-accent'} text-white font-extrabold grid place-items-center`}>{n}</span>
           <p className="text-lg leading-relaxed"><BidiText text={step.he} /></p>
         </div>
         {step.image && loadImages && SHOW_WITH[step.image] && <BookImage id={SHOW_WITH[step.image]!} load={loadImages} />}
         {step.image && loadImages && <BookImage id={step.image} load={loadImages} />}
-        <SourceChip s={{ documentId: g.documentId, section: `§${g.section}`, printedPage: step.page, pdfPage: step.page + (g.pdfPage - g.printedPage), kind: 'code_definition' }} />
+        {step.field
+          ? <p className="text-sm text-mute">ניסיון שטח של מני מהדוד. הספר לא מתאר את הצעד הזה.</p>
+          : <SourceChip s={{ documentId: g.documentId, section: `§${g.section}`, printedPage: step.page, pdfPage: step.page + (g.pdfPage - g.printedPage), kind: 'code_definition' }} />}
       </Card>
     );
   }
