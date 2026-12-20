@@ -112,9 +112,10 @@ function GuideView({ g, load, onClose }: { g: HmiGuide; load?: Loader | undefine
     <div className="space-y-3">
       <div className="flex items-center justify-between text-sm"><span className="font-bold">{g.titleHe}</span><span className="text-mute">צעד {n + 1} מתוך {total}</span></div>
       <div className="h-1.5 rounded-full bg-card2 overflow-hidden"><div className="h-full bg-accent" style={{ width: `${((n + 1) / total) * 100}%` }} /></div>
-      <Card className="space-y-3">
+      <Card className={`space-y-3 ${st.field ? 'border-steam/60' : ''}`}>
+        {st.field && <div><Tag tone="steam">מניסיון השטח, לא מהספר</Tag></div>}
         <div className="flex gap-3 items-start">
-          <span className="shrink-0 w-9 h-9 rounded-full bg-accent text-white font-extrabold grid place-items-center">{n + 1}</span>
+          <span className={`shrink-0 w-9 h-9 rounded-full ${st.field ? 'bg-steam' : 'bg-accent'} text-white font-extrabold grid place-items-center`}>{n + 1}</span>
           <p className="text-lg leading-relaxed"><BidiText text={st.he} /></p>
         </div>
         {st.en && (
@@ -125,8 +126,9 @@ function GuideView({ g, load, onClose }: { g: HmiGuide; load?: Loader | undefine
         )}
         {st.image && load && SHOW_WITH[st.image] && <BookImage id={SHOW_WITH[st.image]!} load={load} />}
         {st.image && load && <BookImage id={st.image} load={load} />}
-        <BookPage page={st.page} />
-        <SourceChip s={src(st.page)} />
+        {st.field
+          ? <p className="text-sm text-mute">ניסיון שטח של מני מהדוד. הספר לא מתאר את הצעד הזה.</p>
+          : <><BookPage page={st.page} /><SourceChip s={src(st.page)} /></>}
       </Card>
       <div className="grid grid-cols-2 gap-2">
         <Btn onClick={() => go(n - 1)} kind="soft">הקודם</Btn>
