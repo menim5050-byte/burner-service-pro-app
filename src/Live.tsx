@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import App, { type AppEnv } from './App';
 import { openedFromRecovery, openedWithLinkError, supabase } from './data/client';
-import { askAssistant, claimDevice, isAppOwner, loadCatalog, loadEvents, loadHmi, loadUnits, clearLinkFromUrl, clearTrialOver, isTrialEmail, markTrialOver, myTrialEnd, readLinkFromUrl, savedTrialEnd, saveEvent, saveTrialEnd, sessionEnded, signInCustomer, signOut, signOutHere, trialGate, trialOverMarked, type DeviceState, type TrialOver, type TrialEndLookup } from './data/api';
+import { askAssistant, claimDevice, isAppOwner, panelFiles, loadCatalog, loadEvents, loadHmi, loadUnits, clearLinkFromUrl, clearTrialOver, isTrialEmail, markTrialOver, myTrialEnd, readLinkFromUrl, savedTrialEnd, saveEvent, saveTrialEnd, sessionEnded, signInCustomer, signOut, signOutHere, trialGate, trialOverMarked, type DeviceState, type TrialOver, type TrialEndLookup } from './data/api';
 import { AdminFieldCases } from './screens/AdminFieldCases';
 import { AdminCustomers } from './screens/AdminCustomers';
 import { loadHmiImages } from './hmi/images';
@@ -209,7 +209,7 @@ function SignedIn({ session, onEnded }: { session: Session; onEnded: (why: strin
     if (!unit || cat.s !== 'ok') return null;
     const { catalog, fromCache } = cat.v;
     return {
-      live: true, catalog, hmi: hmi.hmi, rwf: hmi.rwf, mmt: hmi.mmt, unitTag: unit.tag, siteName: unit.sites?.name, sitePhone: unit.sites?.phone ?? undefined, onSignOut: out, loadHmiImages, ask: askAssistant, admin: owner ? <div className="space-y-4"><AdminCustomers /><AdminFieldCases catalog={catalog} onChanged={reloadCatalog} /></div> : undefined,
+      live: true, catalog, hmi: hmi.hmi, rwf: hmi.rwf, mmt: hmi.mmt, unitTag: unit.tag, siteName: unit.sites?.name, sitePhone: unit.sites?.phone ?? undefined, onSignOut: out, loadHmiImages, ask: askAssistant, panelFiles: owner ? panelFiles(unit.site_id, unit.id) : undefined, admin: owner ? <div className="space-y-4"><AdminCustomers /><AdminFieldCases catalog={catalog} onChanged={reloadCatalog} /></div> : undefined,
       makeProfile: (variant) => unitToProfile(unit, variant),
       saveEvent: (clientRequestId, input, decision) => saveEvent({ clientRequestId, siteId: unit.site_id, unitId: unit.id, input, decision }),
       loadLog: async () => (await loadEvents(unit.id)).map((e) => ({
