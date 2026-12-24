@@ -100,3 +100,10 @@
 
 ## 2026-12-14 – Company branding removed (Meni)
 - Home: C-HAGAY logo removed (file deleted); the unit pill no longer shows the site (company) name or company phone. It now reads "מדריך לתפעול", the unit tag, and "מאת מני 0528280234". The SCHUSTER (boiler maker) logo stays. The site row in the DB keeps its name and phone, they are simply not shown.
+
+## 2026-12-24 – Customers by name + e-mail with a personal link (Meni: "כן בנה")
+- Owner screen: "הוספת לקוח" now takes name + e-mail and gives a personal link (#join=), with WhatsApp / e-mail / copy and a password for manual entry; "קישור חדש" replaces the link and releases the phone. Sign-in accepts e-mail or the old user name.
+- E-mail customers are not asked for the super password (Meni).
+- Migration 20261224000000_customer_email.sql. **Apply it on the live server before publishing the site**, or adding a customer fails.
+- Checked: tsc, vitest, check:book, SQL tests (customers, trials, customer_email) on PGlite, mocked browser test (Edge, 390px), code-doctor review. The browser test has 5 older failing text checks (home screen changed on 14.12), the same on main.
+- Open: apply the migration live; publish; check on a real phone, especially opening the link from WhatsApp on iPhone.

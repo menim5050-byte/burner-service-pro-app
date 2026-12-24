@@ -37,8 +37,26 @@ The product spec is `BURNER_SERVICE_PRO_SPEC.md`. Gate documents live in `docs/`
 ## Tech
 
 - React + TypeScript + Vite + Tailwind CSS. Installable PWA (public/manifest.webmanifest, public/sw.js: caches only this site's own files, page network-first; server data stays in the per-user offline copy). Supabase with RLS on every table.
-- Access (Meni, 7.12.2026): field users enter with ONE shared password, checked by Supabase Auth on the server (shared account `field.technician@example.com`, member of the pilot site as viewer_documenter). The password is never in the code. Customers (Meni, 8.12.2026): each customer has a user name + password, locked to one device (public.customers, claim_device, access_ok inside the RLS helpers); the owner manages them on the ספרות screen (admin_* functions). The old shared account is a customer with an empty user name and no device lock. The owner enters through "כניסת מנהל" (e-mail + password). Still no open-link entry and no password in the bundle.
+- Access (Meni, 7.12.2026): field users enter with ONE shared password, checked by Supabase Auth on the server (shared account `field.technician@example.com`, member of the pilot site as viewer_documenter). The password is never in the code. Customers (Meni, 8.12.2026): each customer has a user name + password, locked to one device (public.customers, claim_device, access_ok inside the RLS helpers); the owner manages them on the ספרות screen (admin_* functions). The old shared account is a customer with an empty user name and no device lock. The owner enters through "כניסת מנהל" (e-mail + password). Still no open-link entry and no password in the bundle. Customers by e-mail (Meni, 24.12.2026): the owner adds name + e-mail and sends a personal link (#join=), no time limit; the same device lock, super password, block and remove apply. No mail is sent by the server: the sign-in address is made from a hash of the e-mail (admin_add_email_customer).
 - Hebrew RTL UI. Wrap codes, units and English terms in LTR.
 - Theme: Dark Industrial – bg #0F172A, cards #1E293B, accent #3B82F6; red for warnings only.
 - Bash only (no PowerShell).
 - Before finishing: `npx tsc -b` with no errors and `npm run build` passes; check mobile (390px) and desktop.
+
+## Platform decision: web app or Android APK (Meni, 22.12.2026)
+
+**This project:** Stays a web app (PWA). Customers may use iPhones, a fix must reach every customer at once, and the device lock already works. Changes are made in this private repository; the public repository only receives the export.
+
+**Rule for all of Meni's apps:** build a native Android APK only if the app must do something a browser cannot: (1) work in the background or with the screen off, (2) use calls, contacts or SMS, or control other apps, (3) keep the camera or microphone running all the time. Otherwise it is a web app (PWA). To reach Google Play, wrap the existing PWA (Bubblewrap / Trusted Web Activity) instead of rewriting it.
+
+**Reminder (mandatory):** if Meni asks to change this decision (web to APK or APK to web), or sounds unsure about it, change nothing yet. First remind him, in short Hebrew, of the recorded decision and of the pros and cons below, then ask him to confirm. Only an explicit confirmation from Meni changes the decision, and this section is then updated with the date.
+
+- **Web app (PWA):** + works on every phone (iPhone too) and on the PC; + a fix reaches all users at once, with no reinstall; + one code base; + can still go to Google Play by wrapping. − no background work or screen-off listening; − no access to calls, contacts or SMS; − camera and microphone only while the app is open.
+- **Native APK:** + background work, calls, contacts, continuous camera or microphone. − a full rewrite in Kotlin; − every fix needs a new build and install; − Android only; − Google developer verification for installs outside the store (global from 2027); − Google Play: a new personal developer account needs a closed test with 12 testers for 14 days (this applies to a wrapped web app too).
+
+## כללי GitHub, אבטחה ו-CI (מני, 22.12.2026)
+
+1. **סנכרון לפני עבודה:** לפני תחילת עבודה או דחיפת שינויים ל-GitHub, בצע `git pull` כדי למשוך עדכונים מ-GitHub (כולל `.gitignore` ו-`.github/workflows/`) ולמנוע התנגשויות. אם יש שינויים מקומיים פתוחים שעלולים להידרס, דווח למני לפני המשיכה.
+2. **שמירה על הגנות אבטחה ו-CI:** לעולם אל תמחק או תחליש חוקי חסימת סודות ב-`.gitignore` (`.env`, `.env.*`, `*.key`, `*.pem`, `secrets.properties`, `google-services.json`, `*credentials*.json`, `secrets/`) ואל תשבית או תסיר קובצי GitHub Actions ב-`.github/workflows/`.
+3. **בדיקה לפני דחיפה:** לפני כל `git push`, הרץ את הבדיקות וה-Build של הפרויקט וודא שהם עוברים (GitHub Actions מריץ אותם אוטומטית על כל push/PR).
+4. **פרויקטים ותיקיות חדשות:** בכל יצירת פרויקט או מאגר חדש (למשל Financial planning או כל תיקייה חדשה), הוסף כבר מהקומיט הראשון `.gitignore` מחוזק להגנה על סודות ומפתחות וכן `.github/workflows/build.yml` לבדיקת Build וטסטים.

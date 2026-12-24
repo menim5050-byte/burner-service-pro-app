@@ -1,13 +1,16 @@
 // Owner only (Meni, 8.12.2026): customers and their passwords. Every action is checked again by the server (app_owners).
-import { useCallback, useEffect, useState } from 'react';
-import { admin, makeTrialCredentials, trialLink, type CustomerRow } from '../data/api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { admin, cleanEmail, emailUsername, joinLink, makeCustomerPassword, makeTrialCredentials, trialLink, type CustomerRow } from '../data/api';
 import { Btn, Card, Tag } from '../ui/parts';
 import { OwnerPasswordForm } from './OwnerPassword';
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) : 'עדיין לא נכנס');
 const errHe = (e: unknown) => {
   const m = String(e);
-  return /already used/i.test(m) ? 'שם המשתמש הזה כבר קיים. בחר שם אחר.'
+  return /email already used/i.test(m) ? 'המייל הזה כבר ברשימה. ללקוח קיים לחץ "קישור חדש".'
+    : /valid email/i.test(m) ? 'המייל לא נראה תקין.'
+    : /admin_add_email_customer/i.test(m) ? 'השרת עדיין לא עודכן להוספה לפי מייל.'
+    : /already used/i.test(m) ? 'שם המשתמש הזה כבר קיים. בחר שם אחר.'
     : /username/i.test(m) ? 'שם משתמש: 2 עד 30 אותיות באנגלית או ספרות, בלי רווחים.'
     : /6 to 72/i.test(m) ? 'הסיסמה צריכה להיות בין 6 ל־72 תווים (בעברית: עד 36 אותיות).'
     : /8 to 72/i.test(m) ? 'סיסמת העל צריכה להיות בין 8 ל־72 תווים (בעברית: עד 36 אותיות).'
@@ -22,7 +25,13 @@ export function AdminCustomers() {
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
-  const [name, setName] = useState(''); const [user, setUser] = useState(''); const [pw, setPw] = useState('');
+  const [name, setName] = useState(''); const [email, setEmail] = useState('');
+  // The personal link just made (shown once: the password is not kept anywhere in readable form).
+  const [invite, setInvite] = useState<{ name: string; email: string; password: string; link: string } | null>(null);
+  const [inviteCopied, setInviteCopied] = useState(false);
+  // The link opens far from the button that made it, so bring it into view (small screens).
+  const inviteBox = useRef<HTMLDivElement>(null);
+  useEffect(() => { inviteBox.current?.scrollIntoView({ block: 'center' }); }, [invite]);
   const [pwFor, setPwFor] = useState<string | null>(null); const [newPw, setNewPw] = useState('');
   const [trialName, setTrialName] = useState(''); const [trialMin, setTrialMin] = useState(10);
   const [link, setLink] = useState(''); const [copied, setCopied] = useState(false);
@@ -57,13 +66,34 @@ export function AdminCustomers() {
     setBusy(true); setErr(''); setMsg('');
     try { await what(); setMsg(done); load(); return true; } catch (e) { setErr(errHe(e)); return false; } finally { setBusy(false); }
   };
-  const addOk = name.trim().length > 0 && /^[a-z0-9][a-z0-9._-]{1,29}$/.test(user.trim().toLowerCase()) && pw.length >= 6;
+  const mail = cleanEmail(email);
+  const addOk = name.trim().length > 0 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail);
+
+  const addByEmail = async () => {
+    const password = makeCustomerPassword();
+    const who = name.trim();
+    setInvite(null); setInviteCopied(false);
+    const username = await emailUsername(mail);
+    const ok = await run(() => admin.addByEmail(who, mail, password), `${who} נוסף. שלח לו את הקישור עכשיו: הוא לא יוצג שוב.`);
+    if (ok) { setInvite({ name: who, email: mail, password, link: joinLink(username, password) }); setName(''); setEmail(''); }
+  };
+  // A new link replaces the password (the old link stops working) and releases the phone, so it also serves a new phone.
+  const newLink = async (c: CustomerRow) => {
+    if (!c.email || !window.confirm(`ליצור קישור חדש ל${c.name}? הקישור והסיסמה הקודמים יפסיקו לעבוד, והכניסה תינעל לטלפון שיפתח את החדש.`)) return;
+    const password = makeCustomerPassword();
+    setInvite(null); setInviteCopied(false);
+    const username = await emailUsername(c.email);
+    const ok = await run(async () => { await admin.setPassword(c.user_id, password); await admin.releaseDevice(c.user_id); }, `נוצר קישור חדש ל${c.name}. שלח אותו עכשיו.`);
+    if (ok) setInvite({ name: c.name, email: c.email, password, link: joinLink(username, password) });
+  };
+  const inviteText = invite ? `שלום ${invite.name}, זה הקישור האישי שלך לעוזר בקר המבער. הוא עובד בטלפון אחד, אל תעביר אותו הלאה:\n${invite.link}\n\nכניסה ידנית, אם צריך:\nמייל: ${invite.email}\nסיסמה: ${invite.password}` : '';
+  const copyInvite = async () => { try { await navigator.clipboard.writeText(inviteText); setInviteCopied(true); } catch { setInviteCopied(false); } };
 
   return (
     <Card className="space-y-4 border border-accent/40">
       <div>
         <div className="font-bold">ניהול · לקוחות וסיסמאות</div>
-        <p className="text-sm text-mute">רק אתה רואה את החלון הזה. לכל לקוח שם משתמש וסיסמה משלו, והסיסמה ננעלת על הטלפון הראשון שנכנס איתה. באייפון, Safari והאפליקציה במסך הבית נחשבים שני מכשירים: אם לקוח נחסם אחרי התקנה, לחץ "שחרר מכשיר". שם משתמש של לקוח שהוסר לא חוזר לשימוש.</p>
+        <p className="text-sm text-mute">רק אתה רואה את החלון הזה. לכל לקוח כניסה משלו, והיא ננעלת על הטלפון הראשון שנכנס איתה. באייפון, Safari והאפליקציה במסך הבית נחשבים שני מכשירים: אם לקוח נחסם אחרי התקנה, לחץ "שחרר מכשיר". לקוח שהוסר אפשר להוסיף שוב לפי המייל.</p>
       </div>
 
       <form className="space-y-2 rounded-xl bg-card2 border border-line p-3" onSubmit={(e) => { e.preventDefault(); if (newMaster.length >= 8 && !busy) void saveMaster(); }}>
@@ -72,7 +102,7 @@ export function AdminCustomers() {
           {master === 'missing' ? 'עדיין לא נקבעה. כל עוד היא לא נקבעה, טלפון חדש של לקוח נפתח בלי אישור שלך. כשתקבע אותה, הסיסמה המשותפת הישנה (שם משתמש ריק) תפסיק לעבוד.'
             : master === 'old-server' ? 'השרת עדיין לא עודכן לסיסמת על. הרץ את קובץ השרת מהמחשב.'
             : master === 'unknown' ? 'בודק מול השרת…'
-            : `פעילה, עודכנה ב־${when(master)}. טלפון חדש של לקוח נפתח רק אחרי שמקלידים אותה. רק אתה יודע אותה: היא נשמרת מוצפנת ולא מוצגת שוב.`}
+            : `פעילה, עודכנה ב־${when(master)}. טלפון חדש של לקוח עם שם משתמש נפתח רק אחרי שמקלידים אותה (לקוחות שנוספו לפי מייל פטורים). רק אתה יודע אותה: היא נשמרת מוצפנת ולא מוצגת שוב.`}
         </p>
         <label className="block text-sm" htmlFor="m-pw">{master === 'missing' ? 'סיסמת על חדשה (לפחות 8 תווים)' : 'החלף לסיסמת על חדשה (לפחות 8 תווים)'}</label>
         <div className="relative">
@@ -92,7 +122,7 @@ export function AdminCustomers() {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="font-bold">{c.name}</div>
-                <div className="text-sm text-mute">שם משתמש: {c.username ? <bdi dir="ltr">{c.username}</bdi> : 'ריק (סיסמה משותפת)'}</div>
+                <div className="text-sm text-mute break-all">{c.email ? <>מייל: <bdi dir="ltr">{c.email}</bdi></> : <>שם משתמש: {c.username ? <bdi dir="ltr">{c.username}</bdi> : 'ריק (סיסמה משותפת)'}</>}</div>
               </div>
               {c.blocked ? <Tag tone="warn">חסום</Tag>
                 : c.trial_minutes ? (c.trial_ends_at && new Date(c.trial_ends_at).getTime() <= Date.now() ? <Tag tone="warn">ניסיון הסתיים</Tag> : <Tag tone="ok">ניסיון · {c.trial_minutes} דק׳</Tag>)
@@ -104,7 +134,9 @@ export function AdminCustomers() {
               {!c.device_lock ? 'בלי נעילה למכשיר (כמה טלפונים)' : c.has_device ? <>נעול לטלפון אחד מאז {when(c.device_bound_at)}</> : 'עדיין לא ננעל לטלפון'}
             </div>
             <div className="flex flex-wrap gap-2">
-              <Btn kind="soft" disabled={busy} onClick={() => { setPwFor(pwFor === c.user_id ? null : c.user_id); setNewPw(''); }}>החלף סיסמה</Btn>
+              {c.email
+                ? <Btn kind="soft" disabled={busy} onClick={() => void newLink(c)}>קישור חדש</Btn>
+                : <Btn kind="soft" disabled={busy} onClick={() => { setPwFor(pwFor === c.user_id ? null : c.user_id); setNewPw(''); }}>החלף סיסמה</Btn>}
               {c.device_lock && c.has_device && <Btn kind="soft" disabled={busy} onClick={() => void run(() => admin.releaseDevice(c.user_id), `המכשיר של ${c.name} שוחרר. הכניסה הבאה תינעל לטלפון שממנו ייכנס.`)}>שחרר מכשיר</Btn>}
               <Btn kind="soft" disabled={busy} onClick={() => void run(() => admin.block(c.user_id, !c.blocked), c.blocked ? `${c.name} שוחרר מחסימה.` : `${c.name} נחסם.`)}>{c.blocked ? 'בטל חסימה' : 'חסום'}</Btn>
               {c.username && <Btn kind="soft" disabled={busy} onClick={() => { if (window.confirm(`להסיר את ${c.name}? הוא לא יוכל להיכנס יותר. רשומות היומן שלו נשמרות.`)) void run(() => admin.remove(c.user_id), `${c.name} הוסר.`); }}>הסר</Btn>}
@@ -119,6 +151,30 @@ export function AdminCustomers() {
           </li>
         ))}
       </ul>
+
+      <form className="space-y-2 border-t border-line pt-3" onSubmit={(e) => { e.preventDefault(); if (addOk && !busy) void addByEmail(); }}>
+        <div className="font-bold">הוספת לקוח</div>
+        <p className="text-sm text-mute">מקלידים שם ומייל, ומקבלים קישור אישי לשליחה. האפליקציה לא שולחת מיילים בעצמה. לקוח שנוסף כך לא מתבקש לסיסמת על: מי שפותח את הקישור ראשון תופס את הגישה.</p>
+        <label className="block text-sm" htmlFor="c-name">שם הלקוח</label>
+        <input id="c-name" value={name} onChange={(e) => setName(e.target.value)} className={input} placeholder="שחר אליסין" />
+        <label className="block text-sm" htmlFor="c-mail">מייל הלקוח</label>
+        <input id="c-mail" type="email" dir="ltr" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} className={`${input} text-left`} placeholder="name@example.com" />
+        <Btn type="submit" className="w-full" disabled={busy || !addOk}>הוסף לקוח וצור קישור</Btn>
+      </form>
+
+      {invite && (
+        <div ref={inviteBox} className="space-y-2 rounded-xl bg-card2 border border-accent/50 p-3">
+          <div className="font-bold">הקישור של {invite.name}</div>
+          <div dir="ltr" className="text-left text-xs break-all select-all">{invite.link}</div>
+          <div className="text-sm text-mute">סיסמה לכניסה ידנית: <bdi dir="ltr" className="select-all">{invite.password}</bdi></div>
+          <p className="text-sm text-steam">אל תפתח את הקישור בטלפון שלך: הוא יינעל אליו.</p>
+          <div className="flex flex-wrap gap-2">
+            <Btn kind="soft" onClick={() => void copyInvite()}>{inviteCopied ? 'הועתק ✓' : 'העתק הודעה'}</Btn>
+            <a href={`https://wa.me/?text=${encodeURIComponent(inviteText)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center h-11 px-4 rounded-xl bg-ok/20 text-ok font-bold">שלח ב־WhatsApp</a>
+            <a href={`mailto:${encodeURIComponent(invite.email).replace('%40', '@')}?subject=${encodeURIComponent('קישור לעוזר בקר המבער')}&body=${encodeURIComponent(inviteText)}`} className="inline-flex items-center h-11 px-4 rounded-xl bg-accent/20 text-accent font-bold">שלח במייל</a>
+          </div>
+        </div>
+      )}
 
       <div className="space-y-2 border-t border-line pt-3">
         <div className="font-bold">קישור ניסיון ללקוח</div>
@@ -139,17 +195,6 @@ export function AdminCustomers() {
           </div>
         )}
       </div>
-
-      <form className="space-y-2 border-t border-line pt-3" onSubmit={(e) => { e.preventDefault(); if (addOk) void run(() => admin.add(name, user, pw), `${name.trim()} נוסף. שלח לו: שם משתמש ${user.trim().toLowerCase()} והסיסמה.`).then((ok) => { if (ok) { setName(''); setUser(''); setPw(''); } }); }}>
-        <div className="font-bold">הוספת לקוח</div>
-        <label className="block text-sm" htmlFor="c-name">שם הלקוח (בעברית)</label>
-        <input id="c-name" value={name} onChange={(e) => setName(e.target.value)} className={input} placeholder="שחר אליסין" />
-        <label className="block text-sm" htmlFor="c-user">שם משתמש (באנגלית, בלי רווחים)</label>
-        <input id="c-user" dir="ltr" autoCapitalize="none" spellCheck={false} value={user} onChange={(e) => setUser(e.target.value)} className={`${input} text-left`} placeholder="shahar" />
-        <label className="block text-sm" htmlFor="c-pw">סיסמה (לפחות 6 תווים)</label>
-        <input id="c-pw" dir="ltr" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} className={`${input} text-left`} />
-        <Btn type="submit" className="w-full" disabled={busy || !addOk}>הוסף לקוח</Btn>
-      </form>
 
       {msg && <p role="status" className="text-sm text-ok">{msg}</p>}
       {err && <p role="alert" className="text-sm text-red-300">{err}</p>}

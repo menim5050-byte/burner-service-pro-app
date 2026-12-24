@@ -56,7 +56,7 @@ export function Login({ notice, onSubmit }: { notice?: string; onSubmit?: () => 
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) void enter(); }}>
           {!admin && (
             <>
-              <label className="block font-bold" htmlFor="user">שם משתמש</label>
+              <label className="block font-bold" htmlFor="user">שם משתמש או מייל</label>
               <input id="user" dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} value={user} onChange={(e) => setUser(e.target.value)}
                 className="w-full h-12 px-3 rounded-xl bg-card2 border border-line outline-none focus:border-accent text-left" />
             </>
@@ -74,7 +74,7 @@ export function Login({ notice, onSubmit }: { notice?: string; onSubmit?: () => 
               className="w-full h-12 pl-20 pr-3 rounded-xl bg-card2 border border-line outline-none focus:border-accent text-left" />
             <button type="button" onClick={() => setShow((v) => !v)} className="absolute left-2 top-1/2 -translate-y-1/2 text-sm text-accent px-2 py-1">{show ? 'הסתר' : 'הצג'}</button>
           </div>
-          {!admin && <p className="text-sm text-mute">את שם המשתמש והסיסמה מקבלים ממני מנשס. הסיסמה עובדת בטלפון אחד בלבד. מי שקיבל רק סיסמה משותפת משאיר את שם המשתמש ריק.</p>}
+          {!admin && <p className="text-sm text-mute">את המייל (או שם המשתמש) והסיסמה מקבלים ממני מנשס. הסיסמה עובדת בטלפון אחד בלבד. מי שקיבל רק סיסמה משותפת משאיר את שם המשתמש ריק.</p>}
           <Btn type="submit" className="w-full" disabled={!ok || busy}>{busy ? 'מתחבר…' : 'כניסה'}</Btn>
         </form>
         {admin && (

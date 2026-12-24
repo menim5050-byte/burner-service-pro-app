@@ -4,5 +4,13 @@ dist/
 .env.*
 *.tsbuildinfo
 !.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*credentials*.json
+*secret*.json
+secrets/
+.secrets/
 __pycache__/
 *.pyc
