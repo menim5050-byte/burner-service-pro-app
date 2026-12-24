@@ -85,7 +85,20 @@ export const customerEmail = (username: string) => {
   const u = username.trim().toLowerCase();
   return u ? `${u}@customers.example.com` : SHARED_LOGIN_EMAIL;
 };
-export const signInCustomer = (username: string, password: string) => signInPassword(customerEmail(username), password);
+/** A customer added by e-mail (Meni, 24.12.2026) signs in under a user name made from that address, so no real
+ *  mailbox is ever used by the sign-in server. Same formula as admin_add_email_customer in the database. */
+/** Lower case, without the invisible direction marks that come with an address pasted from a chat. */
+export const cleanEmail = (email: string) => email.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim().toLowerCase();
+export async function emailUsername(email: string): Promise<string> {
+  const data = new TextEncoder().encode(cleanEmail(email));
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+  return `m-${Array.from(hash.slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+/** The customer types a user name or the e-mail the owner added them with. */
+export async function signInCustomer(username: string, password: string): Promise<void> {
+  const u = username.includes('@') ? await emailUsername(username) : username;
+  await signInPassword(customerEmail(u), password);
+}
 
 /** Random id of this browser, kept until the browser data is cleared. Only its hash is stored on the server. */
 export function deviceToken(): string {
@@ -176,13 +189,41 @@ export function parseTrialHash(hash: string): { username: string; password: stri
   const m = /^#trial=(trial-[0-9a-f]{10})\.([0-9a-f]{32})$/.exec(hash);
   return m ? { username: m[1]!, password: m[2]! } : null;
 }
-export const readTrialFromUrl = () => (typeof location === 'undefined' ? null : parseTrialHash(location.hash));
-/** Removes the trial link from the address bar (called from an effect, after the credentials are in state). */
-export function clearTrialFromUrl(): void {
-  if (/^#trial=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+
+/** Personal customer link (Meni, 24.12.2026): the same idea with no time limit, after '#join='. The server rules are
+ *  unchanged: one phone, the super password if one is set, and block or remove close it.
+ *  The password has no look-alike letters, because the customer may have to type it on an iPhone home-screen app. */
+const LINK_LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';   // 31 letters
+export function makeCustomerPassword(): string {
+  let out = '';
+  while (out.length < 10) {
+    for (const b of crypto.getRandomValues(new Uint8Array(16))) {
+      if (b < 248 && out.length < 10) out += LINK_LETTERS[b % 31];   // 248 = 8 * 31, so every letter is equally likely
+    }
+  }
+  return out;
+}
+export const joinLink = (username: string, password: string) =>
+  `${location.origin}${location.pathname}#join=${username}.${password}`;
+export function parseJoinHash(hash: string): { username: string; password: string } | null {
+  const m = /^#join=(m-[0-9a-f]{24})\.([a-z0-9]{10})$/.exec(hash);
+  return m ? { username: m[1]!, password: m[2]! } : null;
 }
 
-export interface CustomerRow { user_id: string; name: string; username: string; device_lock: boolean; has_device: boolean; device_bound_at: string | null; blocked: boolean; last_sign_in_at: string | null; created_at: string; trial_minutes?: number | null; trial_ends_at?: string | null }
+export type LinkEntry = { kind: 'trial' | 'join'; username: string; password: string };
+export function parseLinkHash(hash: string): LinkEntry | null {
+  const t = parseTrialHash(hash);
+  if (t) return { kind: 'trial', ...t };
+  const j = parseJoinHash(hash);
+  return j ? { kind: 'join', ...j } : null;
+}
+export const readLinkFromUrl = () => (typeof location === 'undefined' ? null : parseLinkHash(location.hash));
+/** Removes the link from the address bar (called from an effect, after the credentials are in state). */
+export function clearLinkFromUrl(): void {
+  if (/^#(trial|join)=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+}
+
+export interface CustomerRow { user_id: string; name: string; username: string; device_lock: boolean; has_device: boolean; device_bound_at: string | null; blocked: boolean; last_sign_in_at: string | null; created_at: string; trial_minutes?: number | null; trial_ends_at?: string | null; email?: string | null }
 const rpc = async <T,>(fn: string, args?: Record<string, unknown>): Promise<T> => {
   const { data, error } = await db().rpc(fn, args);
   if (error) throw new NetError(error.message);
@@ -192,6 +233,7 @@ const rpc = async <T,>(fn: string, args?: Record<string, unknown>): Promise<T> =
 export const admin = {
   list: () => rpc<CustomerRow[]>('admin_list_customers'),
   add: (name: string, username: string, password: string) => rpc<string>('admin_add_customer', { p_name: name, p_username: username, p_password: password }),
+  addByEmail: (name: string, email: string, password: string) => rpc<string>('admin_add_email_customer', { p_name: name, p_email: email, p_password: password }),
   addTrial: (name: string, username: string, password: string, minutes: number) => rpc<string>('admin_add_trial', { p_name: name, p_username: username, p_password: password, p_minutes: minutes }),
   setPassword: (user: string, password: string) => rpc<void>('admin_set_customer_password', { p_user: user, p_password: password }),
   block: (user: string, blocked: boolean) => rpc<void>('admin_block_customer', { p_user: user, p_blocked: blocked }),

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import App, { type AppEnv } from './App';
 import { openedFromRecovery, openedWithLinkError, supabase } from './data/client';
-import { askAssistant, claimDevice, isAppOwner, loadCatalog, loadEvents, loadHmi, loadUnits, clearTrialFromUrl, clearTrialOver, isTrialEmail, markTrialOver, myTrialEnd, readTrialFromUrl, savedTrialEnd, saveEvent, saveTrialEnd, sessionEnded, signInCustomer, signOut, signOutHere, trialGate, trialOverMarked, type DeviceState, type TrialOver, type TrialEndLookup } from './data/api';
+import { askAssistant, claimDevice, isAppOwner, loadCatalog, loadEvents, loadHmi, loadUnits, clearLinkFromUrl, clearTrialOver, isTrialEmail, markTrialOver, myTrialEnd, readLinkFromUrl, savedTrialEnd, saveEvent, saveTrialEnd, sessionEnded, signInCustomer, signOut, signOutHere, trialGate, trialOverMarked, type DeviceState, type TrialOver, type TrialEndLookup } from './data/api';
 import { AdminFieldCases } from './screens/AdminFieldCases';
 import { AdminCustomers } from './screens/AdminCustomers';
 import { loadHmiImages } from './hmi/images';
@@ -63,26 +63,28 @@ export default function Live() {
     if (why === TRIAL_OVER) { markTrialOver(); setTrialOver('over'); }
     void signOutHere();
   };
-  // A trial link (#trial=...) signs in by itself, after closing any other account on this phone.
-  const [trialEntry, setTrialEntry] = useState(() => readTrialFromUrl());
+  // A trial link (#trial=...) or a personal link (#join=...) signs in by itself, after closing any other account on this phone.
+  const [linkEntry, setLinkEntry] = useState(() => readLinkFromUrl());
   // After a trial ends, the "about" window stays on this phone, also after a reload (Meni 18.12). A new trial link starts fresh.
-  const [trialOver, setTrialOver] = useState<TrialOver>(() => (trialEntry ? '' : trialOverMarked()));
+  const [trialOver, setTrialOver] = useState<TrialOver>(() => (linkEntry ? '' : trialOverMarked()));
 
   useEffect(() => {
     if (!supabase) return;
     let alive = true;
     const { data } = supabase.auth.onAuthStateChange((e, s) => { if (!alive) return; if (e === 'PASSWORD_RECOVERY') setRecovery(true); if (e === 'SIGNED_IN' && s?.user.id !== closedUid.current) { closedUid.current = null; setClosed(''); } setSession(s); });
-    if (trialEntry) { clearTrialFromUrl(); clearTrialOver(); }   // the user name and password are in state now; keep them out of the address bar
+    if (linkEntry) { clearLinkFromUrl(); clearTrialOver(); }   // the user name and password are in state now; keep them out of the address bar
     (async () => {
-      if (trialEntry) {
+      if (linkEntry) {
         const { data: cur } = await supabase.auth.getSession();
-        if (cur.session && cur.session.user.email !== `${trialEntry.username}@customers.example.com`) await signOutHere();
-        try { await signInCustomer(trialEntry.username, trialEntry.password); setNotice(''); }
+        if (cur.session && cur.session.user.email !== `${linkEntry.username}@customers.example.com`) await signOutHere();
+        try { await signInCustomer(linkEntry.username, linkEntry.password); setNotice(''); }
         catch (e) {
-          if (/invalid/i.test(String(e))) { markTrialOver('invalid'); if (alive) setTrialOver('invalid'); }
-          else setNotice('לא הצלחנו לפתוח את קישור הניסיון. בדוק את החיבור לאינטרנט ופתח את הקישור שוב.');
+          const invalid = /invalid/i.test(String(e));
+          if (invalid && linkEntry.kind === 'trial') { markTrialOver('invalid'); if (alive) setTrialOver('invalid'); }
+          else if (invalid) setNotice('הקישור כבר לא פעיל. בקש ממני מנשס קישור חדש: 0528280234.');
+          else setNotice('לא הצלחנו לפתוח את הקישור. בדוק את החיבור לאינטרנט ופתח את הקישור שוב.');
         }
-        if (alive) setTrialEntry(null);
+        if (alive) setLinkEntry(null);
       }
       const { data: d } = await supabase.auth.getSession();
       if (alive) setSession(d.session);
@@ -139,7 +141,7 @@ export default function Live() {
     return () => { alive = false; };
   }, [uid]);
 
-  if (trialEntry) return <Shell title="פותח גרסת ניסיון…"><Card><p className="text-mute">מכין לך את העוזר לבקר מבער…</p></Card></Shell>;
+  if (linkEntry) return <Shell title={linkEntry.kind === 'trial' ? 'פותח גרסת ניסיון…' : 'פותח את האפליקציה…'}><Card><p className="text-mute">מכין לך את העוזר לבקר מבער…</p></Card></Shell>;
   // Only over no session (once known) or a trial account: a real account signed in on this phone is never covered by it.
   if (trialOver && (session === null || (session && isTrialEmail(session.user.email)))) {
     return <TrialEnded invalidLink={trialOver === 'invalid'} onLogin={() => { clearTrialOver(); setTrialOver(''); }} />;
