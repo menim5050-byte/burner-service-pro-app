@@ -2,6 +2,7 @@ import { StrictMode, Suspense, lazy, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import Live from './Live';
+import { UpdateBar } from './ui/Update';
 
 // Decided at build time: with Supabase settings the demo (and its bundled content) is dropped from the build.
 const demo = !import.meta.env.VITE_SUPABASE_URL || !import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -17,6 +18,7 @@ const Root = demo
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
     <Suspense fallback={null}><Root /></Suspense>
+    {!demo && import.meta.env.PROD && <UpdateBar />}
   </StrictMode>,
 );
 

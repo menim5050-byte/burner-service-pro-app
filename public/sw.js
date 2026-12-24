@@ -5,15 +5,22 @@
 // - Book pictures, icons, manuals: cached when first used, refreshed in the background.
 const CACHE = 'bsp-shell-v1';
 
+/** Keep a page for opening without signal only after its own files are kept: half a new version would open blank. */
+async function keepPage(res) {
+  const c = await caches.open(CACHE);
+  const html = await res.clone().text();
+  const files = [...html.matchAll(/(?:src|href)="(\.\/assets\/[^"]+)"/g)].map((m) => m[1]);
+  for (const f of new Set(files)) if (!(await c.match(f))) await c.add(f);
+  await c.put('./', res);
+}
+
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(CACHE);
     const res = await fetch('./', { cache: 'no-store' });
     if (!res.ok) return;
-    const html = await res.clone().text();
-    await c.put('./', res);
-    const files = [...html.matchAll(/(?:src|href)="(\.\/assets\/[^"]+)"/g)].map((m) => m[1]);
-    await c.addAll([...new Set(files), './manifest.webmanifest', './icons/icon-192.png']);
+    await keepPage(res);
+    await c.addAll(['./manifest.webmanifest', './icons/icon-192.png']);
   })().catch(() => {}));
   self.skipWaiting();
 });
@@ -34,9 +41,11 @@ self.addEventListener('fetch', (e) => {
   if (req.mode === 'navigate') {
     e.respondWith((async () => {
       try {
-        const res = await fetch(req);
+        // Always ask the server for the page: the browser may otherwise reuse its own copy for 10 minutes (GitHub Pages).
+        // A browser that refuses the option gets the plain request.
+        const res = await fetch(req, { cache: 'no-cache' }).catch(() => fetch(req));
         // Only the app page itself is kept as the offline page (a manual PDF opened in a tab must not replace it).
-        if (res.ok && (res.headers.get('content-type') || '').includes('text/html')) (await caches.open(CACHE)).put('./', res.clone());
+        if (res.ok && (res.headers.get('content-type') || '').includes('text/html')) e.waitUntil(keepPage(res.clone()).catch(() => {}));
         return res;
       } catch {
         return (await caches.match(req)) || (await caches.match('./')) || Response.error();

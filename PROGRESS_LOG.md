@@ -112,3 +112,6 @@
 - Home (owner only): "נתוני הפאנל (USB)". Five places like the five SAVE DATA rows; pick files, preview, save, open, download, delete.
 - Migration 20261224010000_panel_files.sql. **Apply it on the live server before publishing the site**, or the window shows an error.
 - Open: a real sample of each file (columns, units, sampling interval), then graphs and early signs; test with a USB stick on a phone.
+
+## 2026-12-24 – New versions arrive without a new link (Meni)
+- The service worker asks the server for the page every time (GitHub Pages lets the browser reuse it for 10 minutes). A bar "יש גרסה חדשה" appears when a version arrives while the app is open, and every screen has "רענון האפליקציה" at the bottom. No reload by itself: typed text would be lost.

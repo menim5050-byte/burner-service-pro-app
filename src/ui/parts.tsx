@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { SourceRef } from '../engine/types';
 import { isDemoMode } from '../data/client';
+import { RefreshButton } from './Update';
 
 /** Codes, units and English terms always render LTR inside Hebrew text. */
 export function Ltr({ children, className = '' }: { children: ReactNode; className?: string }) {
@@ -147,6 +148,7 @@ export function Footer() {
         <button type="button" onClick={() => setOpen(true)} className="min-h-11 px-3 text-accent font-bold underline underline-offset-2">אודות האפליקציה</button>
         <a href={DEMO_VIDEO} target="_blank" rel="noopener" className="min-h-11 px-3 inline-flex items-center text-accent font-bold underline underline-offset-2">סרטון הדגמה (דקה)</a>
       </div>
+      <RefreshButton />
       {open && (
         <div className="fixed inset-0 z-50 bg-black/70 grid place-items-center p-4" role="dialog" aria-label="אודות האפליקציה" onClick={() => setOpen(false)}>
           <div className="max-w-[440px] w-full bg-card border border-line rounded-2xl p-5 text-start text-slate-100 space-y-3" onClick={(e) => e.stopPropagation()}>
