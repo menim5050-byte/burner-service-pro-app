@@ -6,6 +6,7 @@ import rwfGaps from '../hmi/gaps-rwf.json';
 import mmtGaps from '../hmi/gaps-mmt.json';
 import type { AskAnswer, AskMode } from '../ai/core';
 import type { AskImage } from '../ai/media';
+import type { PanelKind } from '../panel/csv';
 import { supabase } from './client';
 import { rowsToCatalog, rowsToGuides, rowsToHmi, type HmiGuideRow, type ParamRow, type HmiRow, type FaultCodeRow, type FieldCaseRow, type SourceDocRow, type UnitRow } from './mappers';
 
@@ -393,3 +394,46 @@ export const fieldCases = {
   addCheck: (caseId: string, doneOn: string, by: string, check: string, result: string, siteAction: boolean) =>
     must(db().from('field_case_checks').insert({ case_id: caseId, done_on: doneOn, done_by: by, check_he: check, result_he: result, site_action: siteAction })),
 };
+
+/** History files from the boiler panel's USB stick (S2 §3.6). Owner only: the server checks it (RLS). */
+export interface PanelFileRow { id: string; kind: PanelKind; file_name: string; sha256: string; raw_bytes: number; row_count: number; date_from: string | null; date_to: string | null; created_at: string }
+export type NewPanelFile = Omit<PanelFileRow, 'id' | 'created_at'> & { content_gz_b64: string };
+export interface PanelFilesApi {
+  list: () => Promise<PanelFileRow[]>;
+  /** 'exists' = the same file is already stored for this unit. */
+  add: (f: NewPanelFile) => Promise<'saved' | 'exists'>;
+  content: (id: string) => Promise<string>;
+  remove: (id: string) => Promise<void>;
+}
+/** A history file can be a few MB on a weak signal: longer than the 15 s of the other calls. */
+const fileSignal = () => AbortSignal.timeout(120_000);
+export function panelFiles(siteId: string, unitId: string): PanelFilesApi {
+  return {
+    list: async () => {
+      const page = 1000; const all: PanelFileRow[] = [];
+      for (;;) {
+        const { data, error } = await db().from('panel_files').select('id,kind,file_name,sha256,raw_bytes,row_count,date_from,date_to,created_at')
+          .eq('unit_id', unitId).order('created_at', { ascending: false }).order('id').range(all.length, all.length + page - 1);
+        if (error) throw new NetError(error.message);
+        all.push(...(data as PanelFileRow[]));
+        if (data.length < page) return all;
+      }
+    },
+    add: async (f) => {
+      const { error } = await db().from('panel_files').insert({ ...f, site_id: siteId, unit_id: unitId }).abortSignal(fileSignal());
+      if (!error) return 'saved';
+      if (error.code === '23505') return 'exists';
+      throw new NetError(error.message);
+    },
+    content: async (id) => {
+      const { data, error } = await db().from('panel_files').select('content_gz_b64').eq('id', id).abortSignal(fileSignal()).single();
+      if (error) throw new NetError(error.message);
+      return (data as { content_gz_b64: string }).content_gz_b64;
+    },
+    remove: async (id) => {
+      const { data, error } = await db().from('panel_files').delete().eq('id', id).select('id');
+      if (error) throw new NetError(error.message);
+      if (!data.length) throw new NetError('not deleted');
+    },
+  };
+}

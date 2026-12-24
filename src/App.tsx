@@ -12,13 +12,15 @@ import { UnitSheet } from './screens/UnitSheet';
 import { Hmi } from './screens/Hmi';
 import { Ask } from './screens/Ask';
 import { FieldCasesScreen } from './screens/FieldCases';
+import { PanelData } from './screens/PanelData';
+import type { PanelFilesApi } from './data/api';
 import type { AskAnswer, AskMode } from './ai/core';
 import type { AskImage } from './ai/media';
 import { MMT_BOOK, RWF_BOOK } from './hmi/screens';
 import type { HmiCatalog, HmiImage } from './hmi/types';
 import { Btn, Footer } from './ui/parts';
 
-export type Screen = 'home' | 'fault' | 'result' | 'summary' | 'learn' | 'log' | 'sources' | 'hmi' | 'rwf' | 'mmt' | 'ask' | 'cases';
+export type Screen = 'home' | 'fault' | 'result' | 'summary' | 'learn' | 'log' | 'sources' | 'hmi' | 'rwf' | 'mmt' | 'ask' | 'cases' | 'paneldata';
 
 export const emptyInput = (rawText = ''): UserInput => ({
   rawText, displayKind: 'unknown', stage: 'unknown', fieldReports: [], hypotheses: [],
@@ -56,6 +58,8 @@ export interface AppEnv {
   onSignOut?: () => void;
   /** Owner tools (change the shared field password), shown on the literature screen only to an app owner. */
   admin?: ReactNode;
+  /** Owner only: history files from the boiler panel's USB stick. */
+  panelFiles?: PanelFilesApi | undefined;
   /** Live only: AI assistant pilot (server function "ask"). */
   ask?: (topic: AskMode, question: string, images?: AskImage[]) => Promise<AskAnswer>;
   /** Live only: book screenshots for a page range. */
@@ -118,7 +122,7 @@ export default function App({ env }: { env: AppEnv }) {
       {screen === 'home' && (
         <Home unitTag={env.unitTag} unitLabel={unitLabel} onUnit={() => setUnitOpen(true)} onFault={() => startFault()} onLearn={() => go('learn')}
           onSearch={homeSearch} recent={log.slice(0, 3)} onLog={() => go('log')} onHmi={() => go('hmi')} onRwf={() => go('rwf')} onMmt={env.mmt ? () => go('mmt') : undefined} onAsk={env.ask ? () => { setAskQ(''); go('ask'); } : undefined}
-          onCases={env.catalog.fieldCases ? () => go('cases') : undefined} />
+          onCases={env.catalog.fieldCases ? () => go('cases') : undefined} onPanelData={env.panelFiles ? () => go('paneldata') : undefined} />
       )}
       {screen === 'fault' && (
         <FaultFlow input={input} setInput={setInput} onBack={back} onDone={() => go('result')} />
@@ -138,6 +142,7 @@ export default function App({ env }: { env: AppEnv }) {
         <Ask key={askQ} ask={env.ask} catalog={env.catalog} books={{ mmt: env.mmt ?? EMPTY, hmi: env.hmi, rwf: env.rwf ?? EMPTY }} loadImages={env.loadHmiImages} onBack={back} onCode={searchNow} onHome={home} initialQuestion={askQ} />
       )}
       {screen === 'cases' && <FieldCasesScreen catalog={env.catalog} onBack={back} />}
+      {screen === 'paneldata' && env.panelFiles && <PanelData api={env.panelFiles} unitTag={env.unitTag} onBack={back} />}
       {screen === 'sources' && env.admin && <div className="px-4 pt-2">{env.admin}</div>}
       {screen === 'sources' && env.onSignOut && (
         <div className="px-4 pt-2"><Btn kind="ghost" className="w-full" onClick={env.onSignOut}>יציאה מהחשבון</Btn></div>

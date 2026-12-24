@@ -107,3 +107,8 @@
 - Migration 20261224000000_customer_email.sql. **Apply it on the live server before publishing the site**, or adding a customer fails.
 - Checked: tsc, vitest, check:book, SQL tests (customers, trials, customer_email) on PGlite, mocked browser test (Edge, 390px), code-doctor review. The browser test has 5 older failing text checks (home screen changed on 14.12), the same on main.
 - Open: apply the migration live; publish; check on a real phone, especially opening the link from WhatsApp on iPhone.
+
+## 2026-12-24 – Window for the panel's USB history files (Meni: "צור באפליקציה חלון חיבור USB DATA BACKUP SAVE DATA")
+- Home (owner only): "נתוני הפאנל (USB)". Five places like the five SAVE DATA rows; pick files, preview, save, open, download, delete.
+- Migration 20261224010000_panel_files.sql. **Apply it on the live server before publishing the site**, or the window shows an error.
+- Open: a real sample of each file (columns, units, sampling interval), then graphs and early signs; test with a USB stick on a phone.

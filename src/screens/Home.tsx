@@ -3,9 +3,9 @@ import { DemoBanner, Ltr, SafetyNote } from '../ui/parts';
 import type { LogEntry } from './Log';
 import { STATE_HE } from './Result';
 
-export function Home({ unitTag = 'DEMO-UNIT-01', onUnit, onFault, onLearn, onSearch, recent, onLog, onHmi, onRwf, onMmt, onAsk, onCases }: {
+export function Home({ unitTag = 'DEMO-UNIT-01', onUnit, onFault, onLearn, onSearch, recent, onLog, onHmi, onRwf, onMmt, onAsk, onCases, onPanelData }: {
   unitTag?: string; unitLabel: string; onUnit: () => void; onFault: () => void; onLearn: () => void;
-  onSearch: (q: string) => void; recent: LogEntry[]; onLog: () => void; onHmi: () => void; onRwf?: () => void; onMmt?: (() => void) | undefined; onAsk?: (() => void) | undefined; onCases?: (() => void) | undefined;
+  onSearch: (q: string) => void; recent: LogEntry[]; onLog: () => void; onHmi: () => void; onRwf?: () => void; onMmt?: (() => void) | undefined; onAsk?: (() => void) | undefined; onCases?: (() => void) | undefined; onPanelData?: (() => void) | undefined;
 }) {
   const [q, setQ] = useState('');
   return (
@@ -97,6 +97,18 @@ export function Home({ unitTag = 'DEMO-UNIT-01', onUnit, onFault, onLearn, onSea
             </div>
           </div>
         </button>
+
+        {onPanelData && (
+          <button onClick={onPanelData} className="w-full text-start rounded-2xl px-4 py-3 bg-card border border-line hover:border-accent flex items-center gap-3">
+            <div className="h-11 w-11 rounded-xl bg-accent/15 grid place-items-center text-accent shrink-0">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M8 3h8v6H8zM6 9h12v8a4 4 0 01-4 4h-4a4 4 0 01-4-4zM12 12v5M9.5 14.5L12 17l2.5-2.5" /></svg>
+            </div>
+            <div>
+              <div className="font-extrabold">נתוני הפאנל <span dir="ltr">(USB)</span></div>
+              <div className="text-sm text-slate-300">העברת ההיסטוריה של הדוד מהפאנל לאפליקציה. רק אתה רואה</div>
+            </div>
+          </button>
+        )}
 
         {onRwf && (
           <button onClick={onRwf} className="w-full text-start rounded-3xl p-5 bg-card border border-line hover:border-accent">
