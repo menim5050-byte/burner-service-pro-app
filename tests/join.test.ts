@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emailUsername, makeCustomerPassword, parseJoinHash, parseLinkHash } from '../src/data/api';
+import { emailUsername, isOwnerEmail, makeCustomerPassword, parseJoinHash, parseLinkHash } from '../src/data/api';
 
 // Personal customer link and e-mail sign-in (Meni, 24.12.2026).
 describe('e-mail to user name', () => {
@@ -7,6 +7,13 @@ describe('e-mail to user name', () => {
     const expected = 'm-5b1b3d63023636fb9e28722c';   // sha-256 of the lower-case address, first 24 hex
     expect(await emailUsername('  David@Example.org ')).toBe(expected);
     expect(expected).toMatch(/^[a-z0-9][a-z0-9._-]{1,29}$/);   // allowed by customers.username
+  });
+});
+
+describe('owner phone', () => {
+  it('only the real address of the owner counts as the owner', () => {
+    expect(isOwnerEmail('owner@example.org')).toBe(true);
+    for (const e of [`m-${'a1'.repeat(12)}@customers.example.com`, 'trial-0123456789@customers.example.com', 'field.technician@example.com', '', null, undefined]) expect(isOwnerEmail(e)).toBe(false);
   });
 });
 
