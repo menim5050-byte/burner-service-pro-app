@@ -95,6 +95,9 @@ export async function emailUsername(email: string): Promise<string> {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
   return `m-${Array.from(hash.slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
+/** True for the owner's own account: customers, trials and the old shared account all sign in with made-up addresses.
+ *  Used when a customer link is opened on the owner's phone (Meni, 27.12.2026). */
+export const isOwnerEmail = (email: string | null | undefined) => !!email && email !== SHARED_LOGIN_EMAIL && !email.endsWith('@customers.example.com');
 /** The customer types a user name or the e-mail the owner added them with. */
 export async function signInCustomer(username: string, password: string): Promise<void> {
   const u = username.includes('@') ? await emailUsername(username) : username;

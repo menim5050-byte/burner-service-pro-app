@@ -1,9 +1,9 @@
 // Live mode: sign-in → site membership → unit → catalog from Supabase → the same screens as the prototype.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Session } from '@supabase/supabase-js';
+import { isAuthRetryableFetchError, type Session } from '@supabase/supabase-js';
 import App, { type AppEnv } from './App';
 import { openedFromRecovery, openedWithLinkError, supabase } from './data/client';
-import { askAssistant, claimDevice, isAppOwner, panelFiles, loadCatalog, loadEvents, loadHmi, loadUnits, clearLinkFromUrl, clearTrialOver, isTrialEmail, markTrialOver, myTrialEnd, readLinkFromUrl, savedTrialEnd, saveEvent, saveTrialEnd, sessionEnded, signInCustomer, signOut, signOutHere, trialGate, trialOverMarked, type DeviceState, type TrialOver, type TrialEndLookup } from './data/api';
+import { askAssistant, claimDevice, isAppOwner, isOwnerEmail, panelFiles, loadCatalog, loadEvents, loadHmi, loadUnits, clearLinkFromUrl, clearTrialOver, isTrialEmail, markTrialOver, myTrialEnd, readLinkFromUrl, savedTrialEnd, saveEvent, saveTrialEnd, sessionEnded, signInCustomer, signOut, signOutHere, trialGate, trialOverMarked, type DeviceState, type TrialOver, type TrialEndLookup } from './data/api';
 import { AdminFieldCases } from './screens/AdminFieldCases';
 import { AdminCustomers } from './screens/AdminCustomers';
 import { loadHmiImages } from './hmi/images';
@@ -31,6 +31,7 @@ function Shell({ title, children, onSignOut }: { title: string; children: React.
 
 const TRIAL_UNKNOWN = 'לא הצלחנו לבדוק מול השרת כמה זמן נשאר לניסיון, ולכן הוא לא נפתח. בדוק את החיבור לאינטרנט ופתח את קישור הניסיון שוב.';
 const LINK_EXPIRED = 'הקישור מהמייל לא תקף או שכבר השתמשו בו. במסך "כניסת מנהל" הקלד את המייל ולחץ "שכחתי סיסמה" כדי לקבל קישור חדש.';
+const LINK_NO_SIGNAL = 'לא הצלחנו לפתוח את הקישור. בדוק את החיבור לאינטרנט ופתח את הקישור שוב.';
 const TRIAL_OVER = 'זמן הניסיון הסתיים. תודה שניסית את העוזר לבקר מבער. לגישה מלאה פנה למני מנשס, 0528280234.';
 
 /** Trial countdown (Meni, 14.12.2026). The server closes the data at the same moment; this strip only shows it and signs out. */
@@ -65,6 +66,8 @@ export default function Live() {
   };
   // A trial link (#trial=...) or a personal link (#join=...) signs in by itself, after closing any other account on this phone.
   const [linkEntry, setLinkEntry] = useState(() => readLinkFromUrl());
+  // A customer link opened on the owner's phone is not used: it would lock the customer out and sign the owner out (Meni 27.12).
+  const [ownerOpenedLink, setOwnerOpenedLink] = useState(false);
   // After a trial ends, the "about" window stays on this phone, also after a reload (Meni 18.12). A new trial link starts fresh.
   const [trialOver, setTrialOver] = useState<TrialOver>(() => (linkEntry ? '' : trialOverMarked()));
 
@@ -75,14 +78,23 @@ export default function Live() {
     if (linkEntry) { clearLinkFromUrl(); clearTrialOver(); }   // the user name and password are in state now; keep them out of the address bar
     (async () => {
       if (linkEntry) {
-        const { data: cur } = await supabase.auth.getSession();
+        const { data: cur, error: curErr } = await supabase.auth.getSession();
+        // No signal while renewing a saved sign-in: whose phone this is stays unknown, so the link is not used.
+        if (curErr && isAuthRetryableFetchError(curErr)) {
+          if (alive) { setNotice(LINK_NO_SIGNAL); setSession(null); setLinkEntry(null); }
+          return;
+        }
+        if (isOwnerEmail(cur.session?.user.email)) {
+          if (alive) { setOwnerOpenedLink(true); setSession(cur.session); setLinkEntry(null); }
+          return;
+        }
         if (cur.session && cur.session.user.email !== `${linkEntry.username}@customers.example.com`) await signOutHere();
         try { await signInCustomer(linkEntry.username, linkEntry.password); setNotice(''); }
         catch (e) {
           const invalid = /invalid/i.test(String(e));
           if (invalid && linkEntry.kind === 'trial') { markTrialOver('invalid'); if (alive) setTrialOver('invalid'); }
           else if (invalid) setNotice('הקישור כבר לא פעיל. בקש ממני מנשס קישור חדש: 0528280234.');
-          else setNotice('לא הצלחנו לפתוח את הקישור. בדוק את החיבור לאינטרנט ופתח את הקישור שוב.');
+          else setNotice(LINK_NO_SIGNAL);
         }
         if (alive) setLinkEntry(null);
       }
@@ -142,6 +154,18 @@ export default function Live() {
   }, [uid]);
 
   if (linkEntry) return <Shell title={linkEntry.kind === 'trial' ? 'פותח גרסת ניסיון…' : 'פותח את האפליקציה…'}><Card><p className="text-mute">מכין לך את העוזר לבקר מבער…</p></Card></Shell>;
+  if (ownerOpenedLink) {
+    return (
+      <Shell title="הקישור הזה מיועד ללקוח">
+        <Card className="space-y-3 border border-steam/40">
+          <p role="alert" className="text-steam font-bold">הקישור לא הופעל בטלפון הזה.</p>
+          <p>הטלפון הזה מחובר כמנהל. אם הקישור היה נפתח כאן, הגישה של הלקוח הייתה ננעלת על הטלפון שלך והוא לא היה יכול להיכנס.</p>
+          <p className="text-sm text-mute">שלח את הקישור ללקוח, ושהוא יפתח אותו בטלפון שלו.</p>
+          <Btn className="w-full" onClick={() => setOwnerOpenedLink(false)}>המשך כמנהל</Btn>
+        </Card>
+      </Shell>
+    );
+  }
   // Only over no session (once known) or a trial account: a real account signed in on this phone is never covered by it.
   if (trialOver && (session === null || (session && isTrialEmail(session.user.email)))) {
     return <TrialEnded invalidLink={trialOver === 'invalid'} onLogin={() => { clearTrialOver(); setTrialOver(''); }} />;
