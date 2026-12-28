@@ -63,7 +63,7 @@ self.addEventListener('fetch', (e) => {
     })());
     return;
   }
-  if (/\/(hmi-images|icons|manuals)\//.test(url.pathname) || url.pathname.endsWith('.webmanifest')) {
+  if (/\/(hmi-images|lamtec-images|icons|manuals)\//.test(url.pathname) || url.pathname.endsWith('.webmanifest')) {
     e.respondWith((async () => {
       const c = await caches.open(CACHE);
       const hit = await c.match(req);
