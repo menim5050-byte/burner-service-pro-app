@@ -122,6 +122,11 @@
 - Checked: independent review agent (2 fixes applied), book-sync tests 7 and 8, mocked browser test at 390px.
 - Server: supabase/seed_params.sql must run on the live project (data only, no schema change). The client works without it and lists only the parameters the server has.
 
+## 2026-12-28 – "הצג פרמטר" button and the full parameter list (Meni typed 172 and found no button)
+- Button next to the field (Enter works too) opens the exact card. A number that is not there says "חסר בספר", offers numbers one digit away (172: 772) and the fault code with that number.
+- 120 parameters: every parameter the LAMTEC book explains or names with an explanation. New figures: p.43, 7-6, 7-8, 9-1, 9-2. Book contradictions shown as our own notes (802, 824, 897, 901/902/917/918, 32-46, 708-712).
+- Checked: two rounds of an independent book-review agent (all must-fix items applied), code review, all tests, mocked browser test at 390px.
+
 ## 2026-12-28 – Reading aloud (Meni: a button that says everything written on the screen)
 - Bottom bar on every screen: "הקראה". The phone's own voice reads the open screen from the top, part by part, marks the part being read, with pause, previous/next part and three speeds. No server, no cost.
 - Read: all open Hebrew text, warnings and labels ("לא מהספר"), and the book page as "מקור: ספר LAMTEC, עמוד N" (the name of the book). Not read: closed windows, the book's original English/Italian next to a translation, buttons, picture help lines, the customer list, USB tables.

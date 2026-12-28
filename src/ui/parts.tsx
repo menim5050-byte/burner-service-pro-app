@@ -102,8 +102,8 @@ export function SourceChip({ s }: { s: SourceRef }) {
   );
 }
 
-export function Accordion({ title, children }: { title: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function Accordion({ title, children, defaultOpen = false }: { title: string; children: ReactNode; defaultOpen?: boolean | undefined }) {
+  const [open, setOpen] = useState(defaultOpen);
   return (
     <div className="border border-line rounded-2xl overflow-hidden">
       <button data-noread={!open && title.startsWith('הנוסח בספר') ? true : undefined} onClick={() => setOpen(!open)} aria-expanded={open}
