@@ -25,9 +25,12 @@ const NOT_IN_BOOK: [string, string][] = [['794', 'Ext. output limit'], ['795', '
 /** "P783", "p 783", "פרמטר 783": a parameter, not a display code (791 to 793 exist as both). */
 export const isParamQuery = (raw: string) => /^\s*(?:p|פרמטר)\s*\.?\s*\d{1,3}\s*$/i.test(raw);
 
+/** The number, when only a number was typed ("783", "P783"); a name with a digit ("נקודת עבודה 1") is searched as words. */
+const paramNumber = (q: string) => /^\s*(?:p|פרמטר)?\s*\.?\s*(\d+)\s*$/i.exec(q)?.[1];
+
 /** By number when a number was typed, otherwise by words of the name (Hebrew or English). */
 export function searchParams(params: BookParam[], q: string): BookParam[] {
-  const digits = q.match(/\d+/)?.[0];
+  const digits = paramNumber(q);
   if (digits) return params.filter((p) => p.no.startsWith(digits));
   const ws = q.toLowerCase().split(/\s+/).filter(Boolean);
   return params.filter((p) => { const hay = `${p.book?.titleHe ?? ''} ${p.book?.titleEn ?? ''} ${p.book?.he ?? ''}`.toLowerCase(); return ws.every((w) => hay.includes(w)); });
@@ -64,7 +67,7 @@ export function ParamCard({ p }: { p: BookParam }) {
       <ul className="space-y-2">
         {b.he.split(/\r?\n/).map((l, i) => <li key={i} className="leading-relaxed">{isolateLatin(l)}</li>)}
       </ul>
-      {p.no === '787' && <p className="text-steam">הערה שלנו, לא מהספר: בשורת הערך 0 כתוב בספר <Ltr>"maintenance mode on"</Ltr>, אבל בעמוד <Ltr>99</Ltr> כתוב להחזיר ל־0 בסיום הכיוון. הכוונה היא כנראה ש־0 הוא עבודה רגילה.</p>}
+      {p.no === '787' && <p className="text-steam">הערה שלנו, לא מהספר: בשורת הערך 0 כתוב בספר <Ltr>"maintenance mode on"</Ltr>, אבל בעמוד <Ltr>99</Ltr> כתוב להחזיר ל־0 בסיום הכיוון. הספר לא מיישב את הסתירה, ולכן צריך לברר את המשמעות עם שירות מורשה.</p>}
       {p.no === '779' && <p className="text-steam">הערה שלנו, לא מהספר: בעמוד <Ltr>151</Ltr> כתוב 4 שניות, ובמקרא בעמוד <Ltr>104</Ltr> כתוב 5 שניות (עם מבער הצתה). הספר לא מסביר את ההבדל.</p>}
       {p.no === '780' && <p className="text-steam">הערה שלנו, לא מהספר: בעמוד <Ltr>151</Ltr> כתוב 3 שניות לגז, ובמקרא בעמוד <Ltr>104</Ltr> כתוב 4 שניות בלי לציין דלק. הספר לא מסביר את ההבדל.</p>}
       <SourceChip s={b.source} />
@@ -81,8 +84,8 @@ export function ParamCard({ p }: { p: BookParam }) {
 export function ParamsScreen({ params, initialQuery, onBack }: { params: BookParam[]; initialQuery: string; onBack: () => void }) {
   const [q, setQ] = useState(initialQuery);
   const hits = searchParams(params, q);
-  const digits = q.match(/\d+/)?.[0] ?? '';
-  const gaps = NOT_IN_BOOK.filter(([no]) => (q.trim() ? digits !== '' && no.startsWith(digits) : true));
+  const digits = paramNumber(q);
+  const gaps = NOT_IN_BOOK.filter(([no, name]) => !q.trim() || (digits ? no.startsWith(digits) : name.toLowerCase().includes(q.trim().toLowerCase())));
   return (
     <div className="enter">
       <TopBar title="פרמטרים של בקר הלהבה" onBack={onBack} />
