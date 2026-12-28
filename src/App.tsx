@@ -12,6 +12,7 @@ import { UnitSheet } from './screens/UnitSheet';
 import { Hmi } from './screens/Hmi';
 import { Ask } from './screens/Ask';
 import { FieldCasesScreen } from './screens/FieldCases';
+import { ParamsScreen, isParamQuery } from './screens/Params';
 import { PanelData } from './screens/PanelData';
 import type { PanelFilesApi } from './data/api';
 import type { AskAnswer, AskMode } from './ai/core';
@@ -20,7 +21,7 @@ import { MMT_BOOK, RWF_BOOK } from './hmi/screens';
 import type { HmiCatalog, HmiImage } from './hmi/types';
 import { Btn, Footer } from './ui/parts';
 
-export type Screen = 'home' | 'fault' | 'result' | 'summary' | 'learn' | 'log' | 'sources' | 'hmi' | 'rwf' | 'mmt' | 'ask' | 'cases' | 'paneldata';
+export type Screen = 'home' | 'fault' | 'result' | 'summary' | 'learn' | 'log' | 'sources' | 'hmi' | 'rwf' | 'mmt' | 'ask' | 'cases' | 'paneldata' | 'params';
 
 export const emptyInput = (rawText = ''): UserInput => ({
   rawText, displayKind: 'unknown', stage: 'unknown', fieldReports: [], hypotheses: [],
@@ -97,7 +98,11 @@ export default function App({ env }: { env: AppEnv }) {
   const startFault = (raw = '') => { setInput(emptyInput(raw)); go('fault'); };
   const searchNow = (raw: string) => { setInput(emptyInput(raw)); go('result'); };
   const [askQ, setAskQ] = useState('');
-  const homeSearch = (raw: string) => { if (env.ask && isFreeQuestion(raw)) { setAskQ(raw.trim()); go('ask'); } else searchNow(raw); };
+  const [paramQ, setParamQ] = useState('');
+  const homeSearch = (raw: string) => {
+    if (env.catalog.params && isParamQuery(raw)) { setParamQ(raw.replace(/\D/g, '')); go('params'); return; }
+    if (env.ask && isFreeQuestion(raw)) { setAskQ(raw.trim()); go('ask'); } else searchNow(raw);
+  };
 
   const save = async (requestId: string) => {
     if (env.saveEvent) { await env.saveEvent(requestId, input, decision); refreshLog(); return; }
@@ -122,7 +127,7 @@ export default function App({ env }: { env: AppEnv }) {
       {screen === 'home' && (
         <Home unitTag={env.unitTag} unitLabel={unitLabel} onUnit={() => setUnitOpen(true)} onFault={() => startFault()} onLearn={() => go('learn')}
           onSearch={homeSearch} recent={log.slice(0, 3)} onLog={() => go('log')} onHmi={() => go('hmi')} onRwf={() => go('rwf')} onMmt={env.mmt ? () => go('mmt') : undefined} onAsk={env.ask ? () => { setAskQ(''); go('ask'); } : undefined}
-          onCases={env.catalog.fieldCases ? () => go('cases') : undefined} onPanelData={env.panelFiles ? () => go('paneldata') : undefined} />
+          onCases={env.catalog.fieldCases ? () => go('cases') : undefined} onParams={env.catalog.params ? () => { setParamQ(''); go('params'); } : undefined} onPanelData={env.panelFiles ? () => go('paneldata') : undefined} />
       )}
       {screen === 'fault' && (
         <FaultFlow input={input} setInput={setInput} onBack={back} onDone={() => go('result')} />
@@ -142,6 +147,7 @@ export default function App({ env }: { env: AppEnv }) {
         <Ask key={askQ} ask={env.ask} catalog={env.catalog} books={{ mmt: env.mmt ?? EMPTY, hmi: env.hmi, rwf: env.rwf ?? EMPTY }} loadImages={env.loadHmiImages} onBack={back} onCode={searchNow} onHome={home} initialQuestion={askQ} />
       )}
       {screen === 'cases' && <FieldCasesScreen catalog={env.catalog} onBack={back} />}
+      {screen === 'params' && <ParamsScreen params={env.catalog.params ?? []} initialQuery={paramQ} onBack={back} />}
       {screen === 'paneldata' && env.panelFiles && <PanelData api={env.panelFiles} unitTag={env.unitTag} onBack={back} />}
       {screen === 'sources' && env.admin && <div className="px-4 pt-2">{env.admin}</div>}
       {screen === 'sources' && env.onSignOut && (

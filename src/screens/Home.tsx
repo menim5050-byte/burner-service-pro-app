@@ -3,9 +3,9 @@ import { DemoBanner, Ltr, SafetyNote } from '../ui/parts';
 import type { LogEntry } from './Log';
 import { STATE_HE } from './Result';
 
-export function Home({ unitTag = 'DEMO-UNIT-01', onUnit, onFault, onLearn, onSearch, recent, onLog, onHmi, onRwf, onMmt, onAsk, onCases, onPanelData }: {
+export function Home({ unitTag = 'DEMO-UNIT-01', onUnit, onFault, onLearn, onSearch, recent, onLog, onHmi, onRwf, onMmt, onAsk, onCases, onParams, onPanelData }: {
   unitTag?: string; unitLabel: string; onUnit: () => void; onFault: () => void; onLearn: () => void;
-  onSearch: (q: string) => void; recent: LogEntry[]; onLog: () => void; onHmi: () => void; onRwf?: () => void; onMmt?: (() => void) | undefined; onAsk?: (() => void) | undefined; onCases?: (() => void) | undefined; onPanelData?: (() => void) | undefined;
+  onSearch: (q: string) => void; recent: LogEntry[]; onLog: () => void; onHmi: () => void; onRwf?: () => void; onMmt?: (() => void) | undefined; onAsk?: (() => void) | undefined; onCases?: (() => void) | undefined; onParams?: (() => void) | undefined; onPanelData?: (() => void) | undefined;
 }) {
   const [q, setQ] = useState('');
   return (
@@ -61,6 +61,18 @@ export function Home({ unitTag = 'DEMO-UNIT-01', onUnit, onFault, onLearn, onSea
             </div>
           </div>
         </button>
+
+        {onParams && (
+          <button onClick={onParams} className="w-full text-start rounded-2xl px-4 py-3 bg-card border border-line hover:border-accent flex items-center gap-3">
+            <div className="h-11 w-11 rounded-xl bg-accent/15 grid place-items-center text-accent shrink-0">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg>
+            </div>
+            <div>
+              <div className="font-extrabold">פרמטרים של בקר הלהבה</div>
+              <div className="text-sm text-slate-300">מה אומר כל מספר בתוכנת הטכנאי, לפי הספר</div>
+            </div>
+          </button>
+        )}
 
         {onCases && (
           <button onClick={onCases} className="w-full text-start rounded-2xl px-4 py-3 bg-card border border-line hover:border-accent flex items-center gap-3">

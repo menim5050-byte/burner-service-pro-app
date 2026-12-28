@@ -115,3 +115,9 @@
 
 ## 2026-12-24 – New versions arrive without a new link (Meni)
 - The service worker asks the server for the page every time (GitHub Pages lets the browser reuse it for 10 minutes). A bar "יש גרסה חדשה" appears when a version arrives while the app is open, and every screen has "רענון האפליקציה" at the bottom. No reload by itself: typed text would be lost.
+
+## 2026-12-28 – LAMTEC parameters screen (Meni: photos of the technician's PC software, 775 to 801)
+- Home: "פרמטרים של בקר הלהבה" (and a "P783" search). 28 parameters from S3 with page, book English and the figure of their topic (public/lamtec-images). 794 and 795 are not in the book and are shown as a gap. No min/max/default = the book has no table row; the screen says so.
+- Book contradictions shown as our own note: 787 (value 0), 779 and 780 (p.151 against the p.104 key).
+- Checked: independent review agent (2 fixes applied), book-sync tests 7 and 8, mocked browser test at 390px.
+- Server: supabase/seed_params.sql must run on the live project (data only, no schema change). The client works without it and lists only the parameters the server has.

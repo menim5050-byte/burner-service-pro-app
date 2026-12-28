@@ -1,5 +1,6 @@
 import type { BookParam, CatalogRecord, Decision, DecisionState, UserInput, Variant } from '../engine/types';
 import { FieldCasesCard, isolateLatin } from './FieldCases';
+import { ParamCard } from './Params';
 import { Accordion, Btn, Card, Ltr, SafetyNote, SourceChip, Tag, TopBar } from '../ui/parts';
 
 export const STATE_HE: Record<DecisionState, { label: string; tone: 'ok' | 'steam' | 'accent' | 'mute' }> = {
@@ -168,23 +169,5 @@ function BookParams({ params }: { params: BookParam[] }) {
         </p>
       )}
     </div>
-  );
-}
-
-function ParamCard({ p }: { p: BookParam }) {
-  const b = p.book!;
-  const range = [b.min !== null && `מינימום ${b.min}`, b.max !== null && `מקסימום ${b.max}`, b.def !== null && `ברירת מחדל ${b.def}`].filter(Boolean).join(' · ');
-  return (
-    <Accordion title={`פרמטר ${p.no}${b.titleHe ? ` – ${b.titleHe}` : ''}`}>
-      {range && <div className="text-mute">ערכים לפי הספר: <bdi>{range}</bdi></div>}
-      <ul className="space-y-2">
-        {b.he.split(/\r?\n/).map((l, i) => <li key={i} className="leading-relaxed">{l}</li>)}
-      </ul>
-      <SourceChip s={b.source} />
-      <p className="text-red-300">לטכנאי מוסמך בלבד, לפי נוהל האתר. האפליקציה לא ממליצה לשנות פרמטר.</p>
-      <Accordion title="הנוסח בספר (אנגלית)">
-        <div dir="ltr" className="font-mono text-left whitespace-pre-line">{b.titleEn ? `P ${p.no}: ${b.titleEn}\n` : ''}{b.en.replace(/\r/g, "")}</div>
-      </Accordion>
-    </Accordion>
   );
 }

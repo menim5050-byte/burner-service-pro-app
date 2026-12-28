@@ -77,7 +77,7 @@ export function rowsToCatalog(rows: FaultCodeRow[], docs: SourceDocRow[], params
       ...(casesByCode.get(r.id) ? { fieldCases: casesByCode.get(r.id)! } : {}),
     };
   });
-  return { contentVersion: rows[0]!.content_version, records, generalSources: [], ...(cases ? { fieldCases: allCases } : {}) };
+  return { contentVersion: rows[0]!.content_version, records, generalSources: [], ...(params?.length ? { params: [...paramByNo].map(([no, book]) => ({ no, book })).sort((a, b) => Number(a.no) - Number(b.no)) } : {}), ...(cases ? { fieldCases: allCases } : {}) };
 }
 
 const nz = (s: string | null | undefined): string | null => (s && s.trim() ? s.trim() : null);
