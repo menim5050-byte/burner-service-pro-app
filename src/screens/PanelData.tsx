@@ -46,7 +46,7 @@ function Sample({ info, max = 30 }: { info: PanelFileInfo; max?: number }) {
   return (
     <div className="space-y-1">
       <div className="text-xs text-mute">השורות הראשונות, כמו שהן כתובות בקובץ:</div>
-      <div dir="ltr" className="overflow-x-auto rounded-xl border border-line bg-bg/60">
+      <div data-noread dir="ltr" className="overflow-x-auto rounded-xl border border-line bg-bg/60">
         <table className="text-xs text-left"><tbody>
           {info.sample.slice(0, max).map((r, i) => <tr key={i} className="border-b border-line last:border-0">{r.map((c, j) => <td key={j} className="px-2 py-1 whitespace-nowrap"><bdi>{c.slice(0, 80)}</bdi></td>)}</tr>)}
         </tbody></table>

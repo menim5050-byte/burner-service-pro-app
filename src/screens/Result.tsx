@@ -34,7 +34,7 @@ export function Result({ decision: d, input, setInput, onBack, setVariant, onSum
         {d.state === 'matched' && d.card && (
           <Card className="border-ok/40 space-y-3">
             <div className="flex items-center gap-2"><Ltr className="text-xl font-extrabold">{d.card.canonicalCode}</Ltr>{d.card.isDemo && <Tag tone="steam">דמו</Tag>}</div>
-            <div dir="ltr" className="font-mono text-left text-sm bg-bg/60 rounded-lg p-3">{d.card.originalText}</div>
+            <div data-noread dir="ltr" className="font-mono text-left text-sm bg-bg/60 rounded-lg p-3">{d.card.originalText}</div>
             <p className="text-lg leading-relaxed">{d.card.explanationHe}</p>
             <div className="space-y-2">{d.card.sources.filter((s) => s.kind === 'code_definition').map((s, i) => <SourceChip key={i} s={s} />)}</div>
             <div className="text-sm text-mute">חל על: <Ltr>{d.card.applicability.manufacturer} {d.card.applicability.family}</Ltr></div>
@@ -55,7 +55,7 @@ export function Result({ decision: d, input, setInput, onBack, setVariant, onSum
                 <p className="text-lg leading-relaxed">{d.pending.draftExplanationHe}</p>
               </div>
             ) : <p className="font-bold text-steam">{d.messageHe}</p>}
-            <div>
+            <div data-noread={d.pending.draftExplanationHe ? true : undefined}>
               <div className="text-sm text-mute mb-1">הנוסח בספר (S3)</div>
               <div dir="ltr" className="font-mono text-left text-sm bg-bg/60 rounded-lg p-3">{d.pending.originalText}</div>
             </div>
@@ -75,8 +75,8 @@ export function Result({ decision: d, input, setInput, onBack, setVariant, onSum
             )}
             {d.askOne.field === 'variant' && (
               <div className="grid gap-2">
-                <Btn onClick={() => setVariant('OEM')}><Ltr>ETAMATIC OEM</Ltr></Btn>
-                <Btn onClick={() => setVariant('S_OEM')}><Ltr>ETAMATIC S OEM</Ltr></Btn>
+                <Btn read onClick={() => setVariant('OEM')}><Ltr>ETAMATIC OEM</Ltr></Btn>
+                <Btn read onClick={() => setVariant('S_OEM')}><Ltr>ETAMATIC S OEM</Ltr></Btn>
                 <Btn kind="soft" onClick={onSummary}>לא יודע, המשך לסיכום</Btn>
               </div>
             )}
@@ -99,7 +99,7 @@ export function Result({ decision: d, input, setInput, onBack, setVariant, onSum
             {d.candidateCodes && (
               <div className="flex flex-wrap gap-2">
                 {d.candidateCodes.map((c) => (
-                  <Btn key={c} kind="soft" onClick={() => setInput({ ...input, rawText: c, confirmedCode: c })}><Ltr>{c}</Ltr></Btn>
+                  <Btn read key={c} kind="soft" onClick={() => setInput({ ...input, rawText: c, confirmedCode: c })}><Ltr>{c}</Ltr></Btn>
                 ))}
               </div>
             )}
