@@ -12,6 +12,7 @@ import { UnitSheet } from './screens/UnitSheet';
 import { Hmi } from './screens/Hmi';
 import { Ask } from './screens/Ask';
 import { FieldCasesScreen } from './screens/FieldCases';
+import { CaseActions, NewCase } from './screens/AdminFieldCases';
 import { ParamsScreen, isParamQuery } from './screens/Params';
 import { PanelData } from './screens/PanelData';
 import type { PanelFilesApi } from './data/api';
@@ -60,6 +61,8 @@ export interface AppEnv {
   onSignOut?: () => void;
   /** Owner tools (change the shared field password), shown on the literature screen only to an app owner. */
   admin?: ReactNode;
+  /** Owner only: save and update field cases (the server checks it); called after each save to read them again. */
+  onCasesChanged?: (() => Promise<boolean>) | undefined;
   /** Owner only: history files from the boiler panel's USB stick. */
   panelFiles?: PanelFilesApi | undefined;
   /** Live only: AI assistant pilot (server function "ask"). */
@@ -99,6 +102,7 @@ export default function App({ env }: { env: AppEnv }) {
   const startFault = (raw = '') => { setInput(emptyInput(raw)); go('fault'); };
   const searchNow = (raw: string) => { setInput(emptyInput(raw)); go('result'); };
   const [askQ, setAskQ] = useState('');
+  const [caseText, setCaseText] = useState('');
   const [paramQ, setParamQ] = useState('');
   const homeSearch = (raw: string) => {
     if (env.catalog.params && isParamQuery(raw)) { setParamQ(raw.replace(/\D/g, '')); go('params'); return; }
@@ -134,7 +138,7 @@ export default function App({ env }: { env: AppEnv }) {
       {screen === 'home' && (
         <Home unitTag={env.unitTag} unitLabel={unitLabel} onUnit={() => setUnitOpen(true)} onFault={() => startFault()} onLearn={() => go('learn')}
           onSearch={homeSearch} recent={log.slice(0, 3)} onLog={() => go('log')} onHmi={() => go('hmi')} onRwf={() => go('rwf')} onMmt={env.mmt ? () => go('mmt') : undefined} onAsk={env.ask ? () => { setAskQ(''); go('ask'); } : undefined}
-          onCases={env.catalog.fieldCases ? () => go('cases') : undefined} onParams={env.catalog.params ? () => { setParamQ(''); go('params'); } : undefined} onPanelData={env.panelFiles ? () => go('paneldata') : undefined} />
+          onCases={env.catalog.fieldCases ? () => { setCaseText(''); go('cases'); } : undefined} onParams={env.catalog.params ? () => { setParamQ(''); go('params'); } : undefined} onPanelData={env.panelFiles ? () => go('paneldata') : undefined} />
       )}
       {screen === 'fault' && (
         <FaultFlow input={input} setInput={setInput} onBack={back} onDone={() => go('result')} />
@@ -151,9 +155,12 @@ export default function App({ env }: { env: AppEnv }) {
       {screen === 'mmt' && <Hmi book={MMT_BOOK} catalog={env.mmt ?? { contentVersion: '', items: [], gaps: [] }} onBack={back} onBurner={home} loadImages={env.loadHmiImages} />}
       {screen === 'rwf' && <Hmi book={RWF_BOOK} catalog={env.rwf ?? { contentVersion: '', items: [], gaps: [] }} onBack={back} onBurner={home} loadImages={env.loadHmiImages} />}
       {screen === 'ask' && env.ask && (
-        <Ask key={askQ} ask={env.ask} catalog={env.catalog} books={{ mmt: env.mmt ?? EMPTY, hmi: env.hmi, rwf: env.rwf ?? EMPTY }} loadImages={env.loadHmiImages} onBack={back} onCode={searchNow} onHome={home} initialQuestion={askQ} />
+        <Ask key={askQ} ask={env.ask} catalog={env.catalog} books={{ mmt: env.mmt ?? EMPTY, hmi: env.hmi, rwf: env.rwf ?? EMPTY }} loadImages={env.loadHmiImages} onBack={back} onCode={searchNow} onHome={home} initialQuestion={askQ}
+          onSaveCase={env.onCasesChanged && env.catalog.fieldCases ? (text) => { setCaseText(text); go('cases'); } : undefined} />
       )}
-      {screen === 'cases' && <FieldCasesScreen catalog={env.catalog} onBack={back} />}
+      {screen === 'cases' && <FieldCasesScreen catalog={env.catalog} onBack={back}
+        newCase={env.onCasesChanged && ((text, onSaved) => <NewCase catalog={env.catalog} text={text || caseText} startOpen={!!caseText} onChanged={env.onCasesChanged!} onSaved={() => { setCaseText(''); onSaved(); }} />)}
+        actions={env.onCasesChanged && ((c) => <CaseActions c={c} catalog={env.catalog} onChanged={env.onCasesChanged!} />)} />}
       {screen === 'params' && <ParamsScreen params={env.catalog.params ?? []} initialQuery={paramQ} onBack={back} />}
       {screen === 'paneldata' && env.panelFiles && <PanelData api={env.panelFiles} unitTag={env.unitTag} onBack={back} />}
       {screen === 'sources' && env.admin && <div data-noread className="px-4 pt-2">{env.admin}</div>}

@@ -275,7 +275,7 @@ export async function loadUnits(uid: string): Promise<{ units: UnitRow[]; fromCa
 
 export interface CachedCatalog { savedAt: string; rows: FaultCodeRow[]; docs: SourceDocRow[]; params?: ParamRow[] | null; cases?: FieldCaseRow[] | null }
 
-export async function loadCatalog(uid: string): Promise<{ catalog: CatalogSnapshot; fromCache: string | null }> {
+export async function loadCatalog(uid: string): Promise<{ catalog: CatalogSnapshot; fromCache: string | null; casesFresh: boolean }> {
   try {
     online();
     const c = db();
@@ -295,14 +295,15 @@ export async function loadCatalog(uid: string): Promise<{ catalog: CatalogSnapsh
     // The parameter explanations are an addition: if they cannot be read, the code cards still load (without them).
     const p = prm.error ? null : (prm.data as ParamRow[]);
     // Field cases too: a server without the table yet still loads the code cards.
-    const f = fc.error ? null : (fc.data as FieldCaseRow[]);
+    // When only this read fails, the cases already on this phone stay; they must not look deleted.
+    const f = fc.error ? readCache<CachedCatalog>(uid, 'catalog')?.cases ?? null : (fc.data as FieldCaseRow[]);
     const catalog = rowsToCatalog(rows, d, p, f);
     writeCache(uid, 'catalog', { savedAt: new Date().toISOString(), rows, docs: d, params: p, cases: f } satisfies CachedCatalog);
-    return { catalog, fromCache: null };
+    return { catalog, fromCache: null, casesFresh: !fc.error };
   } catch (e) {
     const cached = isNetworkFailure(e) ? readCache<CachedCatalog>(uid, 'catalog') : null;
     if (!cached) throw e;
-    return { catalog: rowsToCatalog(cached.rows, cached.docs, cached.params ?? null, cached.cases ?? null), fromCache: cached.savedAt };
+    return { catalog: rowsToCatalog(cached.rows, cached.docs, cached.params ?? null, cached.cases ?? null), fromCache: cached.savedAt, casesFresh: false };
   }
 }
 
@@ -386,13 +387,29 @@ async function must<T>(p: PromiseLike<{ data: T; error: { message: string } | nu
   if (error) throw new NetError(error.message);
   return data;
 }
+export type CaseText = Partial<Omit<NewFieldCase, 'id' | 'case_date' | 'author'>>;
+/** No row back = the server did not change anything (not allowed, or no such case), so it is reported as not saved. */
+async function patchCase(id: string, c: CaseText & { outcome_he?: string; resolution_he?: string; status?: 'open' | 'closed' }): Promise<void> {
+  const rows = await must(db().from('field_cases').update({ ...c, updated_at: new Date().toISOString() }).eq('id', id).select('id'));
+  if (!rows?.length) throw new NetError('not saved');
+}
 export const fieldCases = {
-  add: (c: NewFieldCase) => must(db().from('field_cases').insert({ ...c, status: 'open', published: true, sort: Date.now() % 1_000_000_000 })),
-  close: (id: string, outcome: string, resolution: string) =>
-    must(db().from('field_cases').update({ outcome_he: outcome, resolution_he: resolution, status: 'closed', updated_at: new Date().toISOString() }).eq('id', id)),
-  reopen: (id: string) => must(db().from('field_cases').update({ status: 'open', updated_at: new Date().toISOString() }).eq('id', id)),
-  addCheck: (caseId: string, doneOn: string, by: string, check: string, result: string, siteAction: boolean) =>
-    must(db().from('field_case_checks').insert({ case_id: caseId, done_on: doneOn, done_by: by, check_he: check, result_he: result, site_action: siteAction })),
+  /** 23505 = this case is already on the server (the answer to an earlier press was lost). The text may have changed since, so it is written over. */
+  add: async (c: NewFieldCase): Promise<void> => {
+    const { error } = await db().from('field_cases').insert({ ...c, status: 'open', published: true, sort: Date.now() % 1_000_000_000 });
+    if (error?.code === '23505') { const { id, case_date: _d, author: _a, ...text } = c; await patchCase(id, text); return; }
+    if (error) throw new NetError(error.message);
+  },
+  /** Only the fields that were changed, so an edit never brings back old text of the others. */
+  update: (id: string, c: CaseText) => patchCase(id, c),
+  close: (id: string, outcome: string, resolution: string) => patchCase(id, { outcome_he: outcome, resolution_he: resolution, status: 'closed' }),
+  reopen: (id: string) => patchCase(id, { status: 'open' }),
+  /** The same check logged twice (the first answer was lost and the button was pressed again) is kept once. */
+  addCheck: async (caseId: string, doneOn: string, by: string, check: string, result: string, siteAction: boolean): Promise<void> => {
+    const row = { case_id: caseId, done_on: doneOn, done_by: by, check_he: check, result_he: result, site_action: siteAction };
+    const same = await must(db().from('field_case_checks').select('id').match(row).limit(1));
+    if (!same?.length) await must(db().from('field_case_checks').insert(row));
+  },
 };
 
 /** History files from the boiler panel's USB stick (S2 §3.6). Owner only: the server checks it (RLS). */

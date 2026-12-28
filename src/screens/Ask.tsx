@@ -45,9 +45,11 @@ const ERRORS: Record<string, string> = {
   failed: 'משהו השתבש. נסה שוב.',
 };
 
-export function Ask({ ask, catalog, books, loadImages, onBack, onCode, onHome, initialQuestion = '' }: {
+export function Ask({ ask, catalog, books, loadImages, onBack, onCode, onHome, initialQuestion = '', onSaveCase }: {
   ask: (topic: AskMode, question: string, images?: AskImage[]) => Promise<AskAnswer>;
   catalog: CatalogSnapshot; books: AskBooks; loadImages?: Loader | undefined; onBack: () => void; onCode: (code: string) => void; onHome: () => void; initialQuestion?: string;
+  /** Owner only: opens a new field case with the question as its text. The assistant itself saves nothing. */
+  onSaveCase?: ((text: string) => void) | undefined;
 }) {
   const [q, setQ] = useState(initialQuestion);
   const [st, setSt] = useState<{ s: 'idle' } | { s: 'busy' } | { s: 'error'; msg: string } | { s: 'ok'; a: AskAnswer; q: string; n: number }>({ s: 'idle' });
@@ -143,6 +145,12 @@ export function Ask({ ask, catalog, books, loadImages, onBack, onCode, onHome, i
         {st.s === 'error' && <Card className="border-steam/40"><p>{st.msg}</p></Card>}
  {st.s === 'ok' && st.n > 0 && <p className="text-sm text-mute">השאלה נשלחה עם <Ltr>{st.n}</Ltr> תמונות.</p>}
         {st.s === 'ok' && <AnswerView a={st.a} q={st.q} extra={st.n > 0} catalog={catalog} books={books} loadImages={loadImages} onCode={onCode} onHome={onHome} />}
+        {st.s === 'ok' && onSaveCase && (
+          <div data-noread className="space-y-1">
+            <Btn kind="soft" className="w-full" onClick={() => onSaveCase(st.q)}>שמור את מה שכתבתי כמקרה שטח</Btn>
+            <p className="text-xs text-mute">העוזר עונה ולא שומר. הכפתור פותח מקרה חדש עם הטקסט שלך, ושם שומרים.</p>
+          </div>
+        )}
         {st.s === 'ok' && st.a.status !== 'refer' && st.a.status !== 'out_of_scope' && (
           <div className="space-y-3">
             {web.s === 'idle' && <Btn kind="soft" className="w-full" onClick={() => askWeb(st.q)}>חפש גם באתרי היצרנים (מקור ברשת)</Btn>}

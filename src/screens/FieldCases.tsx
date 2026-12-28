@@ -49,7 +49,7 @@ export function CaseBody({ c, labels }: { c: FieldCase; labels?: Map<string, str
         {labels && c.codes.map((x) => <Ltr key={x} className="font-bold text-slate-200">{labels.get(x) ?? x}</Ltr>)}
       </div>
       {c.symptoms.length > 0 && <div className="flex flex-wrap gap-1.5">{c.symptoms.map((s) => <span key={s} className="text-xs rounded-full border border-line px-2 py-0.5">{isolateLatin(s)}</span>)}</div>}
-      <Part h="מה ראו בשטח"><p>{isolateLatin(c.seen)}</p></Part>
+      <Part h="מה ראו בשטח"><p className="whitespace-pre-line">{isolateLatin(c.seen)}</p></Part>
       {c.book.trim() && <Part h="מה הספר אומר"><p>{isolateLatin(c.book)}</p></Part>}
       {c.outside.trim() && <Part h="לחשוב מחוץ לקופסה"><p>{isolateLatin(c.outside)}</p></Part>}
       {c.checks.length > 0 && <Part h="כיוונים לבדיקה (צפייה ומדידה בלבד)">
@@ -92,7 +92,11 @@ export function FieldCasesCard({ cases, history }: { cases?: FieldCase[] | undef
 }
 
 /** The field-learning memory: all cases, searchable by symptoms in the technician's own words. */
-export function FieldCasesScreen({ catalog, onBack, initial = '' }: { catalog: CatalogSnapshot; onBack: () => void; initial?: string }) {
+export function FieldCasesScreen({ catalog, onBack, initial = '', newCase, actions }: {
+  catalog: CatalogSnapshot; onBack: () => void; initial?: string;
+  /** Owner only: save what was typed as a new case, and update an existing one. */
+  newCase?: ((text: string, onSaved: () => void) => ReactNode) | undefined; actions?: ((c: FieldCase) => ReactNode) | undefined;
+}) {
   const [q, setQ] = useState(initial);
   const labels = useMemo(() => codeLabels(catalog), [catalog]);
   const all = catalog.fieldCases ?? [];
@@ -106,10 +110,12 @@ export function FieldCasesScreen({ catalog, onBack, initial = '' }: { catalog: C
           <p className="text-sm text-slate-300">מקרים שקרו בשטח: מה ראו, מה נבדק ומה עזר. כתוב סימפטום במילים שלך, למשל "רואים להבה" או "קופץ לעומס מלא", או קוד כמו <Ltr>H009</Ltr>.</p>
           <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="חיפוש מקרי שטח" placeholder="סימפטום או קוד"
             className="w-full h-12 rounded-xl bg-bg border border-line px-3" />
+          {newCase && <p className="text-sm text-mute">התיבה מחפשת מקרה קיים. כדי לשמור מקרה חדש לחץ על הכפתור הכחול. כדי לעדכן מקרה, פתח אותו ברשימה.</p>}
+          {newCase?.(q, () => setQ(''))}
         </Card>
         {all.length === 0 && <Card><p className="text-sm text-mute">עדיין אין מקרי שטח מתועדים.</p></Card>}
         {all.length > 0 && found.length === 0 && <Card><p className="text-sm text-mute">לא נמצא מקרה דומה. נסה מילים אחרות או קוד.</p></Card>}
-        {found.map((c) => <Accordion key={c.id} title={c.title}><CaseBody c={c} labels={labels} /></Accordion>)}
+        {found.map((c) => <Accordion key={c.id} title={c.title}>{actions && <div className="mb-4">{actions(c)}</div>}<CaseBody c={c} labels={labels} /></Accordion>)}
         {found.length > 0 && <p className="text-sm text-red-300">כל שינוי, כיוון או החזרה לעבודה נעשים רק בידי טכנאי מוסמך, לפי נוהל האתר.</p>}
       </div>
     </div>
