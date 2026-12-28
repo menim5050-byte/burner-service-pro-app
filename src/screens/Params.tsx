@@ -142,7 +142,7 @@ export function ParamsScreen({ params, initialQuery, hints, onBack }: { params: 
         </form>
         {(missing || hits.length + gaps.length === 0) && (
           <Card className="space-y-3">
-            {digits && params.length < BOOK_PARAM_COUNT ? <p>פרמטר <Ltr>{digits}</Ltr> לא נמצא ברשימה ששמורה במכשיר, והרשימה הזאת לא מלאה. צריך להתחבר לאינטרנט, ללחוץ על "רענון האפליקציה" ולחפש שוב.</p>
+            {digits && params.length < BOOK_PARAM_COUNT ? <div className="space-y-2"><p>פרמטר <Ltr>{digits}</Ltr> לא נמצא ברשימה ששמורה במכשיר, והרשימה הזאת לא מלאה. כשיש אינטרנט, טוענים את הרשימה מחדש ומחפשים שוב.</p><button type="button" className={linkButton} onClick={() => window.location.reload()}>טעינת הרשימה מחדש</button></div>
               : digits ? <p><b>חסר בספר: אין בספר הסבר לפרמטר <Ltr>{digits}</Ltr>.</b> בתוכנת הטכנאי יש גם פרמטרים שהספר לא מסביר.</p> : <p>לא נמצא פרמטר בשם הזה. אפשר לחפש לפי המספר שמופיע בתוכנת הטכנאי.</p>}
             {codes && params.length >= BOOK_PARAM_COUNT && <p>הספר רק מזכיר את המספר הזה, ליד קוד תקלה <Ltr>{codes.join(', ')}</Ltr>.</p>}
             {similar.length > 0 && <div className="space-y-2"><p>אולי התכוונת לפרמטר:</p><div className="flex flex-wrap gap-2">{similar.map((no) => <button key={no} type="button" className={linkButton} onClick={() => open(no)}><Ltr>{no}</Ltr></button>)}</div></div>}
