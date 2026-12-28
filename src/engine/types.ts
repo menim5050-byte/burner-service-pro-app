@@ -123,6 +123,8 @@ export interface BookParam {
 export interface CatalogSnapshot {
   contentVersion: string;
   records: CatalogRecord[];
+  /** Every LAMTEC parameter the app explains, by number, for the parameters screen (Meni, 28.12.2026). */
+  params?: BookParam[];
   /** All field cases (also those whose code is not in the catalog), for the field-cases screen and search. */
   fieldCases?: FieldCase[];
   /** Family-level sources shown when nothing matched. */
