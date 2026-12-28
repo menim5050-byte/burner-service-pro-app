@@ -39,8 +39,10 @@ export function Card({ children, className = '' }: { children: ReactNode; classN
 }
 
 type BtnKind = 'primary' | 'ghost' | 'soft';
-export function Btn({ children, onClick, kind = 'primary', className = '', disabled, type = 'button' }: {
+export function Btn({ children, onClick, kind = 'primary', className = '', disabled, type = 'button', read }: {
   children: ReactNode; onClick?: () => void; kind?: BtnKind; className?: string; disabled?: boolean; type?: 'button' | 'submit';
+  /** The label is information (a code to choose), so "הקראה" reads it too. */
+  read?: boolean;
 }) {
   const k = {
     primary: 'bg-accent text-white hover:bg-blue-500',
@@ -48,7 +50,7 @@ export function Btn({ children, onClick, kind = 'primary', className = '', disab
     ghost: 'text-mute hover:text-slate-100',
   }[kind];
   return (
-    <button type={type} disabled={disabled} onClick={onClick}
+    <button data-noread={read ? undefined : true} type={type} disabled={disabled} onClick={onClick}
       className={`min-h-12 px-4 rounded-xl font-bold text-base transition disabled:opacity-40 ${k} ${className}`}>
       {children}
     </button>
@@ -85,10 +87,13 @@ export const manualHref = (documentId: string, pdfPage: number): string | null =
   return f ? `${import.meta.env.BASE_URL ?? './'}manuals/${f}#page=${pdfPage}` : null;
 };
 
+/** How "הקראה" names the book. */
+const BOOK_NAME: Record<string, string> = { S1: 'ספר LAMTEC', S2: 'ספר UNICAL', S3: 'ספר LAMTEC', S4: 'ספר Siemens RWF55', S5: 'ספר MMT 452' };
+
 export function SourceChip({ s }: { s: SourceRef }) {
   const href = manualHref(s.documentId, s.pdfPage);
   return (
-    <div className="row flex flex-wrap items-center gap-x-2 gap-y-1 text-sm bg-bg/60 border border-line rounded-xl px-3 py-2">
+    <div data-say={`מקור: ${BOOK_NAME[s.documentId.slice(0, 2)] ?? 'ספר היצרן'}, עמוד ${s.printedPage}`} className="row flex flex-wrap items-center gap-x-2 gap-y-1 text-sm bg-bg/60 border border-line rounded-xl px-3 py-2">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-accent shrink-0"><path d="M4 4h11l5 5v11H4z" /><path d="M15 4v5h5" /></svg>
       <Ltr className="font-medium">{s.documentId} · {s.section}</Ltr>
       <span className="text-mute">עמוד מודפס <Ltr>{s.printedPage}</Ltr> · <Ltr>PDF {s.pdfPage}</Ltr></span>
@@ -101,7 +106,7 @@ export function Accordion({ title, children }: { title: string; children: ReactN
   const [open, setOpen] = useState(false);
   return (
     <div className="border border-line rounded-2xl overflow-hidden">
-      <button onClick={() => setOpen(!open)} aria-expanded={open}
+      <button data-noread={!open && title.startsWith('הנוסח בספר') ? true : undefined} onClick={() => setOpen(!open)} aria-expanded={open}
         className="w-full flex items-center justify-between min-h-12 px-4 bg-card text-start font-medium">
         {title}
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className={`transition ${open ? 'rotate-180' : ''}`}><path d="M6 9l6 6 6-6" /></svg>

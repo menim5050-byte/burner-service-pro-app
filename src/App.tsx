@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { decide } from './engine';
 import type { CatalogSnapshot, Decision, UnitProfile, UserInput, Variant } from './engine';
 import { Home } from './screens/Home';
@@ -20,6 +20,7 @@ import type { AskImage } from './ai/media';
 import { MMT_BOOK, RWF_BOOK } from './hmi/screens';
 import type { HmiCatalog, HmiImage } from './hmi/types';
 import { Btn, Footer } from './ui/parts';
+import { ReaderBar, useReader } from './speech/Reader';
 
 export type Screen = 'home' | 'fault' | 'result' | 'summary' | 'learn' | 'log' | 'sources' | 'hmi' | 'rwf' | 'mmt' | 'ask' | 'cases' | 'paneldata' | 'params';
 
@@ -119,11 +120,17 @@ export default function App({ env }: { env: AppEnv }) {
     return hits.length ? { count: hits.length, last: hits[0]!.at } : undefined;
   }, [decision, log, env.live]);
 
+  const content = useRef<HTMLDivElement>(null);
+  const reader = useReader(content, screen);
+  const reading = reader.state.s === 'playing' || reader.state.s === 'paused';
+
   const unitLabel = variant ? (variant === 'OEM' ? 'ETAMATIC OEM' : 'ETAMATIC S OEM') : 'ETAMATIC · וריאנט לא ידוע';
 
   return (
     <div className="min-h-dvh max-w-[520px] mx-auto pb-24">
       {env.banner}
+      {/* Everything inside this div is what the "הקראה" button reads. */}
+      <div ref={content}>
       {screen === 'home' && (
         <Home unitTag={env.unitTag} unitLabel={unitLabel} onUnit={() => setUnitOpen(true)} onFault={() => startFault()} onLearn={() => go('learn')}
           onSearch={homeSearch} recent={log.slice(0, 3)} onLog={() => go('log')} onHmi={() => go('hmi')} onRwf={() => go('rwf')} onMmt={env.mmt ? () => go('mmt') : undefined} onAsk={env.ask ? () => { setAskQ(''); go('ask'); } : undefined}
@@ -149,14 +156,16 @@ export default function App({ env }: { env: AppEnv }) {
       {screen === 'cases' && <FieldCasesScreen catalog={env.catalog} onBack={back} />}
       {screen === 'params' && <ParamsScreen params={env.catalog.params ?? []} initialQuery={paramQ} onBack={back} />}
       {screen === 'paneldata' && env.panelFiles && <PanelData api={env.panelFiles} unitTag={env.unitTag} onBack={back} />}
-      {screen === 'sources' && env.admin && <div className="px-4 pt-2">{env.admin}</div>}
+      {screen === 'sources' && env.admin && <div data-noread className="px-4 pt-2">{env.admin}</div>}
       {screen === 'sources' && env.onSignOut && (
         <div className="px-4 pt-2"><Btn kind="ghost" className="w-full" onClick={env.onSignOut}>יציאה מהחשבון</Btn></div>
       )}
+      </div>
       <Footer />
+      <ReaderBar r={reader} />
 
       <nav className="fixed bottom-0 inset-x-0 bg-bg/95 backdrop-blur border-t border-line">
-        <div className="max-w-[520px] mx-auto grid grid-cols-4">
+        <div className="max-w-[520px] mx-auto grid grid-cols-5">
           {([['home', 'בית', 'M3 11l9-7 9 7v9H3z'], ['hmi', 'בקר HMI', 'M3 4h18v12H3zM8 20h8M12 16v4M7 8h4M7 11h7'], ['log', 'יומן', 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4'], ['sources', 'ספרות', 'M4 4h11l5 5v11H4zM15 4v5h5']] as const).map(([s, label, d]) => (
             <button key={s} onClick={() => (s === 'home' ? home() : go(s))}
               className={`h-16 flex flex-col items-center justify-center gap-0.5 text-sm ${screen === s ? 'text-accent' : 'text-mute'}`}>
@@ -164,6 +173,11 @@ export default function App({ env }: { env: AppEnv }) {
               {label}
             </button>
           ))}
+          <button onClick={reading ? reader.stop : reader.start} aria-label={reading ? 'עצור הקראה' : 'הקרא בקול את מה שכתוב במסך'}
+            className={`h-16 flex flex-col items-center justify-center gap-0.5 text-sm ${reading ? 'text-accent' : 'text-mute'}`}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d={reading ? 'M6 6h12v12H6z' : 'M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11'} /></svg>
+            {reading ? 'עצור' : 'הקראה'}
+          </button>
         </div>
       </nav>
 

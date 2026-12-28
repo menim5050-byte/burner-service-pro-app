@@ -121,3 +121,9 @@
 - Book contradictions shown as our own note: 787 (value 0), 779 and 780 (p.151 against the p.104 key).
 - Checked: independent review agent (2 fixes applied), book-sync tests 7 and 8, mocked browser test at 390px.
 - Server: supabase/seed_params.sql must run on the live project (data only, no schema change). The client works without it and lists only the parameters the server has.
+
+## 2026-12-28 – Reading aloud (Meni: a button that says everything written on the screen)
+- Bottom bar on every screen: "הקראה". The phone's own voice reads the open screen from the top, part by part, marks the part being read, with pause, previous/next part and three speeds. No server, no cost.
+- Read: all open Hebrew text, warnings and labels ("לא מהספר"), and the book page as "מקור: ספר LAMTEC, עמוד N" (the name of the book). Not read: closed windows, the book's original English/Italian next to a translation, buttons, picture help lines, the customer list, USB tables.
+- src/speech: text.ts (signs a voice cannot say; H009 digit by digit), blocks.ts (text in reading order), Reader.tsx (player). Reading stops when the text is replaced (next step, other screen).
+- Checked: tests/speech.test.ts, mocked browser test case 12 with a fake voice. Open: how the real Hebrew voices sound on Meni's Android and on an iPhone; a device without a Hebrew voice gets install steps.
