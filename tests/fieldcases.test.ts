@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { searchCases } from '../src/screens/FieldCases';
-import { codesToIds } from '../src/screens/AdminFieldCases';
+import { autoTitle, codesToIds } from '../src/screens/AdminFieldCases';
 import type { CatalogSnapshot, FieldCase } from '../src/engine/types';
 
 const fc = (id: string, over: Partial<FieldCase>): FieldCase => ({ id, unit: 'דוד 1', date: '2026-12-10', author: 'מני', title: id, codes: [], seen: '', book: '', outside: '',
@@ -32,5 +32,14 @@ describe('owner types codes for a new case', () => {
   it('codes as on the display map to records; unknown ones are reported, not guessed', () => {
     expect(codesToIds('h009, H004 H009', cat)).toEqual({ ids: ['LAMTEC-ETA-009', 'LAMTEC-ETA-004'], unknown: [] });
     expect(codesToIds('H009, 9', cat)).toEqual({ ids: ['LAMTEC-ETA-009'], unknown: ['9'] });
+  });
+});
+
+describe('title of a new case when the owner gave none', () => {
+  it('takes the first line, with the boiler when known, and cuts long text at a word', () => {
+    expect(autoTitle(' נדלק ונכבה\nשורה שנייה', 'דוד 1')).toBe('דוד 1: נדלק ונכבה');
+    expect(autoTitle('נדלק', ' ')).toBe('נדלק');
+    const t = autoTitle('מילה '.repeat(30), '');
+    expect(t.length).toBeLessThanOrEqual(61); expect(t.endsWith('מילה…')).toBe(true);
   });
 });
