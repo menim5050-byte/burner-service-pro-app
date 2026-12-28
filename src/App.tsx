@@ -13,7 +13,7 @@ import { Hmi } from './screens/Hmi';
 import { Ask } from './screens/Ask';
 import { FieldCasesScreen } from './screens/FieldCases';
 import { CaseActions, NewCase } from './screens/AdminFieldCases';
-import { ParamsScreen, isParamQuery } from './screens/Params';
+import { ParamsScreen, catalogParamHints, isParamQuery } from './screens/Params';
 import { PanelData } from './screens/PanelData';
 import type { PanelFilesApi } from './data/api';
 import type { AskAnswer, AskMode } from './ai/core';
@@ -104,6 +104,7 @@ export default function App({ env }: { env: AppEnv }) {
   const [askQ, setAskQ] = useState('');
   const [caseText, setCaseText] = useState('');
   const [paramQ, setParamQ] = useState('');
+  const paramHints = useMemo(() => catalogParamHints(env.catalog.records), [env.catalog]);
   const homeSearch = (raw: string) => {
     if (env.catalog.params && isParamQuery(raw)) { setParamQ(raw.replace(/\D/g, '')); go('params'); return; }
     if (env.ask && isFreeQuestion(raw)) { setAskQ(raw.trim()); go('ask'); } else searchNow(raw);
@@ -161,7 +162,7 @@ export default function App({ env }: { env: AppEnv }) {
       {screen === 'cases' && <FieldCasesScreen catalog={env.catalog} onBack={back}
         newCase={env.onCasesChanged && ((text, onSaved) => <NewCase catalog={env.catalog} text={text || caseText} startOpen={!!caseText} onChanged={env.onCasesChanged!} onSaved={() => { setCaseText(''); onSaved(); }} />)}
         actions={env.onCasesChanged && ((c) => <CaseActions c={c} catalog={env.catalog} onChanged={env.onCasesChanged!} />)} />}
-      {screen === 'params' && <ParamsScreen params={env.catalog.params ?? []} initialQuery={paramQ} onBack={back} />}
+      {screen === 'params' && <ParamsScreen params={env.catalog.params ?? []} initialQuery={paramQ} hints={{ ...paramHints, onFault: (code, typed) => { setParamQ(typed); searchNow(code); } }} onBack={back} />}
       {screen === 'paneldata' && env.panelFiles && <PanelData api={env.panelFiles} unitTag={env.unitTag} onBack={back} />}
       {screen === 'sources' && env.admin && <div data-noread className="px-4 pt-2">{env.admin}</div>}
       {screen === 'sources' && env.onSignOut && (
