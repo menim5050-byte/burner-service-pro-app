@@ -72,8 +72,8 @@ function CaseForm({ catalog, c, seen = '', save, onDone, onCancel }: {
   const [n, setN, clearDraft] = useDraft<Draft>(c ? `edit:${c.id}` : 'new', () => c
     ? { id: c.id, title: c.title, unit: c.unit === NO_UNIT ? '' : c.unit, codes: c.codes.map((x) => labels.get(x) ?? x).join(', '), symptoms: c.symptoms.join(', '), seen: c.seen, book: c.book, outside: c.outside, checks: c.checks.join('\n'), traps: c.traps }
     : { id: newId(), title: '', unit: '', codes: '', symptoms: '', seen, book: '', outside: '', checks: '', traps: '' });
-  // Words typed now join an unsaved draft instead of being dropped.
-  useEffect(() => { if (!c && seen && !n.seen.includes(seen)) setN({ ...n, seen: [n.seen, seen].filter(Boolean).join('\n') }); /* once, on opening */ // eslint-disable-next-line react-hooks/exhaustive-deps
+  // Words typed now join an unsaved draft, and are kept as a draft (with its id) even before any field is touched.
+  useEffect(() => { if (!c && seen) setN(n.seen.includes(seen) ? n : { ...n, seen: [n.seen, seen].filter(Boolean).join('\n') }); /* once, on opening */ // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [more, setMore] = useState(!!c);
   const codes = codesToIds(n.codes, catalog);
@@ -131,12 +131,26 @@ export function NewCase({ catalog, text = '', startOpen = false, onChanged, onSa
   );
 }
 
+/** Its own component, so it starts from the case as it is after a refresh, never from an older copy. */
+function SolutionForm({ c, save, onDone }: { c: FieldCase; save: ReturnType<typeof useSave>; onDone: () => void }) {
+  const [cl, setCl, clearCl] = useDraft(`close:${c.id}`, () => ({ outcome: c.outcome ?? '', resolution: c.resolution ?? '' }));
+  return (
+    <div className="space-y-2 pt-1">
+      <Field label="מה התברר בסוף (הסיבה)"><textarea className={inp} rows={3} value={cl.outcome} onChange={(e) => setCl({ ...cl, outcome: e.target.value })} /></Field>
+      <Field label="הפתרון שבוצע"><textarea className={inp} rows={3} value={cl.resolution} onChange={(e) => setCl({ ...cl, resolution: e.target.value })} /></Field>
+      <Btn className="w-full" disabled={save.busy} onClick={() => {
+        if (!cl.outcome.trim()) { save.setErr('חסר: כתוב מה התברר בסוף.'); return; }
+        void save.run(() => fieldCases.close(c.id, cl.outcome.trim(), cl.resolution.trim()), 'המקרה נסגר ונשמר.').then((ok) => { if (ok) { clearCl(); onDone(); } });
+      }}>שמור וסגור</Btn>
+    </div>
+  );
+}
+
 /** Updating one case: a check that was done, the solution, or its details. */
 export function CaseActions({ c, catalog, onChanged }: { c: FieldCase; catalog: CatalogSnapshot; onChanged: () => Promise<boolean> }) {
   const save = useSave(onChanged); const { busy, run } = save;
   const [mode, setMode] = useState<'check' | 'close' | 'edit' | null>(null);
   const [ck, setCk, clearCk] = useDraft(`check:${c.id}`, () => ({ date: today(), by: '', check: '', result: '', site: false }));
-  const [cl, setCl, clearCl] = useDraft(`close:${c.id}`, () => ({ outcome: c.outcome ?? '', resolution: c.resolution ?? '' }));
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => { if (mode) top.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [mode]);
   const pick = async (m: 'check' | 'close' | 'edit') => {
@@ -147,7 +161,6 @@ export function CaseActions({ c, catalog, onChanged }: { c: FieldCase; catalog: 
       if (listStale) { save.setErr('אין חיבור, והטקסט במסך ישן. נסה שוב כשתהיה קליטה.'); return; }
     }
     if (m === 'check' && !drafts.has(`check:${c.id}`)) { setCk({ date: today(), by: '', check: '', result: '', site: false }); clearCk(); }
-    if (m === 'close' && !drafts.has(`close:${c.id}`)) { setCl({ outcome: c.outcome ?? '', resolution: c.resolution ?? '' }); clearCl(); }
     setMode(m);
   };
   return (
@@ -173,16 +186,7 @@ export function CaseActions({ c, catalog, onChanged }: { c: FieldCase; catalog: 
           }}>שמור בדיקה</Btn>
         </div>
       )}
-      {mode === 'close' && (
-        <div className="space-y-2 pt-1">
-          <Field label="מה התברר בסוף (הסיבה)"><textarea className={inp} rows={3} value={cl.outcome} onChange={(e) => setCl({ ...cl, outcome: e.target.value })} /></Field>
-          <Field label="הפתרון שבוצע"><textarea className={inp} rows={3} value={cl.resolution} onChange={(e) => setCl({ ...cl, resolution: e.target.value })} /></Field>
-          <Btn className="w-full" disabled={busy} onClick={() => {
-            if (!cl.outcome.trim()) { save.setErr('חסר: כתוב מה התברר בסוף.'); return; }
-            void run(() => fieldCases.close(c.id, cl.outcome.trim(), cl.resolution.trim()), 'המקרה נסגר ונשמר.').then((ok) => { if (ok) { clearCl(); setMode(null); } });
-          }}>שמור וסגור</Btn>
-        </div>
-      )}
+      {mode === 'close' && <SolutionForm c={c} save={save} onDone={() => setMode(null)} />}
       {mode === 'edit' && <CaseForm catalog={catalog} c={c} save={save} onDone={() => setMode(null)} onCancel={() => { save.setErr(''); setMode(null); }} />}
     </div>
   );
