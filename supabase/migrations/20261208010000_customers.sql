@@ -1,4 +1,4 @@
--- Customer entry (Meni, 8.12.2026): one password per named customer (e.g. "שחר אליסין"), managed by the owner
+-- Customer entry (Meni, 8.12.2026): one password per named customer (e.g. "ישראל ישראלי"), managed by the owner
 -- from the admin window: add, remove, change password, block, see last login, release device.
 -- Each customer is locked to ONE device (browser): on first entry the app sends a random device token, the server
 -- keeps its hash and binds the customer to that sign-in session. Data is readable only from the bound session,

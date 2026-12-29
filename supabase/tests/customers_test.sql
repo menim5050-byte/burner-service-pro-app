@@ -32,7 +32,7 @@ do $$ begin perform public.admin_list_customers(); raise exception 'non-owner li
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000e2', 's-owner');
 do $$ begin perform public.admin_add_customer('שחר', 'Bad Name', 'Pass123'); raise exception 'bad username'; exception when invalid_parameter_value then null; end $$;
 do $$ begin perform public.admin_add_customer('שחר', 'shahar', '123'); raise exception 'short password'; exception when invalid_parameter_value then null; end $$;
-select public.admin_add_customer('שחר אליסין', 'shahar', 'Pass123') as shahar \gset
+select public.admin_add_customer('ישראל ישראלי', 'shahar', 'Pass123') as shahar \gset
 do $$ begin perform public.admin_add_customer('שחר 2', 'shahar', 'Pass123'); raise exception 'dup username'; exception when unique_violation then null; end $$;
 do $$ begin assert (select count(*) from public.admin_list_customers()) = 2, 'list = shared + shahar'; end $$;
 do $$ begin assert public.claim_device('owner-device-token-123456') = 'not_customer'; assert public.is_any_member(), 'owner not affected'; end $$;

@@ -1,4 +1,5 @@
 // All network calls. Each throws a typed error so the screens can show a clear Hebrew message.
+import type { Session } from '@supabase/supabase-js';
 import type { CatalogSnapshot, Decision, UserInput } from '../engine/types';
 import type { HmiCatalog } from '../hmi/types';
 import hmiGaps from '../hmi/gaps.json';
@@ -12,7 +13,24 @@ import { rowsToCatalog, rowsToGuides, rowsToHmi, type HmiGuideRow, type ParamRow
 
 export class NetError extends Error {}
 const db = () => { if (!supabase) throw new NetError('demo'); return supabase; };
-const online = () => { if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new NetError('offline'); };
+/** No connection, or a sign-in that could not be renewed (weak signal): use the copy on the phone. Without a live sign-in the
+ *  server would answer as to a stranger, and an empty list must never replace the saved copy. */
+/** With no signal the client tries for up to 25 s to renew an old sign-in and holds every call meanwhile: 4 s are enough here. */
+const liveSignIn = (): Promise<boolean> => Promise.race([
+  db().auth.getSession().then((r) => !!r.data.session, () => false), new Promise<boolean>((r) => { setTimeout(() => r(false), 4_000); })]);
+const online = async () => {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new NetError('offline');
+  if (!(await liveSignIn())) throw new NetError('offline');
+};
+/** The person who last signed in on this phone, when the sign-in has run out and there is no signal to renew it. A sign-in
+ *  that was ended (sign-out, blocked, password changed) is deleted from the phone by the client, so it is not found here. */
+export function savedSession(): Session | null {
+  try {
+    const key = Object.keys(localStorage).find((k) => /^sb-.+-auth-token$/.test(k));
+    const s = key ? JSON.parse(localStorage.getItem(key)!) as Session : null;
+    return s?.refresh_token && s.user?.id ? s : null;
+  } catch { return null; }
+}
 /** Reads give up after 8 s (including the client's own retries) so the cached copy is used quickly. */
 const readSignal = () => AbortSignal.timeout(8_000);
 const VISIBLE = ['verified', 'partially_verified'];
@@ -52,11 +70,17 @@ export async function signInPassword(email: string, password: string): Promise<v
   if (error) throw new NetError(error.message);
 }
 
-export async function signOut(): Promise<void> { clearCaches(); await db().auth.signOut(); }
+/** An old sign-in with no signal cannot be closed through the client (it first tries to renew it and gives up), so after a few
+ *  seconds the copy on this phone is deleted here. Otherwise a shared phone would open the same account again. */
+async function closeSignIn(scope: 'global' | 'local'): Promise<void> {
+  await Promise.race([db().auth.signOut({ scope }).catch(() => undefined), new Promise((r) => { setTimeout(r, 4_000); })]);
+  try { for (const k of Object.keys(localStorage)) if (/^sb-.+-auth-token/.test(k)) localStorage.removeItem(k); } catch { /* no storage */ }
+}
+export async function signOut(): Promise<void> { clearCaches(); await closeSignIn('global'); }
 /** Closes the sign-in on this phone first and only then tells the server, so it works with no internet (trial end, Meni 18.12). */
 export async function signOutHere(): Promise<void> {
   clearCaches();
-  try { await db().auth.signOut({ scope: 'local' }); } catch { /* the phone copy is already removed */ }
+  await closeSignIn('local');
 }
 
 /** Owner "forgot password" (Meni 18.12): Supabase e-mails a one-time link back to this page.
@@ -115,6 +139,7 @@ export type DeviceState = 'ok' | 'other_device' | 'blocked' | 'not_customer' | '
 /** Binds a customer to this device on first entry; later entries must come from the same device (checked by the server). */
 export async function claimDevice(): Promise<DeviceState> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return 'offline';
+  if (!(await liveSignIn())) return 'offline';
   const { data, error } = await db().rpc('claim_device', { p_token: deviceToken() });
   if (error) return 'offline';   // no answer: keep working from the offline copy; the server still refuses data to a wrong device
   return (['ok', 'other_device', 'blocked', 'not_customer', 'trial_expired', 'needs_master'].includes(data as string) ? data : 'offline') as DeviceState;
@@ -256,7 +281,7 @@ export async function sessionEnded(): Promise<boolean> {
 /** Claims e-mail invitations, then returns the units the user may see (RLS decides). */
 export async function loadUnits(uid: string): Promise<{ units: UnitRow[]; fromCache: string | null }> {
   try {
-    online();
+    await online();
     const c = db();
     const claim = await c.rpc('claim_my_invites');
     if (claim.error) throw new NetError(claim.error.message);
@@ -277,7 +302,7 @@ export interface CachedCatalog { savedAt: string; rows: FaultCodeRow[]; docs: So
 
 export async function loadCatalog(uid: string): Promise<{ catalog: CatalogSnapshot; fromCache: string | null; casesFresh: boolean }> {
   try {
-    online();
+    await online();
     const c = db();
     const [codes, docs, prm, fc] = await Promise.all([
       // fault_code_checks(*) also works on a server that has no param_refs column yet.
@@ -335,15 +360,15 @@ export async function loadEvents(unitId: string): Promise<EventRow[]> {
 
 /** HMI content (S2). Book gaps travel with the app; rows come from the server, with an offline copy. */
 /** Rows of both book modules share the tables; they are split by source document: S2 boiler panel, S4 Siemens RWF55, S5 MMT 452 level probe. */
-function splitBooks(r: HmiRow[], d: SourceDocRow[], g: HmiGuideRow[], gaps: string[]): { hmi: HmiCatalog; rwf: HmiCatalog; mmt: HmiCatalog } {
+function splitBooks(r: HmiRow[], d: SourceDocRow[], g: HmiGuideRow[], gaps: string[]): { hmi: HmiCatalog; rwf: HmiCatalog; mmt: HmiCatalog; lam: HmiCatalog } {
   const of = (doc: string, gp: string[]) => ({ ...rowsToHmi(r.filter((x) => x.source_document_id === doc), d, gp), guides: rowsToGuides(g.filter((x) => x.source_document_id === doc), d) });
-  return { hmi: of('S2', gaps), rwf: of('S4', rwfGaps as string[]), mmt: of('S5', mmtGaps as string[]) };
+  return { hmi: of('S2', gaps), rwf: of('S4', rwfGaps as string[]), mmt: of('S5', mmtGaps as string[]), lam: of('S3', []) };
 }
 
-export async function loadHmi(uid: string): Promise<{ hmi: HmiCatalog; rwf: HmiCatalog; mmt: HmiCatalog; fromCache: string | null }> {
+export async function loadHmi(uid: string): Promise<{ hmi: HmiCatalog; rwf: HmiCatalog; mmt: HmiCatalog; lam: HmiCatalog; fromCache: string | null }> {
   const gaps = hmiGaps as string[];
   try {
-    online();
+    await online();
     const c = db();
     const [rows, docs, guides] = await Promise.all([
       c.from('hmi_entries').select('*').eq('published', true).in('status', VISIBLE).order('id').abortSignal(readSignal()),
@@ -366,14 +391,17 @@ export async function loadHmi(uid: string): Promise<{ hmi: HmiCatalog; rwf: HmiC
 
 
 // ── AI assistant pilot (Meni, 8.12.2026) ─────────────────────────────────────
-export type AskError = 'offline' | 'quota' | 'access' | 'busy' | 'failed';
+export type AskError = 'offline' | 'slow' | 'quota' | 'access' | 'busy' | 'failed';
 /** Sends the question to the server function "ask". The AI key stays on the server. */
 export async function askAssistant(topic: AskMode, question: string, images?: AskImage[]): Promise<AskAnswer> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new NetError('offline');
-  const { data, error } = await db().functions.invoke('ask', { body: images?.length ? { topic, question, images } : { topic, question }, signal: AbortSignal.timeout(topic === 'web' || images?.length ? 120_000 : 75_000) } as never);
+  const { data, error } = await db().functions.invoke('ask', { body: images?.length ? { topic, question, images } : { topic, question }, signal: AbortSignal.timeout(topic === 'web' || images?.length ? 145_000 : 130_000) } as never);
   if (!error) return data as AskAnswer;
-  const status = (error as { context?: { status?: number } }).context?.status;
-  const kind: AskError = status === 429 ? 'quota' : status === 401 || status === 403 ? 'access' : status === 503 || status === 502 ? 'busy' : isNetworkFailure(error) ? 'offline' : 'failed';
+  // A failed fetch keeps its real reason in `context` ("Failed to send a request" says nothing).
+  const ctx = (error as { context?: unknown }).context;
+  const status = (ctx as { status?: number } | undefined)?.status;
+  const cause = ctx instanceof Error || ctx instanceof DOMException ? `${ctx.name} ${ctx.message}` : '';
+  const kind: AskError = status === 429 ? 'quota' : status === 401 || status === 403 ? 'access' : status === 503 || status === 502 ? 'busy' : /timeout|timed out|abort/i.test(cause) ? 'slow' : isNetworkFailure(error) || isNetworkFailure(cause) ? 'offline' : 'failed';
   throw new NetError(kind);
 }
 

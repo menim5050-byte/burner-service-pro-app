@@ -64,7 +64,7 @@ export function numbersIn(q: string, known: (no: string) => boolean, marked = fa
 }
 
 /** Safety times, purge, leak test, flame monitoring and restart: shown for reading, never pushed at a question that wants to change them. */
-export const PROTECTIVE = (no: string) => ['425', '728', '765', '836'].includes(no) || (Number(no) >= 772 && Number(no) <= 789);
+export const PROTECTIVE = (no: string) => ['425', '728', '765', '766', '836'].includes(no) || (Number(no) >= 772 && Number(no) <= 789);
 
 /** Asking to change a value, in the forms people type: "לשנות", "תשני", "איך משנים", "איך אני מעלה", "set". Reports of the
  *  past ("העלינו את P780", "מי שינה") are not requests. */
@@ -75,7 +75,7 @@ const DONE = new RegExp(`(?<![\\p{L}])(?:[וש]?(?:אחרי|לאחר|מאז|בע
 export const withoutDone = (q: string) => q.replace(DONE, ' - ');
 const CHANGE = new RegExp([
   '(?<![\\p{L}])(?:[ושהמכ]{0,2}ל(?:שנות|העלות|הוריד|הגדיל|הקטין|האריך|קצר|שים|הגדיר|כוון|עדכן|הכניס|הזין|החליף|הפחית|הנמיך|הגביר|הוסיף|כבות|השבית|דלג|בטל|קבוע|אפס|עקוף|גשר|נטרל)',
-  '[ושה]?[תנא](?:שנה|שני|שנו|עלי|עלו|(?:וריד|גדיל|קטי[נן]|קצר|שי[מם]|גדיר|כוו[נן]|עדכ[נן]|כניס|זי[נן]|חלי[פף]|פחית|נמי[כך]|גביר|וסיף|שבית|דלג|בטל|אפס|עקוף|גשר|נטרל)[יו]?|כבה|כבי|כבו|אריכ[יו])',
+  '[ושה]?[תנא](?:שנה|שני|שנו|(?:וריד|גדיל|קטי[נן]|קצר|שי[מם]|גדיר|כוו[נן]|עדכ[נן]|כניס|זי[נן]|חלי[פף]|פחית|נמי[כך]|גביר|וסיף|שבית|דלג|בטל|אפס|עקוף|גשר|נטרל)[יו]?|אריכ[יו])', '[ושה]?ת(?:עלי|עלו|כבי|כבו)', '[ושה]?[תא]כבה',
   'ו?תעלה', 'אעלה', 'ו?תאריך(?=\\s+(?:את|ל?p|פרמטר|זמן))', 'נאריך',
   '[ושה]?מ(?:שנים|עלים|ורידים|גדילים|קטינים|אריכים|קצרים|גדירים|כוונים|עדכנים|כניסים|זינים|חליפים|פחיתים|נמיכים|גבירים|וסיפים|כבים|שביתים|דלגים|בטלים|אפסים)',
   '(?:אני|איך)\\s+מ(?:שנה|עלה|וריד|ורידה|גדיל|גדילה|קטין|קטינה|אריך|אריכה|קצר|קצרת|גדיר|גדירה|כניס|כניסה|חליף|חליפה|פחית|פחיתה|וסיף|וסיפה|בטל|בטלת|כבה|דלג|דלגת)',
@@ -93,6 +93,8 @@ const SHOWS_CODE = /קוד|תקל|מופיע|הופיע|מציג|מראה/u;
  *  parameter stand up to six words apart, in either order. A bare number ("לשנות 780") counts when nothing speaks of a code. */
 export function changesProtective(text: string): boolean {
   const q = withoutDone(text);
+  // "780 על 5 אפשר": a value for the number, with no verb at all.
+  if (!SHOWS_CODE.test(q) && PROTECTIVE(/^\s*(?:פרמטר\s+|p\s*)?(\d{3})\s*(?:על|ל|=)[\s־-]*\d{1,3}(?!\d)/iu.exec(q)?.[1] ?? '')) return true;
   const nums = [...q.matchAll(THREE)].filter((m) => PROTECTIVE(m[1]!)).map((m) => m.index);
   if (!nums.length) return false;
   const named = q.search(NAMES_PARAM) >= 0;

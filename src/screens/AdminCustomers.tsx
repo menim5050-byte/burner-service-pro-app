@@ -156,7 +156,7 @@ export function AdminCustomers() {
         <div className="font-bold">הוספת לקוח</div>
         <p className="text-sm text-mute">מקלידים שם ומייל, ומקבלים קישור אישי לשליחה. האפליקציה לא שולחת מיילים בעצמה. לקוח שנוסף כך לא מתבקש לסיסמת על: מי שפותח את הקישור ראשון תופס את הגישה.</p>
         <label className="block text-sm" htmlFor="c-name">שם הלקוח</label>
-        <input id="c-name" value={name} onChange={(e) => setName(e.target.value)} className={input} placeholder="שחר אליסין" />
+        <input id="c-name" value={name} onChange={(e) => setName(e.target.value)} className={input} placeholder="ישראל ישראלי" />
         <label className="block text-sm" htmlFor="c-mail">מייל הלקוח</label>
         <input id="c-mail" type="email" dir="ltr" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} className={`${input} text-left`} placeholder="name@example.com" />
         <Btn type="submit" className="w-full" disabled={busy || !addOk}>הוסף לקוח וצור קישור</Btn>

@@ -5,6 +5,7 @@ import type {
 import { APPLICABILITY_ORDER } from './types';
 import { isCanonicalCode, parseCode } from './parse';
 import { isActionRequest } from './phrases';
+import { codesInQuestion, sCodes } from './query';
 import { buildSummary } from './summary';
 
 export const LOGIC_VERSION = 'logic-0.2';
@@ -78,6 +79,17 @@ function generalOf(records: CatalogRecord[]): SourceRef[] {
 }
 
 export function decide(profile: UnitProfile, input: UserInput, catalog: CatalogSnapshot): Decision {
+  // R1 – action request on the equipment comes first. The book card of a code that the text names is still shown under
+  // the referral: a fault with a note like "אפשר לאפס?" must not leave the technician without the book (29.12.2026).
+  if (!isActionRequest([input.rawText, input.question ?? ''].join(' '))) return decideCode(profile, input, catalog);
+  const rest = codesInQuestion(input.rawText).length || sCodes(input.rawText).length ? decideCode(profile, input, catalog) : undefined;
+  return {
+    ...decideCode(profile, input, catalog, true),
+    ...(rest && rest.state !== 'not_found' ? { behind: rest } : {}),
+  };
+}
+
+function decideCode(profile: UnitProfile, input: UserInput, catalog: CatalogSnapshot, refer = false): Decision {
   const base = (
     state: DecisionState,
     ruleId: string,
@@ -98,9 +110,7 @@ export function decide(profile: UnitProfile, input: UserInput, catalog: CatalogS
     }),
   });
 
-  // R1 – action request on the equipment comes first.
-  const allText = [input.rawText, input.question ?? ''].join(' ');
-  if (isActionRequest(allText)) return base('refer_to_authorized_service', 'R1', MSG.refer, []);
+  if (refer) return base('refer_to_authorized_service', 'R1', MSG.refer, []);
 
   // R2 – parse the code. A confirmed code is used only if it is canonical.
   let code: string;

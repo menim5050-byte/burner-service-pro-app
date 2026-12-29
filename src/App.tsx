@@ -10,7 +10,7 @@ import { Log, type LogEntry } from './screens/Log';
 import { Sources } from './screens/Sources';
 import { UnitSheet } from './screens/UnitSheet';
 import { Hmi } from './screens/Hmi';
-import { Ask } from './screens/Ask';
+import { Ask, freshAsk, type AskState } from './screens/Ask';
 import { FieldCasesScreen } from './screens/FieldCases';
 import { CaseActions, NewCase } from './screens/AdminFieldCases';
 import { ParamsScreen, catalogParamHints } from './screens/Params';
@@ -46,6 +46,8 @@ export interface AppEnv {
   rwf?: HmiCatalog;
   /** MMT 452 capacitive level probe calibration (book S5). Same screens as the HMI module. */
   mmt?: HmiCatalog;
+  /** Operating chapters of the LAMTEC book (S3), shown inside the assistant's answers. */
+  lam?: HmiCatalog;
   makeProfile: (variant: Variant | null) => UnitProfile;
   unitTag: string;
   /** Live only: company / site name of the unit. */
@@ -100,12 +102,13 @@ export default function App({ env }: { env: AppEnv }) {
 
   const startFault = (raw = '') => { setInput(emptyInput(raw)); go('fault'); };
   const searchNow = (raw: string) => { setInput(emptyInput(raw)); go('result'); };
-  const [askQ, setAskQ] = useState('');
+  const [askState, setAskState] = useState<AskState>(() => freshAsk());
   const [caseText, setCaseText] = useState('');
   const [paramQ, setParamQ] = useState('');
   const paramHints = useMemo(() => catalogParamHints(env.catalog.records), [env.catalog]);
   const openParam = (typed: string) => { setParamQ(typed); go('params'); };
-  const openAsk = (typed: string) => { setAskQ(typed); go('ask'); };
+  /** The same question again shows the answer already here; a new one starts fresh. */
+  const openAsk = (typed: string) => { setAskState((x) => (x.q.trim() === typed.trim() && x.st.s !== 'error' ? x : freshAsk(typed, x.n + 1))); go('ask'); };
   /** A bare number that is also a LAMTEC parameter (729): the result says so. */
   const paramToo = /^\s*\d{2,3}\s*$/.test(input.rawText) ? env.catalog.params?.find((p) => p.no === input.rawText.trim())?.no : undefined;
   const homeSearch = (raw: string) => {
@@ -121,7 +124,7 @@ export default function App({ env }: { env: AppEnv }) {
 
   // Field memory: how often the shown code is in this unit's log (the raw code as typed, compared without case/spaces).
   const codeHistory = useMemo(() => {
-    const card = decision.state === 'matched' ? decision.card : undefined;
+    const card = (decision.behind ?? decision).card;
     if (!card || !env.live) return undefined;
     const keys = new Set([card.canonicalCode, ...card.approvedAliases].map((x) => x.replace(/\s+/g, '').toUpperCase()));
     const hits = log.filter((e) => keys.has(e.decision.rawInput.replace(/\s+/g, '').toUpperCase()));
@@ -141,7 +144,7 @@ export default function App({ env }: { env: AppEnv }) {
       <div ref={content}>
       {screen === 'home' && (
         <Home unitTag={env.unitTag} unitLabel={unitLabel} onUnit={() => setUnitOpen(true)} onFault={() => startFault()} onLearn={() => go('learn')}
-          onSearch={homeSearch} recent={log.slice(0, 3)} onLog={() => go('log')} onHmi={() => go('hmi')} onRwf={() => go('rwf')} onMmt={env.mmt ? () => go('mmt') : undefined} onAsk={env.ask ? () => { setAskQ(''); go('ask'); } : undefined}
+          onSearch={homeSearch} recent={log.slice(0, 3)} onLog={() => go('log')} onHmi={() => go('hmi')} onRwf={() => go('rwf')} onMmt={env.mmt ? () => go('mmt') : undefined} onAsk={env.ask ? () => go('ask') : undefined}
           onCases={env.catalog.fieldCases ? () => { setCaseText(''); go('cases'); } : undefined} onParams={env.catalog.params ? () => { setParamQ(''); go('params'); } : undefined} onPanelData={env.panelFiles ? () => go('paneldata') : undefined} />
       )}
       {screen === 'fault' && (
@@ -160,7 +163,7 @@ export default function App({ env }: { env: AppEnv }) {
       {screen === 'mmt' && <Hmi book={MMT_BOOK} catalog={env.mmt ?? { contentVersion: '', items: [], gaps: [] }} onBack={back} onBurner={home} loadImages={env.loadHmiImages} />}
       {screen === 'rwf' && <Hmi book={RWF_BOOK} catalog={env.rwf ?? { contentVersion: '', items: [], gaps: [] }} onBack={back} onBurner={home} loadImages={env.loadHmiImages} />}
       {screen === 'ask' && env.ask && (
-        <Ask key={askQ} ask={env.ask} catalog={env.catalog} books={{ mmt: env.mmt ?? EMPTY, hmi: env.hmi, rwf: env.rwf ?? EMPTY }} loadImages={env.loadHmiImages} onBack={back} onCode={searchNow} onHome={home} initialQuestion={askQ}
+        <Ask ask={env.ask} catalog={env.catalog} books={{ mmt: env.mmt ?? EMPTY, hmi: env.hmi, rwf: env.rwf ?? EMPTY, lam: env.lam ?? EMPTY }} loadImages={env.loadHmiImages} onBack={back} onCode={searchNow} onHome={home} state={askState} setState={setAskState}
           onSaveCase={env.onCasesChanged && env.catalog.fieldCases ? (text) => { setCaseText(text); go('cases'); } : undefined} />
       )}
       {screen === 'cases' && <FieldCasesScreen catalog={env.catalog} onBack={back}
