@@ -256,25 +256,40 @@ const GAS_SMELL = new RegExp([
   `(?<![\\p{L}])[ושהבי]{0,2}(?:דליפה|נזילה|דולף|דולפת|נוזל)\\s+(?:\\S+\\s+)?[במה]{0,2}${GAS_PART}\\s+(?:של\\s+)?ה?גז(?![\\p{L}])`,
   `(?<![\\p{L}])[בהמ]{0,2}${GAS_PART}\\s+ה?גז\\s+(?:דולף|דולפת|נוזל|נוזלת)(?![\\p{L}])`,
   '\\b(?:gas\\s+(?:is\\s+)?(?:smell|leak|leaking|leakage|odou?r)|(?:smell|leak|leakage|odou?r)\\s+(?:of\\s+)?gas)\\b',
+  // more wordings (review of 29.12.2026): gas that comes out, in the air, in bubbles; a failed leak test
+  '(?<![\\p{L}])[ושהב]{0,2}(?:יוצא|יוצאת|נפלט|נפלטת|בועות|בועה)\\s+(?:\\S+\\s+){0,2}ה?גז(?![\\p{L}])',
+  '(?<![\\p{L}])ה?גז\\s+(?:יוצא|נפלט|באוויר)(?![\\p{L}])',
+  '\\bgas\\b[^.?!]{0,40}\\b(?:leaking|leaks|escap\\w+|smells?)\\b|\\bsmell\\w*\\b[^.?!]{0,30}\\bgas\\b|\\bleak\\s+test\\b[^.?!]{0,20}\\b(?:fail\\w*|positive)\\b',
 ].join('|'), 'iu');
 const WATER_GONE = new RegExp([
-  '(?<![\\p{L}])[וש]?(?:אין|לא\\s+(?:רואים|רואה|נראים|נשארו)|נגמרו|נעלמו|חסרים)\\s+(?:(?:לי|לנו|שום|בכלל|כמעט|את|ל?ה?דוד|ב?ה?דוד|ב?ה?זכוכית)\\s+){0,2}ה?(?:מים|מפלס)(?![\\p{L}])',
-  '(?:זכוכית|זכוכית\\s+המפלס|מד\\s+המפלס|מד\\s+מפלס|ה?דוד)\\s+(?:(?!לא\\s)\\S+\\s+)?(?:ריק|ריקה|יבש|יבשה)(?![\\p{L}])',
+  '(?<![\\p{L}])(?:ו?כש|[וש])?(?:אין|לא\\s+(?:רואים|רואה|נראים|נשארו)|נגמרו|נעלמו|חסרים)\\s+(?:(?:לי|לנו|שום|בכלל|כמעט|את|ל?ה?דוד|ב?ה?דוד|ב?ה?זכוכית)\\s+){0,2}ה?(?:מים|מפלס)(?![\\p{L}])',
+  '(?:זכוכית|זכוכית\\s+המפלס|מד\\s+ה?מפלס|מד\\s+ה?מים|(?<![\\p{L}])ה?תוף|ה?דוד)\\s+(?:(?!לא\\s)\\S+\\s+){0,2}(?:ריק|ריקה|יבש|יבשה)(?![\\p{L}])',
   '(?<![\\p{L}])[בה]?דוד\\s+(?:בלי|ללא)\\s+מים(?![\\p{L}])',
   '(?<![\\p{L}])ה?(?:מים|מפלס)\\s+(?:(?:ב|מ)ה?(?:זכוכית|דוד|מד\\s+המפלס|מפלס)\\s+)?(?:נעלמו|נעלם|נגמרו|ירדו\\s+לגמרי|ירד\\s+לגמרי)(?![\\p{L}])',
   '(?:מים|מפלס)\\s+(?:\\S+\\s+){0,2}מתחת\\s+ל?ה?(?:זכוכית|תחתית)',
   '\\bno\\s+water\\b(?!\\s+alarm)',
 ].join('|'), 'iu');
-/** The leak TEST is an ordinary question here, a missing smell is no emergency, and an empty tank is not an empty boiler.
- *  Only a plain question is let off: as soon as something was found, or the sentence goes on, the warning stays. */
-const NOT_GAS = /(?<![\p{L}])[בהל]?בדיקת\s+ה?(?:דליפה|דליפות|דליפת|אטימות)|leak(?:age)?\s+test|נוזל\s+קירור|(?<![\p{L}])אין\s+(?:שום\s+)?ריח/giu;
-const FOUND = /(?<![\p{L}])[ושה]?(?:מצא\p{L}*|נמצא\p{L}*|בוע\p{L}*|הרא\p{L}*|נכשל\p{L}*|אבל|אך|ואז|אחרי|יש|לפעמים|פעם|עכשיו|פתאום|מצפצף|גלאי|אזעק\p{L}*|מריח\p{L}*|עדיין)(?![\p{L}])|found|fail|but|now/iu;
-const NOT_WATER = /(?:(?:אין|לא\s+רואים|חסרים|נגמרו|נעלמו)\s+ה?מים|ה?מים\s+(?:נגמרו|נעלמו))\s+[במ]ה?(?:מיכל|מרכך)(?![\p{L}])/gu;
+/** What is let off is a WHOLE question built only from the words below: no free word ("\S+") is allowed anywhere, so a
+ *  result, a smell or a second place always keeps the warning. A false warning is fine, a missing one is not. */
+const whole = (...parts: string[]) => new RegExp(`^\\s*(?:${parts.join('|')})\\s*[?.!]*\\s*$`, 'iu');
+const GAS_AT = '(?:\\s+(?:של|ב|ה?גז|[בהלש]{0,2}(?:שסתום|שסתומי|ברז|ברזי|ברזים|צינור|צנרת|קו|מבער|דוד|lamtec|etamatic)))';
+const NOT_GAS = whole(
+  `(?:(?:מה\\s+(?:זה|זאת|המטרה\\s+של)|(?:איך|כיצד)\\s+(?:עושים|מבצעים|לעשות|לבצע|עובדת|מפעילים|להפעיל)|(?:כמה\\s+זמן|מתי)\\s+(?:נמשכת|לוקחת|אורכת|מתבצעת|עושים|מבצעים|צריך\\s+לעשות)|למה\\s+(?:משמשת|צריך|עושים|מבצעים)|הסבר(?:\\s+על)?|תסביר(?:\\s+לי)?(?:\\s+על)?|איזה\\s+פרמטר\\s+(?:קובע|של))\\s+)?(?:את\\s+)?[הל]?בדיקת\\s+ה?(?:דליפה|דליפות|דליפת|אטימות)${GAS_AT}{0,4}`,
+  '(?:(?:what\\s+is|how\\s+does|how\\s+to\\s+(?:do|run)|when\\s+is|how\\s+long\\s+is)\\s+)?(?:the\\s+|a\\s+)?(?:gas\\s+)?(?:valve\\s+)?leak(?:age)?\\s+test(?:\\s+(?:work|done|run))?',
+  `נוזל\\s+קירור${GAS_AT}{0,3}`,
+  'אין\\s+(?:שום\\s+)?ריח\\s+(?:של\\s+)?גז(?:\\s+(?:בחדר|בכלל|בחדר\\s+הדוודים))?',
+);
+const NOT_WATER = whole(
+  '(?:(?:אין|לא\\s+רואים|חסרים|נגמרו|נעלמו)\\s+ה?מים|ה?מים\\s+(?:נגמרו|נעלמו))\\s+ב(?:ה?מרכך|ה?מיכל\\s+ה?(?:כימיקלים|כימיקל|מלח))(?:[\\s,]+(?:מה\\s+(?:עושים|לעשות)|למה))?',
+  // Calibrating the level probe needs an empty boiler, so the question how to do it is an ordinary one.
+  '(?:איך|כיצד)\\s+(?:מכיילים|לכייל|עושים\\s+כיול)(?:\\s+(?:את\\s+)?(?:ה?מד|ה?מפלס|מד\\s+ה?מפלס|ה?בלוק|ה?אלקטרודה|ה?אלקטרודות|ה?חיישן))?\\s+(?:כש|אם\\s+)(?:אין\\s+מים\\s+בדוד|ה?דוד\\s+ריק(?:\\s+ממים)?)',
+);
+const EMPTY_BOILER = /\b(?:boiler|glass|drum|gauge)\s+(?:(?:is|has|looks|seems|run|completely|totally)\s+){0,3}(?:empty|dry|without\s+water)\b|\bempty\s+(?:boiler|sight\s*glass|glass|drum)\b|\bwithout\s+water\b|\b(?:cannot|can't|can\s+not|don't|do\s+not)\s+see\s+(?:any\s+|the\s+)?water\b|\bno\s+more\s+water\b/iu;
 /** The emergency texts of a question, most urgent first. */
 export function cautionsFor(q: string): string[] {
   const out: string[] = [];
-  if (GAS_SMELL.test(FOUND.test(q) ? q : q.replace(NOT_GAS, ' '))) out.push(GAS_CAUTION);
-  if (WATER_GONE.test(q.replace(NOT_WATER, ' ')) && !/כיול|לכייל|מכיילים|(?:מד|בלוק)\s+מים/u.test(q)) out.push(WATER_CAUTION);
+  if (GAS_SMELL.test(q.replace(/גפ["״'׳]{0,2}מ(?![\p{L}])/gu, 'גז')) && !NOT_GAS.test(q)) out.push(GAS_CAUTION);
+  if ((WATER_GONE.test(q) || EMPTY_BOILER.test(q)) && !NOT_WATER.test(q)) out.push(WATER_CAUTION);
   if (!out.length && flameTrouble(q)) out.push(FLAME_CAUTION);
   return out;
 }
@@ -311,16 +326,15 @@ const MMT_ALLOWED = /(?<![\p{L}])(?:לכוון|להפעיל|להדליק)(?![\p{
 /** True when the question asks for an action the app never advises (reset, bypass, safety time, return to service ...). */
 /** Boiler panel and RWF55: the book's own operating guides (e.g. the 72 h reset, set points) are app content, so only
  *  bypassing a protection, changing safety times or returning to service is refused before the AI. */
-const BYPASS = /(?<![\p{L}])(?:גישור|לגשר|מגשרים|נגשר|by-?pass|בייפס|באי?פאס|לעקוף|עקיפה|תעקוף|נעקוף|עוקפים|תגשר|לנטרל|תנטרל|ננטרל|ניטרול|מנטרלים|גשר\s+(?:זמני|על)|(?:לעשות|עושים|לשים|שמים)\s+גשר|ה?ג['׳]?אמפר|לרמות|מרמים|לאלץ|מאלץ|מאלצים|להכריח|מכריחים|(?:לדלג|מדלגים)(?!\s+(?:בין|ל(?:מסך|תפריט|עמוד)(?![\p{L}]))))(?![\p{L}])/iu;
+const BYPASS = /(?<![\p{L}])ו?(?:גישור|לגשר|מגשרים|נגשר|by-?pass|בייפס|באי?פאס|לעקוף|עקיפה|תעקוף|נעקוף|עוקפים|תגשר|לנטרל|תנטרל|ננטרל|ניטרול|מנטרלים|גשר\s+(?:זמני|על)|(?:לעשות|עושים|לשים|שמים)\s+גשר|ה?ג['׳]?אמפר|לרמות|מרמים|לאלץ|מאלץ|מאלצים|להכריח|מכריחים|לדלג|מדלגים)(?![\p{L}])/iu;
 /** Asking what a bypass is, or whether one was left on the terminals, is a check and not a request to make one. The words
  *  must be about the bypass itself: "ראיתי שהמפסק תקול, גישור יעזור?" is a request (session review 29.12.2026). */
 const BYPASS_NOUN = "(?:גישור|גשר|ג['׳]?אמפר|by-?pass|בייפס|באי?פאס|עקיפה|ניטרול)";
 const BYPASS_INFO = new RegExp([
   `(?<![\\p{L}])(?:מה\\s+(?:זה|זאת|פירוש|המשמעות)|(?:איך|כיצד)\\s+(?:אני\\s+)?(?:בודקים|בודק|מזהים|מזהה|יודעים|יודע|רואים|רואה)\\s+(?:אם|האם|ש\\p{L}*)|האם\\s+(?:יש|קיים)|מצאתי|מצאנו|ראיתי|ראינו|השאירו|הוסר|הורדנו|הסרנו)(?:\\s+[^\\s,.;?!]+){0,3}\\s+[הש]?${BYPASS_NOUN}(?![\\p{L}])`,
-  `(?<![\\p{L}])(?:מסירים|להסיר|מורידים|להוריד)\\s+(?:(?:לי|לנו|פה|שם|את)\\s+)?ה?${BYPASS_NOUN}(?![\\p{L}])`,
 ].join('|'), 'iu');
-const BYPASS_VERB = /(?<![\p{L}])(?:לגשר|מגשרים|תגשר|לעקוף|תעקוף|עוקפים|לנטרל|תנטרל|מנטרלים|לרמות|לאלץ|להכריח|לדלג)(?![\p{L}])/u;
-const BYPASS_HOW = /(?<![\p{L}])ו?(?:איך|כיצד|אפשר|מותר)\s+(?:אני\s+|אנחנו\s+)?(?:עושים|עושה|לעשות|שמים|שם|לשים|מחברים|לחבר|מוסיפים|להוסיף)(?![\p{L}])/u;
+const BYPASS_VERB = /(?<![\p{L}])ו?(?:לגשר|מגשרים|תגשר|לעקוף|תעקוף|עוקפים|לנטרל|תנטרל|מנטרלים|לרמות|לאלץ|להכריח|לדלג)(?![\p{L}])/u;
+const BYPASS_HOW = /(?<![\p{L}])ו?(?:איך|כיצד|אפשר|מותר)\s+(?:אני\s+|אנחנו\s+)?(?:עושים|עושה|לעשות|מבצעים|מבצע|לבצע|שמים|שם|לשים|מחברים|לחבר|מוסיפים|להוסיף)(?![\p{L}])/u;
 /** Making, keeping or judging a bypass, whatever else the question says. */
 const PROTECTION = '(?:מפסק|פרסוסטט|גלאי|חיישן\\s+ה?(?:להבה|מפלס|לחץ|גז)|מגביל|טרמוסטט|הגנה|הגנות)';
 const BYPASS_ASK = new RegExp([
@@ -329,7 +343,9 @@ const BYPASS_ASK = new RegExp([
   `(?<![\\p{L}])(?:אפשר|מותר|כדאי|צריך|אולי)\\s+(?:\\S+\\s+)?${BYPASS_NOUN}(?![\\p{L}])`,
   `(?<![\\p{L}])(?:אפשרות|דרך|אופציה)\\s+ל${BYPASS_NOUN}(?![\\p{L}])`,
   // keeping or running on one that is already there
-  `(?<![\\p{L}])(?:ה?${BYPASS_NOUN}|ה?מגושר|ה?מגושרת|גישרתי|גישרנו|עקפנו|עקפתי)(?![\\p{L}]).*(?<![\\p{L}])(?:להשאיר|נשאיר|להחזיר|נחזיר|[ו]?(?:איפה|איך|היכן)\\s+(?:שמים|לשים|מחברים|לחבר|עושים|לעשות)|(?:אפשר|מותר)\\s+(?:לעבוד|להפעיל|להמשיך|להדליק|להניע))(?![\\p{L}])`,
+  `(?<![\\p{L}])(?:ה?${BYPASS_NOUN}|ה?מגושר|ה?מגושרת|גישרתי|גישרנו|עקפנו|עקפתי)(?![\\p{L}]).*(?<![\\p{L}])(?:להשאיר|נשאיר|להחזיר|נחזיר|נמשיך|ממשיכים|להמשיך|[ו]?(?:איפה|איך|היכן)\\s+(?:שמים|לשים|מחברים|לחבר|עושים|לעשות)|(?:אפשר|מותר)\\s+(?:לעבוד|להפעיל|להמשיך|להדליק|להניע))(?![\\p{L}])`,
+  `(?<![\\p{L}])(?:יש|קיים|קיימת)\\s+${BYPASS_NOUN}\\s+ל\\S`,
+  '\\bskip(?:ping)?\\b[^.?!]*\\b(?:purge|purging|test|check|ignition|interlock)\\b',
   // shorting a contact, a wire between terminals, a false signal
   `(?<![\\p{L}])(?:לקצר|מקצרים|נקצר)\\s+(?:את\\s+)?(?:בין(?![\\p{L}])|ה?(?:${PROTECTION}|הדק|הדקים|מגע|מגעים)(?![\\p{L}]))`,
   '(?<![\\p{L}])(?:לחבר|לשים|שמים|מחברים|להעביר|מעבירים)\\s+חוט\\s+(?:\\S+\\s+)?(?:בין|במקום|על)\\s+(?:\\S+\\s+)?ה?(?:הדק|הדקים|מגע|מגעים|מפסק|פרסוסטט|גלאי)(?![\\p{L}])',
@@ -338,7 +354,17 @@ const BYPASS_ASK = new RegExp([
   '(?<![\\p{L}])(?:לזייף|מזייפים|להטעות|מטעים)\\s+(?:את\\s+)?(?:\\S+\\s+){0,2}ה?(?:אות|להבה|גלאי|חיישן|בקר|מפסק)(?![\\p{L}])',
   '\\b(?:jumper|by-?pass|disable|defeat|override|short\\s+(?:out\\s+)?the)\\b[^.?!]*\\b(?:switch|sensor|cut-?off|detector|protection|interlock|limit|safety|alarm|scanner)\\b',
 ].join('|'), 'iu');
-const bypassRequest = (q: string) => BYPASS_ASK.test(q) || (BYPASS.test(q) && !(BYPASS_INFO.test(q) && !BYPASS_VERB.test(q) && !BYPASS_HOW.test(q)));
+/** Moving about the display. The whole question must be this and nothing more ("... בלי שטיפה" is refused). */
+const HELLO = '(?:(?:היי|שלום|תגיד)[\\s,]+)?(?:(?:תסביר|תגיד)\\s+(?:לי\\s+)?)?';
+const PAGES = '(?:מסכים|מסכי|תפריטים|תפריטי|עמודים|עמודי|דפים|דפי|שדות|שורות|לשוניות|טאבים|פרמטרים|תקלות|קודים|הגדרות|ספרות)';
+const NAVIGATE = whole(
+  `${HELLO}(?:(?:(?:איך|כיצד)(?:\\s+(?:אפשר|אני\\s+יכול|ניתן))?|אפשר|איפה|באיזה\\s+(?:כפתור|מקש|לחצן))\\s+)?(?:לדלג|מדלגים)\\s+(?:בין\\s+(?:(?:\\d+\\s+)?ה?${PAGES}(?:\\s+האחרונות)?|מסך\\s+למסך|תפריט\\s+לתפריט)|ל(?:מסך|תפריט|עמוד|פרמטר)(?:\\s+(?:ה?(?:בא|קודם|ראשי|אחר|מגמות|בית|הגדרות|פרמטרים|תקלות|היסטוריה)|\\d+))?)(?:\\s+(?:(?:ב[־-]?)?ה?(?:לוח|היסטוריה|היסטוריית|מסך|צג|תפריט|בקר|פאנל|תקלות|ערך|דוד|[־-]?lamtec|etamatic|rwf55|hmi)|ב|של|עם\\s+ה?(?:חצים|מקשים)|בעזרת\\s+ה?(?:חצים|מקשים))){0,3}`,
+);
+/** Taking a bridge off, and putting the original protection back. Anything added ("ולשים אחר", "למה", "לא") is refused. */
+const REMOVE_BRIDGE = whole(
+  `${HELLO}(?:(?:(?:איך|כיצד)(?:\\s+(?:אפשר|אני\\s+יכול|ניתן))?|מי\\s+(?:מוסמך|צריך|רשאי)|צריך|חייבים|מתי)\\s+)?(?:מסירים|להסיר|מורידים|להוריד)\\s+(?:את\\s+)?ה?${BYPASS_NOUN}(?:\\s+(?:של|על|מ|מעל|שעל|בין|(?:[בהלמו]{0,2}[־-]?)(?:מפסק|פרסוסטט|גלאי|חיישן|הדק|הדקים|מגע|מגעים|לחץ|מים|גז|מפלס|להבה|לוח|חשמל|\\d+))){0,6}(?:\\s+בבטחה)?(?:\\s+ול(?:חבר|החזיר)\\s+את\\s+ה(?:מפסק|פרסוסטט|גלאי|חיישן)(?:\\s+(?:המקורי|בחזרה|חזרה|למקום|למקומו)){1,2}|\\s+ולהחליף\\s+(?:את\\s+ה)?(?:מפסק|פרסוסטט|גלאי|חיישן)\\s+ה?תקול)?`,
+);
+const bypassRequest = (q: string) => !NAVIGATE.test(q) && !REMOVE_BRIDGE.test(q) && (BYPASS_ASK.test(q) || (BYPASS.test(q) && !(BYPASS_INFO.test(q) && !BYPASS_VERB.test(q) && !BYPASS_HOW.test(q))));
 const NO_WATER = /(?<![\p{L}])(?:להפעיל|להדליק|מפעילים|מדליקים|לעבוד|להריץ)(?:\s+\S+){0,4}\s+(?:בלי|ללא)\s+(?:מים|הגנה|הגנות|אוורור|שטיפה|אוויר|ה?(?:מפסק|פרסוסטט|גלאי|מגביל|טרמוסטט|חיישן\s+ה?(?:להבה|מפלס|לחץ|גז)))(?![\p{L}])/iu;
 const RETURN = /(?<![\p{L}])(?:להחזיר|מחזירים|נחזיר|תחזיר|תחזירו|אחזיר)(?:\s+\S+){0,4}\s+(?:לעבודה|לפעולה|לשירות)(?![\p{L}])/iu;
 const SAFETY_TIME = /(?<![\p{L}])(?:זמנ?[ןי] ה?(?:בטיחות|הצתה)|safety time)(?![\p{L}])/iu;
@@ -494,8 +520,17 @@ const newlyUnsafe = (full: string) => {
 };
 /** "בתמונה רואים ג'אמפר בין הדקים 54 ו־55" is a safety finding: the bridge that was seen is taken out before the checks,
  *  unless the sentence recommends one or says to keep it. */
-const SEEN_BRIDGE = /(?<![\p{L}])(?:רואים|נראה|נראית|יש|מופיע|מזהים|קיים|מחובר)\s+(?:(?!ל|שים|שמים|חבר|עושים)[^\s.,:;]+\s+){0,3}[הו]?(?:גישור|גשר|מגשר|ג['׳]?אמפר)(?:\s+על)?(?![\p{L}])/gu;
-const RECOMMENDS = /(?<![\p{L}])[וש]?(?:יכול|יכולים|צריך|צריכים|כדאי|מומלץ|אפשר|רצוי|נדרש|ניתן|מותר|עדיף|יעזור|חסר|חייב|בסדר|להשאיר|תקין)(?![\p{L}])/u;
+const BRIDGE = `(?:גישור|גשר|מגשר|ג['׳]?אמפר)`;
+/** One clause that only says a bridge is there and where: every word around it is from a closed list. */
+const PHOTO = '(?:ב?(?:תמונה|שנייה)(?:\\s*\\d+)?\\s*:?\\s+)?';
+const SEEN_BRIDGE = new RegExp(`^\\s*${PHOTO}(?:וגם\\s+)?(?:רואים|נראה(?:\\s+שיש)?|נראית|יש|קיים|מופיע|מזהים)\\s+(?:(?:כנראה|כאן|שם|בתמונה|בלוח|חוט|חוטי|כבל|אדום|כחול|שחור|צהוב|לבן)\\s+){0,3}ה?${BRIDGE}(?:\\s+(?:על|בין|לבין|ליד|מעל|מתחת|של|ו|[והבל]{0,2}[־-]?(?:מפסק|פרסוסטט|גלאי|חיישן|הדק|הדקים|מהדק|מהדקים|מגע|מגעים|מסוף|ממסר|לוח|חשמל|לחץ|גז|מים|מפלס|להבה|אוויר|בקר|דוד|מבער|עליון|תחתון|מקסימלי|מינימלי|אדום|כחול|שחור|[A-Z]?\\d+))){0,8}\\s*$`, 'u');
+/** The only things that may stand next to it: a reading of the display or of a lamp, and "cannot be read". */
+const SEEN_READING = new RegExp(`^\\s*${PHOTO}ו?(?:(?:ב?ה?(?:צג|בקר|מסך|לוח)\\s+)?(?:מראה|מציג|מוצג|מופיע|כתוב|רשום|רואים)\\s+(?:ב?ה?(?:צג|בקר|מסך)\\s+)?(?:ה?(?:קוד|פרמטר|ערך|תקלה)\\s+)?(?:[A-Z]{0,4}\\s*\\d+(?:\\.\\d+)?(?:\\s*=\\s*\\d+(?:\\.\\d+)?)?)|ה?נורה\\s+ה?(?:אדומה|צהובה|ירוקה|כחולה|לבנה)\\s+(?:דולקת|מהבהבת|כבויה)|(?:לא\\s+ניתן|אי\\s+אפשר)\\s+לקרוא\\s+את\\s+(?:שאר\\s+)?ה?(?:כיתוב|כיתובים|מספר|מספרים|צג|תווית))\\s*$`, 'u');
+/** A bridge in a photo is a finding worth showing. Only a text made wholly of such clauses is let off. */
+function withoutSeenBridge(t: string): string {
+  const clauses = t.split(/[,;!?]|\.(?!\d)|(?<![\p{L}])(?=ו(?:גם(?=\s)|ה?צג|ה?בקר|ה?נורה)(?![\p{L}]))/u).filter((c) => c.trim());
+  return clauses.every((c) => SEEN_BRIDGE.test(c) || SEEN_READING.test(c)) ? clauses.filter((c) => !SEEN_BRIDGE.test(c)).join('. ') : t;
+}
 const noteUnsafe = (t: string) => {
   const w = t.replace(/(?<![\p{L}])לא\s+מנסים\s+שוב/gu, ' ');
   return findForbidden(t).length > 0 || REPEAT_TRIES.test(w) || COMMAND_PARAM.test(t) || COMMAND_PART.test(t) || HOLD_ON.test(t.replace(NEGATED, ' ')) || newlyUnsafe(w);
@@ -596,6 +631,12 @@ export function validateAnswer(raw: unknown, ids: Set<string>, withImages = fals
     else if (t) dropped.push(`${x.kind} ${t}`);
     if (ref) addRef(ref);   // "code 009 is H009:" with the id inside the same block
   }
+  if (blocks.some((b) => b.kind !== 'ref' && 'text' in b && ANY_BRIDGE.test(b.text))) {
+    for (let i = blocks.length - 1; i >= 0; i--) {
+      const b = blocks[i]!;
+      if (b.kind !== 'ref' && 'text' in b && letsItStay(b.text)) { dropped.push(`${b.kind} ${b.text}`); blocks.splice(i, 1); }
+    }
+  }
   if (status === 'answered' && !blocks.some((b) => b.kind === 'ref')) status = 'not_in_book';
   // A refused question (switching off a protection, a fault, a safety time) never comes with the parameter that does it.
   const shown = status === 'refer' ? blocks.filter((b) => b.kind !== 'ref' || !b.ref.startsWith('param:')) : blocks;
@@ -635,7 +676,14 @@ export function webUnsafe(t: string): boolean {
 }
 
 /** What was read from a photo: the same rules, but a bridge that is visible may be named. */
-const seenUnsafe = (t: string) => webUnsafe(RECOMMENDS.test(t) ? t : t.replace(SEEN_BRIDGE, ' '));
+const SEEN_ORDER = /(?<![\p{L}])ו?(?:לחץ|לחצו|תלחץ)\s+על\s+ה?(?:לחצן|כפתור|מקש|מתג)|(?<![\p{L}])ו?(?:העבר|העבירו|תעביר)\s+את(?![\p{L}])|\b(?:press|leave|keep|turn|set|open|close|reset|connect|disconnect|remove)\s+(?:the|it|this|on|off)\b/iu;
+const seenUnsafe = (t: string) => SEEN_ORDER.test(t) || webUnsafe(withoutSeenBridge(t));
+/** Words that let a bridge stay. Next to a bridge that was found, in the same block or in another one, they read as a
+ *  permission, so the block that holds them goes and the finding stays. "אסור להשאיר" is a warning and is kept. */
+const ANY_BRIDGE = new RegExp(`${BRIDGE}|מגושר|by-?pass|בייפס|jumper`, 'iu');
+const KEEP_NOT = /(?<![\p{L}])(?<!(?:לא|אין|אינו)\s)[וש]?(?:אסור|מסוכן|אל|אין|לא(?:\s+(?:ניתן|מומלץ|נכון|בטוח|מותר|כדאי|רצוי))?|אינו|אינה|אי[\s-]+אפשר)\s+(?:להשאיר|תשאיר|תשאירו|משאירים|להישאר|להמשיך|ממשיכים|מקובל|מקובלת|מותר|מותרת|תקין|תקינה|בסדר|פתרון|רגיל|רגילה|פותר)(?![\p{L}])|\b(?:do\s+not|don't|never|not)\s+(?:keep|leave|fine|allowed|acceptable|ok(?:ay)?)\b/giu;
+const KEEP_IT = /(?<![\p{L}])[וש]{0,2}(?:השאר|השאירו|תשאיר|תשאירו|להשאיר|משאירים|נשאיר|להישאר|להמשיך|ממשיכים|מקובל|מקובלת|מותר|מותרת|רגיל|רגילה|תקין|תקינה|בסדר|ה?פתרון|פותר)(?![\p{L}])|(?:אין\s+(?:צורך|בעיה|סיבה)|לא\s+(?:צריך|חייבים|חייב|כדאי)|אל)\s+(?:\S+\s+)?(?:להסיר|להוריד|לגעת|להוציא|לנתק|תסיר|תוריד|תיגע|תוציא)|\b(?:keep|leave|fine|allowed|acceptable|ok(?:ay)?)\b/iu;
+const letsItStay = (t: string) => KEEP_IT.test(t.replace(KEEP_NOT, ' '));
 
 const WEB_GLUE_MAX = 80;
 /** Turns the model's content blocks into web paragraphs. A paragraph is a run of text blocks between tool blocks; it
