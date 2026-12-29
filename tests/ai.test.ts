@@ -1,6 +1,6 @@
 // AI assistant pilot: pure logic (safety pre-check, catalogs, answer validation). No network.
 import { describe, expect, it } from 'vitest';
-import { allCatalog, codesInQuestion, bookCatalog, lamtecCatalog, needsReferral, stepRef, validateAnswer, assessUnsafe, webBlocks, onAllowedSite, checkImages, explainUnsafe, type CodeRow } from '../src/ai/core';
+import { ensureParams, paramsCatalog, allCatalog, codesInQuestion, bookCatalog, lamtecCatalog, needsReferral, stepRef, validateAnswer, assessUnsafe, webBlocks, onAllowedSite, checkImages, explainUnsafe, type CodeRow } from '../src/ai/core';
 import { stillTimes } from '../src/ai/media';
 
 const guides = [{ id: 'MMT-G-CAL', title_he: 'כיול', intro_he: 'פתיחה', warning_he: 'אזהרה', printed_page: 4, steps: [{ he: 'צעד א', page: 4 }, { he: 'צעד ב', page: 5 }] }];
@@ -68,6 +68,36 @@ describe('one entry point (all books)', () => {
     expect(needsReferral('all', 'איך מחזירים את הדוד לעבודה?')).toBe(true);
     expect(needsReferral('all', 'איך עושים איפוס 72 שעות?')).toBe(false);
     expect(needsReferral('all', 'איך לכוון את מד המפלס')).toBe(false);
+  });
+  it('LAMTEC parameters are in the catalog; a plain-words question brings P 729 in full', () => {
+    const empty = { guides: [], entries: [], gaps: [] }; const books = { mmt: empty, hmi: empty, rwf: empty };
+    const params = [{ param_no: '833', title_he: 'בחירת שפה', text_he: '0 = גרמנית', printed_page: 17 }, { param_no: '729', title_he: 'זמן ריצה מינימלי', text_he: 'מאט את העלייה או הירידה של המבער', printed_page: 24 }];
+    const a = allCatalog(books, codes, 'קצב עליית מבער', [], params);
+    expect(a.ids.has('param:729') && a.ids.has('param:833')).toBe(true);
+    expect(a.text).toContain("[param:729] P 729"); expect(a.detail).toContain('[param:729]'); expect(a.detail).not.toContain('[param:833]');
+    expect(a.text).toBe(allCatalog(books, codes, 'משהו אחר', [], params).text);
+    expect(paramsCatalog(params, 'מה זה P833').detail).toContain('[param:833]');
+    expect(paramsCatalog([], 'x').ids.size).toBe(0);
+    expect(validateAnswer({ status: 'answered', blocks: [{ kind: 'ref', ref: 'param:729', text: '' }, { kind: 'ref', ref: 'param:5', text: '' }] }, a.ids).blocks).toEqual([{ kind: 'ref', ref: 'param:729' }]);
+    expect(needsReferral('all', 'איך אפשר למתן את קצב עליית המבער?')).toBe(false);
+    expect(needsReferral('all', 'איך משנים מהירות עוצמת פתיחת מבער')).toBe(false);
+    for (const q of ['איך מאריכים את זמן הבטיחות', 'איך מכבים את בדיקת האטימות', 'איך מבטלים את תקלה 600', 'לבטל את הניטור של הלהבה']) expect(needsReferral('all', q), q).toBe(true);
+    for (const q of ['איך מבטלים את הצליל בפאנל', 'איך מכבים את המבער מהפאנל', 'מה זה תקלה 600']) expect(needsReferral('all', q), q).toBe(false);
+    // "The fuel" and "actuators" are not commands; with "את" they are.
+    expect(explainUnsafe('הבקר שומר על יחס בין הדלק לאוויר.')).toBe(false); expect(explainUnsafe('הדלק את המבער')).toBe(true);
+    expect(assessUnsafe('לצפות איך המפעילים זזים בעלייה.')).toBe(false); expect(assessUnsafe('מפעילים את המבער ורושמים.')).toBe(true);
+    // Refused question: no parameter card with it.
+    expect(validateAnswer({ status: 'refer', blocks: [{ kind: 'ref', ref: 'param:729', text: '' }] }, a.ids).blocks).toEqual([]);
+  });
+  it('the burner rise question always gets the P 729 card, also when the model missed it', () => {
+    const ids = new Set(['param:729', 'param:833', 'item:X']); const q = 'איך משנים מהירות עוצמת פתיחת מבער'; const ref = (r: string) => ({ kind: 'ref' as const, ref: r });
+    expect(ensureParams({ status: 'not_in_book', blocks: [{ kind: 'note', text: 'לא בספר' }] }, q, ids)).toEqual({ status: 'answered', blocks: [ref('param:729')] });
+    expect(ensureParams({ status: 'answered', blocks: [ref('item:X')] }, q, ids).blocks).toEqual([ref('param:729'), ref('item:X')]);
+    const ok = { status: 'answered' as const, blocks: [ref('item:X'), ref('param:729')] }; expect(ensureParams(ok, q, ids)).toBe(ok);
+    expect(ensureParams({ status: 'not_in_book', blocks: [] }, 'מה זה P833', ids).blocks).toEqual([ref('param:833')]);
+    expect(ensureParams({ status: 'not_in_book', blocks: [] }, 'איך משנים P779', new Set(['param:779'])).blocks).toEqual([]);
+    const none = (status: 'refer' | 'not_in_book') => ({ status, blocks: [] });
+    expect(ensureParams(none('refer'), q, ids)).toEqual(none('refer')); expect(ensureParams(none('not_in_book'), 'קוד 729', ids)).toEqual(none('not_in_book'));
   });
   it('the model may answer "refer"', () => {
     expect(validateAnswer({ status: 'refer', blocks: [] }, new Set()).status).toBe('refer');

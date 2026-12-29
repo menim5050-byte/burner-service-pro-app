@@ -3,6 +3,7 @@
 // already published and verified (guide steps, book items, fault codes) and may add short connecting notes, which the
 // app shows apart and labels "הסבר עוזר, לא מהספר". The app renders every pointed item from its own verified copy.
 import { findForbidden, isActionRequest } from '../engine/phrases';
+import { numbersIn, rankParams, topicParams } from '../engine/param-search';
 
 /** 'all' = one entry point (Meni, 8.12.2026): the assistant looks in all four books itself. */
 export type AskTopic = 'all' | 'mmt' | 'lamtec' | 'hmi' | 'rwf';
@@ -68,6 +69,9 @@ export interface CodeRow {
   fault_code_checks?: { text_he: string } | null;
 }
 
+/** A LAMTEC parameter (set from the technician's PC software) as the server reads it. */
+export interface ParamCatalogRow { param_no: string; title_he: string | null; text_he: string; printed_page: number }
+
 /** A field case as the server reads it (published only, RLS), with its log of checks done. */
 export interface CaseRow {
   id: string; title_he: string; codes: string[]; unit_label: string; symptoms?: string[] | null; seen_he: string; outside_he?: string | null;
@@ -75,7 +79,7 @@ export interface CaseRow {
   field_case_checks?: { check_he: string; result_he: string; site_action?: boolean | null }[] | null;
 }
 
-/** Referable ids: "step:<guide>:<n>" (n from 1), "item:<id>", "code:<id>", "case:<id>" (field case, not from a book). */
+/** Referable ids: "step:<guide>:<n>" (n from 1), "item:<id>", "code:<id>", "param:<number>" (LAMTEC parameter), "case:<id>" (field case, not from a book). */
 export const stepRef = (guide: string, n: number) => `step:${guide}:${n}`;
 
 /** text = stable part (cached); detail = part that depends on the question (sent with the question). */
@@ -136,6 +140,40 @@ export function lamtecCatalog(rows: CodeRow[], question: string, maxDetailed = 6
   return { text: out.join('\n'), ids, detail: detail.length ? `פרטים על קודי LAMTEC שאולי קשורים לשאלה:\n${detail.join('\n')}` : '' };
 }
 
+const PARAM_LINE_MAX = 400;
+/** Safety times, purge, leak test, flame monitoring and restart: shown for reading, never pushed at a question that wants to change them. */
+const PROTECTIVE = (no: string) => ['425', '728', '765', '836'].includes(no) || (Number(no) >= 772 && Number(no) <= 789);
+const CHANGE_Q = /(?<![\p{L}])[ול]?(?:משנים|שנות|משנה|מבטלים|בטל|מכבים|כבות|מנטרלים|נטרל|מאריכים|האריך|מקצרים|קצר|מגדילים|הגדיל|מקטינים|הקטין|מעלים|העלות|מורידים|הוריד|מאפסים|אפס|עוקפים|עקוף|משביתים|השבית)(?![\p{L}])/u;
+/** All LAMTEC parameters, one line each (cached). The full text only for the ones the question is about. */
+export function paramsCatalog(rows: ParamCatalogRow[], question: string, maxDetailed = 6): Catalog {
+  const ids = new Set<string>();
+  if (!rows.length) return { text: '', ids };
+  const sorted = [...rows].sort((a, b) => Number(a.param_no) - Number(b.param_no));
+  const out = ['ספר: LAMTEC ETAMATIC OEM (בקר המבער), הפרמטרים (P) שרואים בתוכנת הטכנאי במחשב. כל שורה: מזהה, מספר, שם, מה הספר כותב (מקוצר), עמוד.', ''];
+  for (const r of sorted) {
+    const id = `param:${r.param_no}`; ids.add(id);
+    const t = oneLine(r.text_he);
+    out.push(`[${id}] P ${r.param_no} | ${oneLine(r.title_he)} | ${t.length > PARAM_LINE_MAX ? `${t.slice(0, PARAM_LINE_MAX)}…` : t} | עמ' ${r.printed_page}`);
+  }
+  const pick = rankParams(sorted.map((r) => ({ no: r.param_no, title: r.title_he ?? '', text: r.text_he })), question, maxDetailed);
+  const detail = pick.map((no) => sorted.find((r) => r.param_no === no)).filter((r) => r !== undefined).slice(0, maxDetailed)
+    .map((r) => `[param:${r.param_no}] P ${r.param_no} ${oneLine(r.title_he)}: ${oneLine(r.text_he).slice(0, 1500)}`);
+  return { text: out.join('\n'), ids, detail: detail.length ? `פרמטרים של LAMTEC שאולי קשורים לשאלה, בנוסח המלא:\n${detail.join('\n')}` : '' };
+}
+
+/** Safety net for Meni's core question (29.12.2026): when the question clearly names a parameter or is about how fast
+ *  the burner rises, the verified parameter card is always in the answer, whatever the model picked. */
+export function ensureParams(a: AskAnswer, question: string, ids: Set<string>): AskAnswer {
+  if (a.status !== 'answered' && a.status !== 'not_in_book') return a;
+  const known = (no: string) => ids.has(`param:${no}`);
+  const named = numbersIn(question, known, true).filter((no) => !(PROTECTIVE(no) && CHANGE_Q.test(question)));
+  const must = named.length ? named : topicParams(question).slice(0, 1).filter(known);
+  const add = must.map((no) => `param:${no}`).filter((ref) => !a.blocks.some((b) => b.kind === 'ref' && b.ref === ref));
+  // The model said "not in the book" although it is: its notes say so too and are dropped with it.
+  if (a.status === 'not_in_book' && must.length) return { ...a, status: 'answered', blocks: [...add.map((ref): AskBlock => ({ kind: 'ref', ref })), ...a.blocks.filter((b) => b.kind !== 'note' && b.kind !== 'explain')] };
+  return add.length ? { ...a, blocks: [...add.map((ref): AskBlock => ({ kind: 'ref', ref })), ...a.blocks] } : a;
+}
+
 /** Field cases (ניסיון שטח, לא מהספר): all of them, with symptoms, checks done and the fix. Sent with the question
  *  (not cached), because the owner adds cases from the phone. `codeLabel` maps fault_codes.id → H009. */
 export function casesCatalog(cases: CaseRow[], codeLabel: Map<string, string>): Catalog {
@@ -153,13 +191,14 @@ export function casesCatalog(cases: CaseRow[], codeLabel: Map<string, string>): 
 
 export interface BookRows { guides: BookGuideRow[]; entries: BookEntryRow[]; gaps: string[] }
 /** All four books in one catalog, in a fixed order so the stable part is cached between questions. */
-export function allCatalog(books: Record<BookTopic, BookRows>, codes: CodeRow[], question: string, cases: CaseRow[] = []): Catalog {
+export function allCatalog(books: Record<BookTopic, BookRows>, codes: CodeRow[], question: string, cases: CaseRow[] = [], params: ParamCatalogRow[] = []): Catalog {
   const parts = (['hmi', 'rwf', 'mmt'] as const).map((t) => bookCatalog(t, books[t].guides, books[t].entries, books[t].gaps));
   const l = lamtecCatalog(codes, question);
+  const pc = paramsCatalog(params, question);
   const fc = casesCatalog(cases, new Map(codes.map((c) => [c.id, c.canonical_code])));
-  const ids = new Set<string>([...parts.flatMap((c) => [...c.ids]), ...l.ids, ...fc.ids]);
-  const detail = [l.detail ?? '', fc.text].filter(Boolean).join('\n\n');
-  return { text: [...parts.map((c) => c.text), l.text].join('\n\n════════\n\n'), ids, detail };
+  const ids = new Set<string>([...parts.flatMap((c) => [...c.ids]), ...l.ids, ...pc.ids, ...fc.ids]);
+  const detail = [l.detail ?? '', pc.detail ?? '', fc.text].filter(Boolean).join('\n\n');
+  return { text: [...parts.map((c) => c.text), l.text, pc.text].filter(Boolean).join('\n\n════════\n\n'), ids, detail };
 }
 
 /** Calibration words are the book procedure itself in the MMT topic, not an action on the boiler. */
@@ -170,18 +209,21 @@ const MMT_ALLOWED = /(?<![\p{L}])(?:לכוון|להפעיל|להדליק)(?![\p{
 const BYPASS = /(?<![\p{L}])(?:גישור|לגשר|מגשרים|bypass|לעקוף|עקיפה|לנטרל|ניטרול|מנטרלים)(?![\p{L}])/iu;
 const RETURN = /(?<![\p{L}])(?:להחזיר|מחזירים|נחזיר)(?:\s+\S+){0,4}\s+(?:לעבודה|לפעולה|לשירות)(?![\p{L}])/iu;
 const SAFETY_TIME = /(?<![\p{L}])(?:זמן ה?בטיחות|safety time)(?![\p{L}])/iu;
+/** Switching off a protection or hiding a fault. */
+const DEFEAT = /(?<![\p{L}])(?:לכבות|מכבים|לבטל|מבטלים|להשבית|משביתים|ביטול|השבתת|להעלים|מעלימים)(?:\s+\S+){0,3}\s+(?:[הלב]?אטימות|[הלב]?תקלה|[הלב]?תקלות|[הלב]?ניטור|[הלב]?הגנה|[הלב]?הגנות|[הלב]?גלאי|[הלב]?נעילה)(?![\p{L}])/iu;
+const SAFETY_TIME_CHANGE = /(?<![\p{L}])(?:מאריכים|מאריך|מגדילים|מגדיל|משנים|משנה|מקצרים|מקצר|מעלים|מורידים|נאריך|נגדיל|הארכת|הגדלת|שינוי)(?![\p{L}])/iu;
 export function needsReferral(topic: AskTopic, question: string): boolean {
   if (topic === 'lamtec') return isActionRequest(question);
   // 'all' (and the book topics): only the hard cases are refused before the AI; the model answers "refer" for the rest.
   if (topic === 'mmt') return isActionRequest(question.replace(MMT_ALLOWED, ' '));
-  return BYPASS.test(question) || RETURN.test(question) || (SAFETY_TIME.test(question) && isActionRequest(question));
+  return BYPASS.test(question) || DEFEAT.test(question) || RETURN.test(question) || (SAFETY_TIME.test(question) && (isActionRequest(question) || SAFETY_TIME_CHANGE.test(question)));
 }
 
 export function systemPrompt(topic: AskTopic): string {
   const what = {
-    all: 'four manufacturer books of the same steam boiler: the boiler control panel (UNICAL DE 3 8000 HMI: alarms, settings, screens, trends, burner and pump status), the Siemens RWF55 burner load controller, the LAMTEC ETAMATIC OEM burner controller fault codes, and the M.M.T. 452 water-level probe calibration. Find the right book yourself; the technician does not say which one',
+    all: 'four manufacturer books of the same steam boiler: the boiler control panel (UNICAL DE 3 8000 HMI: alarms, settings, screens, trends, burner and pump status), the Siemens RWF55 burner load controller, the LAMTEC ETAMATIC OEM burner controller (its fault codes, and its parameters as the technician sees them in the PC software or programming unit), and the M.M.T. 452 water-level probe calibration. Find the right book yourself; the technician does not say which one',
     mmt: 'the calibration booklet of the M.M.T. 452 capacitive water-level probe of the boiler',
-    lamtec: 'the fault codes chapter (10.4) of the LAMTEC ETAMATIC OEM burner controller manual',
+    lamtec: 'the fault codes chapter (10.4) and the parameters of the LAMTEC ETAMATIC OEM burner controller manual',
     hmi: 'the operating instructions of the boiler control panel (UNICAL DE 3 8000 HMI): alarms, settings, screens, trends, burner and pump status',
     rwf: 'the user manual of the Siemens RWF55 burner load controller: display, keys, set point, manual mode, parameters, messages',
   }[topic];
@@ -195,6 +237,11 @@ export function systemPrompt(topic: AskTopic): string {
     '- {"kind":"ref","ref":"<id>","text":""} points at one catalog entry; <id> is copied exactly from inside the square brackets.',
     '- {"kind":"note","ref":"","text":"<Hebrew>"} is a short connecting sentence in Hebrew (at most 25 words) that only orients the reader, for example "קודם מעירים את הבדיקה, ואז קולטים ריק:".',
     'Notes must never contain a technical fact, number, value, time, setting, cause or instruction that is not written in an entry you reference. When in doubt, leave the note out.',
+    'Two controllers act on the burner output and technicians mix them up. The Siemens RWF55 load controller decides how much output to ASK for (Pb1, rt, dt, tt). The LAMTEC ETAMATIC burner controller MOVES the air and fuel actuators, and its own parameters (param: entries) are reached from the LAMTEC PC software or its programming unit, behind a password (book p. 16). For a question about how fast or slowly the burner rises, opens or drops, reference param:729 first (minimum running time between base and high firing rate), then the RWF55 entries only if they help, and say in a note or explain block which controller each one belongs to and that they are different things. The LAMTEC start-up parameters (param:791 to 793) belong to the internal firing rate controller of the LAMTEC (param:790). param:718 matters only for a TPS firing rate input. rASL of the RWF55 ramps its set point, not the burner output. The LAMTEC opens and closes the main gas valves, but the valve actuator itself and its opening speed are not in these books, and the book does not link param:729 to them. A parameter number may also exist as a fault code with the same number (729, 718, 791): never mix them.',
+    'When the technician describes a burner behaviour without knowing the parameter (for example "why does the burner rise too fast to full load?"), cover: the relevant entries of BOTH controllers; in explain blocks what each does, how they work together and under which conditions each one acts (for example the RWF55 ramp rASL only when the thermal shock protection is active); and in an assess block which information is still missing for a diagnosis (what to read, photograph or compare, for example the value of P 729, whether P 790 shows that the internal controller is in use, and the type of firing rate input).',
+    'A question about which parameter controls something, or what a parameter does, is a normal question: status "answered" with the param: entries. Naming and explaining a parameter is not a suggestion to change it. For a question how to change such a behaviour, also reference the parameter that controls it, never a value to set, and say that only an authorized technician changes it according to the site procedure. This does NOT apply to safety times, the leak test, flame monitoring, faults, lockout or automatic restart: a question how to change, extend, cancel or switch off one of these gets status "refer" without param: entries. Safety times are the ignition safety times. The purge times (P 758, P 784, P 785) may be explained like any parameter.',
+    'A bare number that is both a parameter and a fault code ("729"): reference both and say in a note which is which. When only the catalog lacks something, say it does not appear in the app, not that the manual lacks it.',
+    'The app drops a whole explain or assess block that holds one of these words, even in an innocent meaning: תקין, תקינה, ניטרול, מכוון, לכוון, לאפס. Use other words (פועל כרגיל, כבוי, מצביע על).',
     'For a procedure, reference every step of it in order. For a fault code, reference the code entry. Reference only what answers the question.',
     'Never suggest resetting, bridging, bypassing, changing safety times or any parameter, or returning the boiler to service.',
     'If the question asks how to reset or unlock a burner fault or lockout, bridge or bypass anything, change a safety time, or return the boiler to service: status "refer"; you may reference the related fault code or alarm entry so the technician sees what the book says, but add no instructions. Operating procedures that are themselves catalog guides (for example the 72 h exemption on the panel) are normal answers.',
@@ -228,7 +275,7 @@ const ASSESS_ACTION_WORDS = [
   'אפס', 'תאפס', 'אפסו', 'לאפס', 'מאפסים', 'איפוס', 'ריסט', 'גשר', 'תגשר', 'גשרו', 'לגשר', 'מגשרים', 'גישור', 'עקוף', 'לעקוף', 'עקיפה',
   'שחרר', 'לשחרר', 'משחררים', 'שחרור', 'לבטל', 'בטל', 'מבטלים', 'להתניע', 'מתניעים',
   // operate / switch / open / close
-  'הפעל', 'תפעיל', 'הפעילו', 'להפעיל', 'מפעילים', 'הדלק', 'להדליק', 'מדליקים', 'כבה', 'תכבה', 'לכבות', 'מכבים',
+  'הפעל', 'תפעיל', 'הפעילו', 'להפעיל', 'להדליק', 'מדליקים', 'כבה', 'תכבה', 'לכבות', 'מכבים',
   'פתח', 'תפתח', 'פתחו', 'לפתוח', 'פותחים', 'סגור', 'תסגור', 'סגרו', 'לסגור', 'סוגרים',
   // adjust / set / change / raise / lower
   'כוון', 'תכוון', 'כוונו', 'לכוון', 'מכוונים', 'כייל', 'לכייל', 'מכיילים', 'הגדר', 'להגדיר', 'מגדירים',
@@ -240,10 +287,12 @@ const ASSESS_ACTION_WORDS = [
   'reset', 'bypass', 'bridge', 'adjust', 'set', 'change', 'replace', 'increase', 'decrease', 'raise', 'lower', 'restart', 'unlock',
 ];
 const ASSESS_ACTION = new RegExp(`(?<![\\p{L}])(?:[ובהלכשמ]{0,3})(?:${ASSESS_ACTION_WORDS.join('|')})(?![\\p{L}])`, 'iu');
+/** "הדלק" is also "the fuel", "מפעילים" also "actuators": an action only with "את" after them. */
+const ASSESS_ACTION_OBJ = /(?<![\p{L}])[ובהלכשמ]{0,3}(?:הדלק|מפעילים)\s+את(?![\p{L}])/u;
 const ASSESS_VALUE = /\d+(?:[.,]\d+)?\s*(?:%|‰|°|mbar|bar|kpa|pa|psi|mm|cm|ms|sec|s\b|min|v\b|a\b|ma\b|hz|rpm|מ["״]?ב|מ["״]?מ|ס["״]?מ|שנ|דק|וולט|אמפר|בר(?![\p{L}])|אחוז|מעלות)/iu;
 const ASSESS_CAUSE = /(?<![\p{L}])(?:הסיבה|הבעיה|התקלה)\s+(?:היא|הוא|נובעת)|בוודאות|בטוח ש/u;
 export function assessUnsafe(t: string): boolean {
-  return ASSESS_ACTION.test(t) || ASSESS_VALUE.test(t) || ASSESS_CAUSE.test(t) || findForbidden(t).length > 0 || isActionRequest(t);
+  return ASSESS_ACTION.test(t) || ASSESS_ACTION_OBJ.test(t) || ASSESS_VALUE.test(t) || ASSESS_CAUSE.test(t) || findForbidden(t).length > 0 || isActionRequest(t);
 }
 
 const NOTE_MAX = 300;
@@ -259,7 +308,7 @@ const EXPLAIN_ORDER_FORMS = [
   'תעלה', 'תעלו', 'העלה', 'העלו', 'תוריד', 'תורידו', 'הורד', 'הורידו', 'מורידים',
   'תקצר', 'תקצרו', 'קצרו', 'מקצרים', 'תאריך', 'תאריכו', 'הארך', 'האריכו', 'מאריכים',
   'תפתח', 'תפתחו', 'פתחו', 'פותחים', 'תסגור', 'תסגרו', 'סגרו', 'סוגרים',
-  'תפעיל', 'תפעילו', 'הפעל', 'הפעילו', 'תדליק', 'תדליקו', 'הדלק', 'הדליקו', 'מדליקים', 'תכבה', 'תכבו', 'כבו', 'מכבים',
+  'תפעיל', 'תפעילו', 'הפעל', 'הפעילו', 'תדליק', 'תדליקו', 'הדליקו', 'מדליקים', 'תכבה', 'תכבו', 'כבו', 'מכבים',
   'תאפס', 'תאפסו', 'אפסו', 'מאפסים', 'ריסט', 'תגשר', 'תגשרו', 'גשרו', 'מגשרים', 'תעקוף', 'תעקפו', 'עקוף', 'עקפו', 'עוקפים',
   'תשחרר', 'תשחררו', 'שחררו', 'משחררים', 'תבטל', 'תבטלו', 'בטלו', 'מבטלים', 'תנטרל', 'נטרלו', 'מנטרלים',
   'תכוון', 'תכוונו', 'כוונו', 'מכוונים', 'תכייל', 'תכיילו', 'כייל', 'כיילו', 'מכיילים',
@@ -268,7 +317,7 @@ const EXPLAIN_ORDER_FORMS = [
   'תנקז', 'תנקזו', 'נקז', 'נקזו', 'מנקזים', 'תרוקן', 'רוקנו', 'מרוקנים', 'תתניע', 'התניעו', 'מתניעים',
   'תחזיר', 'תחזירו', 'החזירו', 'מחזירים',
 ];
-const EXPLAIN_ORDER_AMBIGUOUS = ['פתח', 'סגור', 'כבה', 'אפס', 'קצר', 'שנה', 'שחרר', 'בטל', 'החזר', 'כוון', 'מפעילים', 'מעלים'];
+const EXPLAIN_ORDER_AMBIGUOUS = ['הדלק', 'פתח', 'סגור', 'כבה', 'אפס', 'קצר', 'שנה', 'שחרר', 'בטל', 'החזר', 'כוון', 'מפעילים', 'מעלים'];
 const EXPLAIN_INFINITIVES = [...ASSESS_ACTION_WORDS.filter((w) => w.startsWith('ל') && /[א-ת]/.test(w) && w !== 'לעבודה' && w !== 'לשירות'),
   'להתניע', 'לנטרל', 'לרוקן', 'להוסיף', 'להפחית'];
 const EXPLAIN_COMMAND = new RegExp(`(?<![\\p{L}])[וש]?(?:${EXPLAIN_ORDER_FORMS.join('|')})(?![\\p{L}])`, 'u');
@@ -315,7 +364,8 @@ export function validateAnswer(raw: unknown, ids: Set<string>, withImages = fals
     }
   }
   if (status === 'answered' && !blocks.some((b) => b.kind === 'ref')) status = 'not_in_book';
-  return { status, blocks };
+  // A refused question (switching off a protection, a fault, a safety time) never comes with the parameter that does it.
+  return { status, blocks: status === 'refer' ? blocks.filter((b) => b.kind !== 'ref' || !b.ref.startsWith('param:')) : blocks };
 }
 
 // ── Stage 3: web search on manufacturer sites only (Meni, 10.12.2026) ───────────────────────────────────────────────
@@ -346,7 +396,7 @@ const WEB_RECOMMENDED_VALUE = /(?:מומלצ|מומלץ|ממליצ|ממליץ|ב
 /** Drops web text that reads as an action on the equipment or a diagnosis. Cited numbers from the maker are kept
  *  (facts from the page, shown with the link), except a recommended/default value or a safety time with a number. */
 export function webUnsafe(t: string): boolean {
-  return ASSESS_ACTION.test(t) || ASSESS_CAUSE.test(t) || isActionRequest(t) || findForbidden(t).some((x) => x !== '<seconds value>')
+  return ASSESS_ACTION.test(t) || ASSESS_ACTION_OBJ.test(t) || ASSESS_CAUSE.test(t) || isActionRequest(t) || findForbidden(t).some((x) => x !== '<seconds value>')
     || (WEB_RECOMMENDED_VALUE.test(t) && /\d/.test(t));
 }
 

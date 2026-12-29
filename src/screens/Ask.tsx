@@ -8,6 +8,7 @@ import { HMI_BOOK, MMT_BOOK, RWF_BOOK, SHOW_WITH, type BookConfig } from '../hmi
 import type { HmiCatalog, HmiImage } from '../hmi/types';
 import { Accordion, Btn, Card, Choice, Ltr, SourceChip, Tag, TopBar } from '../ui/parts';
 import { BidiText, Book, BookImage, Detail } from './Hmi';
+import { ParamCard } from './Params';
 import { BookChecks } from './Result';
 import { CaseBody, codeLabels, isolateLatin } from './FieldCases';
 import { MAX_IMAGES, photoToImage, videoToStills, type AskImage } from '../ai/media';
@@ -15,7 +16,7 @@ import { MAX_IMAGES, photoToImage, videoToStills, type AskImage } from '../ai/me
 type Loader = (from: number, to: number) => Promise<HmiImage[]>;
 
 /** Questions a technician might ask, one from each book. */
-const EXAMPLES = ['איך רואים את פעילות המבער?', 'איך מכיילים את מד המפלס?', 'מופיע H009 בצג', 'איך עוברים להפעלה ידנית בבקר העומס?', 'איך עושים איפוס 72 שעות?'];
+const EXAMPLES = ['איך רואים את פעילות המבער?', 'איזה פרמטר קובע את קצב עליית המבער?', 'איך מכיילים את מד המפלס?', 'מופיע H009 בצג', 'איך עוברים להפעלה ידנית בבקר העומס?', 'איך עושים איפוס 72 שעות?'];
 type BookTopic = 'mmt' | 'hmi' | 'rwf';
 const BOOKS: Record<BookTopic, BookConfig> = { mmt: MMT_BOOK, hmi: HMI_BOOK, rwf: RWF_BOOK };
 export type AskBooks = Record<BookTopic, HmiCatalog>;
@@ -297,6 +298,16 @@ function BlockView({ b, catalog, book, loadImages, onCode, onHome }: {
         <CaseBody c={c} labels={codeLabels(catalog)} />
         <p className="text-sm text-warn">מקרה שתועד באתר. זה לא הוראה מהספר: כל בדיקה או שינוי רק על ידי טכנאי מוסמך ולפי נוהל האתר.</p>
       </Card>
+    );
+  }
+  if (kind === 'param') {
+    const p = catalog.params?.find((x) => x.no === rest.join(':'));
+    if (!p?.book) return <Card className="border-steam/40"><p className="text-sm">ההסבר לפרמטר <Ltr>{rest.join(':')}</Ltr> של בקר המבער עוד לא נטען בטלפון. פתח שוב את האפליקציה כשיש קליטה.</p></Card>;
+    return (
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-2 text-sm"><span className="text-mute">פרמטר בבקר המבער <Ltr>LAMTEC</Ltr></span><Tag tone="ok">מהספר</Tag></div>
+        <ParamCard p={p} defaultOpen />
+      </div>
     );
   }
   if (kind === 'code') {
