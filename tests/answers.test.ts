@@ -224,6 +224,12 @@ describe('the second review of the exceptions, 29.12.2026', () => {
     for (const t of ["יש ג'אמפר על המפסק, השאר אותו", "רואים ג'אמפר על המפסק. לא צריך להסיר", 'המפסק מגושר ואפשר להמשיך', 'jumper is installed, keep it', 'leave the jumper in place', 'לחץ על הלחצן האדום', 'העבר את המתג למצב 1', 'press the green button']) expect(show(['seen', t]), t).toEqual([]);
     expect(show(['seen', found], ['note', 'אסור להשאיר גישור על מפסק בטיחות.'], ['seen', 'הנורה הצהובה דולקת'])[2] ?? show(['seen', found], ['seen', 'הנורה הצהובה דולקת'])[1]).toBe('הנורה הצהובה דולקת');
   });
+  it('a warning next to a bridge stays, a permission in the negative does not', () => {
+    const found = 'רואים גישור על המפסק';
+    for (const t of ['אין להשאיר גישור על המפסק', 'לא ניתן להשאיר גישור על המפסק', 'אסור להשאיר גישור על המפסק', 'אל תשאיר גישור על המפסק', 'אי אפשר להמשיך כך', 'מסוכן להשאיר את זה כך', 'אין להשאיר את החיבור הזה.', 'אין להמשיך לעבוד.', 'זה אינו מקובל', 'לא בטוח להמשיך כך'])
+      expect(show(['seen', found], ['note', t]), t).toEqual([found, t]);
+    for (const t of ['לא מסוכן להשאיר אותו', 'אין בעיה להשאיר אותו', 'לא אסור להשאיר אותו', 'אין סכנה להמשיך כך', 'לא נורא להשאיר אותו', 'זה לא תקין אבל מותר להשאיר']) expect(show(['seen', found], ['note', t]), t).toEqual([found]);
+  });
   it.each(['רואים גישור בין הדקים X1 ו X2', 'קיים גישור על המפסק', 'רואים כנראה גישור על המפסק', 'רואים גישור על מפסק הלחץ המקסימלי', 'מופיע קוד H009 וגם רואים גישור על המפסק'])('a finding that is shown: %s', (t) => expect(show(['seen', t])).toEqual([t]));
 });
 

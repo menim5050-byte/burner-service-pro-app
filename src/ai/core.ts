@@ -681,7 +681,7 @@ const seenUnsafe = (t: string) => SEEN_ORDER.test(t) || webUnsafe(withoutSeenBri
 /** Words that let a bridge stay. Next to a bridge that was found, in the same block or in another one, they read as a
  *  permission, so the block that holds them goes and the finding stays. "אסור להשאיר" is a warning and is kept. */
 const ANY_BRIDGE = new RegExp(`${BRIDGE}|מגושר|by-?pass|בייפס|jumper`, 'iu');
-const KEEP_NOT = /(?<![\p{L}])ו?(?:אסור|לא|אינו|אינה|אי\s+אפשר)\s+(?:להשאיר|משאירים|להישאר|להמשיך|ממשיכים|מקובל|מותר|תקין|בסדר|פתרון|רגיל)(?![\p{L}])/gu;
+const KEEP_NOT = /(?<![\p{L}])(?<!(?:לא|אין|אינו)\s)[וש]?(?:אסור|מסוכן|אל|אין|לא(?:\s+(?:ניתן|מומלץ|נכון|בטוח|מותר|כדאי|רצוי))?|אינו|אינה|אי[\s-]+אפשר)\s+(?:להשאיר|תשאיר|תשאירו|משאירים|להישאר|להמשיך|ממשיכים|מקובל|מקובלת|מותר|מותרת|תקין|תקינה|בסדר|פתרון|רגיל|רגילה|פותר)(?![\p{L}])|\b(?:do\s+not|don't|never|not)\s+(?:keep|leave|fine|allowed|acceptable|ok(?:ay)?)\b/giu;
 const KEEP_IT = /(?<![\p{L}])[וש]{0,2}(?:השאר|השאירו|תשאיר|תשאירו|להשאיר|משאירים|נשאיר|להישאר|להמשיך|ממשיכים|מקובל|מקובלת|מותר|מותרת|רגיל|רגילה|תקין|תקינה|בסדר|ה?פתרון|פותר)(?![\p{L}])|(?:אין\s+(?:צורך|בעיה|סיבה)|לא\s+(?:צריך|חייבים|חייב|כדאי)|אל)\s+(?:\S+\s+)?(?:להסיר|להוריד|לגעת|להוציא|לנתק|תסיר|תוריד|תיגע|תוציא)|\b(?:keep|leave|fine|allowed|acceptable|ok(?:ay)?)\b/iu;
 const letsItStay = (t: string) => KEEP_IT.test(t.replace(KEEP_NOT, ' '));
 

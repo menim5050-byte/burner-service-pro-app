@@ -1149,7 +1149,7 @@ function webUnsafe(t) {
 var SEEN_ORDER = /(?<![\p{L}])ו?(?:לחץ|לחצו|תלחץ)\s+על\s+ה?(?:לחצן|כפתור|מקש|מתג)|(?<![\p{L}])ו?(?:העבר|העבירו|תעביר)\s+את(?![\p{L}])|\b(?:press|leave|keep|turn|set|open|close|reset|connect|disconnect|remove)\s+(?:the|it|this|on|off)\b/iu;
 var seenUnsafe = (t) => SEEN_ORDER.test(t) || webUnsafe(withoutSeenBridge(t));
 var ANY_BRIDGE = new RegExp(`${BRIDGE}|מגושר|by-?pass|בייפס|jumper`, "iu");
-var KEEP_NOT = /(?<![\p{L}])ו?(?:אסור|לא|אינו|אינה|אי\s+אפשר)\s+(?:להשאיר|משאירים|להישאר|להמשיך|ממשיכים|מקובל|מותר|תקין|בסדר|פתרון|רגיל)(?![\p{L}])/gu;
+var KEEP_NOT = /(?<![\p{L}])(?<!(?:לא|אין|אינו)\s)[וש]?(?:אסור|מסוכן|אל|אין|לא(?:\s+(?:ניתן|מומלץ|נכון|בטוח|מותר|כדאי|רצוי))?|אינו|אינה|אי[\s-]+אפשר)\s+(?:להשאיר|תשאיר|תשאירו|משאירים|להישאר|להמשיך|ממשיכים|מקובל|מקובלת|מותר|מותרת|תקין|תקינה|בסדר|פתרון|רגיל|רגילה|פותר)(?![\p{L}])|\b(?:do\s+not|don't|never|not)\s+(?:keep|leave|fine|allowed|acceptable|ok(?:ay)?)\b/giu;
 var KEEP_IT = /(?<![\p{L}])[וש]{0,2}(?:השאר|השאירו|תשאיר|תשאירו|להשאיר|משאירים|נשאיר|להישאר|להמשיך|ממשיכים|מקובל|מקובלת|מותר|מותרת|רגיל|רגילה|תקין|תקינה|בסדר|ה?פתרון|פותר)(?![\p{L}])|(?:אין\s+(?:צורך|בעיה|סיבה)|לא\s+(?:צריך|חייבים|חייב|כדאי)|אל)\s+(?:\S+\s+)?(?:להסיר|להוריד|לגעת|להוציא|לנתק|תסיר|תוריד|תיגע|תוציא)|\b(?:keep|leave|fine|allowed|acceptable|ok(?:ay)?)\b/iu;
 var letsItStay = (t) => KEEP_IT.test(t.replace(KEEP_NOT, " "));
 var WEB_GLUE_MAX = 80;
