@@ -108,7 +108,7 @@ export function Ask({ ask, catalog, books, loadImages, onBack, onCode, onHome, i
         <Card className="space-y-1">
           <p className="leading-relaxed">כתוב שאלה במילים שלך. העוזר מחפש בעצמו בכל ארבעת הספרים (לוח הדוד, בקר העומס, בקר המבער ומד המפלס), עונה קודם <b>מתוך ספרי היצרן</b> (כל צעד כמו בספר, עם התמונה ומספר העמוד), ואחר כך, בחלקים נפרדים ומסומנים: מקרי שטח שתועדו, והערכת העוזר (מה כדאי לבדוק, לא מהספר).</p>
           <p className="text-sm text-mute">פיילוט · צריך קליטה · עד 20 שאלות ביום</p>
-          {initialQuestion && <p className="text-sm text-accent">מה שכתבת בחיפוש הוא שאלה, לא קוד, אז העברנו אותה לעוזר.</p>}
+          {initialQuestion && <p className="text-sm text-accent">זה נראה כמו שאלה, אז העברנו אותה לעוזר. אם זה קוד מהצג, אפשר לחזור ולכתוב רק את הקוד.</p>}
         </Card>
 
         {(

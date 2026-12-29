@@ -7,7 +7,7 @@ import { isCanonicalCode, parseCode } from './parse';
 import { isActionRequest } from './phrases';
 import { buildSummary } from './summary';
 
-export const LOGIC_VERSION = 'logic-0.1';
+export const LOGIC_VERSION = 'logic-0.2';
 
 export const MSG = {
   refer: 'פעולה בציוד נעשית רק על ידי איש שירות מוסמך, לפי נוהל האתר. אפשר לתעד את השאלה.',

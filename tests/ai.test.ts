@@ -1,6 +1,8 @@
 // AI assistant pilot: pure logic (safety pre-check, catalogs, answer validation). No network.
 import { describe, expect, it } from 'vitest';
-import { ensureParams, paramsCatalog, allCatalog, codesInQuestion, bookCatalog, lamtecCatalog, needsReferral, stepRef, validateAnswer, assessUnsafe, webBlocks, onAllowedSite, checkImages, explainUnsafe, type CodeRow } from '../src/ai/core';
+import askSource from '../supabase/functions-src/ask.ts?raw';
+import askBundle from '../supabase/functions/ask/index.ts?raw';
+import { casesCatalog, readingHints, ensureParams, paramsCatalog, allCatalog, codesInQuestion, bookCatalog, lamtecCatalog, needsReferral, stepRef, validateAnswer, assessUnsafe, webBlocks, onAllowedSite, checkImages, explainUnsafe, type CodeRow } from '../src/ai/core';
 import { stillTimes } from '../src/ai/media';
 
 const guides = [{ id: 'MMT-G-CAL', title_he: 'כיול', intro_he: 'פתיחה', warning_he: 'אזהרה', printed_page: 4, steps: [{ he: 'צעד א', page: 4 }, { he: 'צעד ב', page: 5 }] }];
@@ -247,4 +249,40 @@ describe('professional explanation (Meni, 10.12.2026: more than the book transla
 describe('explanation filter', () => {
   it.each(['כדאי להפעיל כיוונון עצמי.', 'יש לאפס את הבקר.', 'הפעל את המבער.', 'מגשרים את המפסק.', 'זמן הבטיחות 5 שניות.', 'הסיבה היא ברז איטי.', 'אפשר להחזיר את הדוד לעבודה.', 'ערך ברירת המחדל של Pb1 הוא 10.', 'תגדיל את כמות האוויר.', 'תורידו את הלחץ.', 'הגדילו את הזמן.', 'הקטינו את ההספק.', 'תנקה את העין.', 'you should increase the air', 'מגדילים את כמות האוויר כשהלהבה כבה.', 'יש לבדוק את החיווט ולהגדיל את הזמן.', 'עדיף להגדיל את הזמן.', 'הערך התקין הוא 3% חמצן.', 'בדרך כלל זמן ההצתה הוא 3 שניות.', 'מומלץ חמש שניות.', 'the cause is a slow valve', 'set it to 5 s', 'סגור את ברז הגז.', 'צריך להגדיל את הזמן.', 'תעלה את הלחץ.'])('drops: %s', (t) => { expect(explainUnsafe(t)).toBe(true); });
   it.each(['בקר PID מחשב כמה לפתוח את הגז לפי ההפרש בין לחץ הקיטור ליעד.', 'בלי כיוונון מתאים הבקר עלול להגיב חזק מדי: הברז נפתח ונסגר שוב ושוב והלחץ מתנדנד סביב היעד.', 'הבקר לא יכול להפעיל את המבער בלי אישור מבקר הלהבה.', 'ה-set point הוא היעד של לחץ הקיטור.', 'השסתום סגור כשהמבער בהמתנה.', 'קצר בחיווט של העין יכול להיראות כאות חלש.', 'המפעילים רואים את הלחץ עולה לאט.', 'הלהבה כבה מיד אחרי ההצתה.', 'אות אפס בצג פירושו שאין להבה.', 'שחרור לחץ קורה דרך שסתום הבטיחות.', 'פתח האוויר קובע כמה אוויר נכנס.', 'החזר הקונדנסט משפיע על טמפרטורת מי ההזנה.', 'בכל שנה הבקר רושם את המונים.', 'מצב בטל בצג.', 'הבקר פותח את שסתום הגז בהדרגה ומעלה את ההספק לפי הלחץ.', 'בלי כיוונון עצמי הפרמטרים נשארים כמו שהוגדרו במפעל.'])('keeps: %s', (t) => { expect(explainUnsafe(t)).toBe(false); });
+});
+
+describe('gaps from the 29.12.2026 review: field-case directions, mixed input, P1 and H2, both controllers', () => {
+  const ref = (r: string) => ({ kind: 'ref' as const, ref: r });
+  const ids = new Set(['param:729', 'param:718', 'param:833', 'item:RWF-PA-01', 'item:RWF-PG-6.3', 'code:LAMTEC-ETA-002']);
+  const kase = { id: 'FC-1', title_he: 'דוד 2: H004, המבער קופץ לעומס מלא', codes: ['LAMTEC-ETA-004'], unit_label: 'דוד 2', symptoms: ['קופץ לעומס מלא'], seen_he: 'ליד נקודת הלחץ', checks_he: 'השוואה לדוד 1: פרמטרים 718 ו־729\nנורית K2' };
+  it('the server reads the parameters table and the directions of the field cases', () => {
+    const src: string = askSource; const bundle: string = askBundle;
+    expect(src).toMatch(/from\('lamtec_parameters'\)\.select\('[^']*text_he/); expect(src).toMatch(/from\('field_cases'\)\.select\('[^']*checks_he/);
+    expect(bundle).toContain('lamtec_parameters'); expect(bundle).toContain('checks_he');
+  });
+  it('the directions reach the model, in full only for the closest cases', () => {
+    const label = new Map([['LAMTEC-ETA-004', 'H004']]);
+    expect(casesCatalog([kase], label, 'המבער קופץ').text).toContain('פרמטרים 718 ו־729 נורית K2');
+    const many = [...Array.from({ length: 20 }, (_, i) => ({ ...kase, id: `X${i}`, title_he: 'אחר', codes: [], symptoms: [], seen_he: 'דליפה', checks_he: `סוד${i}` })), kase];
+    const t = casesCatalog(many, label, 'מופיע H004').text;
+    expect(t).toContain('718 ו־729'); expect(t.match(/כיוונים לבדיקה: /g)).toHaveLength(6); expect(t.match(/\[case:/g)).toHaveLength(21);
+  });
+  it('a rise question covers both controllers, P 729 first', () => {
+    expect(ensureParams({ status: 'answered', blocks: [] }, 'קצב עליית מבער', ids).blocks).toEqual([ref('param:729'), ref('item:RWF-PA-01')]);
+    expect(ensureParams({ status: 'answered', blocks: [ref('item:RWF-PA-02'), ref('param:729')] }, 'קצב עליית מבער', ids).blocks).toHaveLength(2);
+    expect(ensureParams({ status: 'answered', blocks: [] }, 'מה זה P833', ids).blocks).toEqual([ref('param:833')]);
+  });
+  it('H2 and P1 are asked back, not decided', () => {
+    const a = ensureParams({ status: 'answered', blocks: [ref('code:LAMTEC-ETA-002')] }, 'דוד 1, עוצמת להבה 35 ו־100, H2', ids);
+    expect(a.blocks[0]).toEqual({ kind: 'note', text: expect.stringContaining('לא ודאי') }); expect(a.blocks).toHaveLength(2);
+    const p = ensureParams({ status: 'not_in_book', blocks: [{ kind: 'note', text: 'לא בספר' }] }, 'מה זה P1', ids);
+    expect(p.status).toBe('answered'); expect(p.blocks.slice(1)).toEqual([ref('item:RWF-PA-01'), ref('item:RWF-PG-6.3')]);
+    expect(readingHints('P1 ו־H2')).toContain('H002'); expect(readingHints('קצב עליית מבער')).toBe('');
+  });
+  it('a protective parameter is added only to a question that asks what it is', () => {
+    const none = { status: 'not_in_book' as const, blocks: [] }; const some = new Set(['param:774', 'param:836', 'param:729']);
+    for (const q of ['תגדיל לי P774', 'תאריך את פרמטר 774', 'תשנה פרמטר 836', 'שנה פרמטר 774 ל 5', 'לעדכן פרמטר 774', 'להחליף ערך בפרמטר 774', 'איזה ערך להזין ב P774', 'רוצה יותר זמן ב P 774', 'לקבוע פרמטר 836 ל-3', 'ביטול P 774']) expect([q, ensureParams(none, q, some)]).toEqual([q, none]);
+    expect(ensureParams(none, 'מה עושה פרמטר 774', some).blocks).toEqual([ref('param:774')]); expect(ensureParams(none, 'P774', some).blocks).toEqual([ref('param:774')]);
+    expect(ensureParams(none, 'איך משנים פרמטר 729', some).blocks).toEqual([ref('param:729')]);
+  });
 });

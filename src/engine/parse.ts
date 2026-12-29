@@ -3,6 +3,8 @@
 // S3 §10.4 lists 3-digit codes. The display shows them as H### (e.g. H004, H010) and, for some codes, S### (S013, S121...).
 // The meaning of the H/S letter is not explained in the manual, so S### is matched only through approved aliases.
 
+import { freeNumbers, sCodes } from './query';
+
 export type ParseResult =
   | { kind: 'empty' }
   | { kind: 'direct'; code: string } // P3: exactly H or S + 3 digits
@@ -10,7 +12,7 @@ export type ParseResult =
   | { kind: 'multiple'; codes: string[] }; // P6
 
 const DIRECT = /^[HS]\d{3}$/;
-const WITH_PREFIX = /(?<![\p{L}\d])H\s?(\d{1,3})(?!\d)/giu;
+const WITH_PREFIX = /(?<![\p{L}\d])H[\s.:־-]{0,2}(\d{1,3})(?![\da-z])/giu;
 const DIGITS_ONLY = /(?<![\p{L}\d])(\d{1,3})(?!\d)/gu;
 
 export function isCanonicalCode(code: string): boolean {
@@ -28,9 +30,13 @@ export function parseCode(rawText: string): ParseResult {
   const upper = trimmed.toUpperCase();
   if (DIRECT.test(upper)) return { kind: 'direct', code: upper };
 
-  // Prefer tokens that carry the prefix; numbers without a prefix are considered only when there is none.
+  // Prefer tokens that carry the prefix; numbers without a prefix are considered only when there is none, and never a
+  // boiler number, a flame intensity or another measurement (Meni, 29.12.2026).
   const prefixed = [...upper.matchAll(WITH_PREFIX)].map((m) => toSuggestion(m[1] ?? ''));
-  const candidates = prefixed.length > 0 ? prefixed : [...upper.matchAll(DIGITS_ONLY)].map((m) => toSuggestion(m[1] ?? ''));
+  const s = prefixed.length ? [] : sCodes(upper);
+  if (s.length > 1) return { kind: 'multiple', codes: s };
+  if (s.length) return { kind: 'suggestion', code: s[0]!, extraText: true };
+  const candidates = prefixed.length > 0 ? prefixed : freeNumbers(trimmed).map(toSuggestion);
   const distinct = [...new Set(candidates)];
 
   if (distinct.length === 0) return { kind: 'empty' };

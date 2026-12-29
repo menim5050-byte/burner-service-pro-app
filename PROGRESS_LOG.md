@@ -141,3 +141,8 @@
 - P 729 card: our own labelled note on Pb1 (RWF55) against P 729 (LAMTEC). Every parameter card says where the book says it is reached (p. 16).
 - Checked: separate book check, two code reviews, dry run of 16 free questions with a stand-in model, all tests, mocked browser test at 390px.
 - Open: the book's restart counts per code (p. 76 on) are not in the assistant's catalog.
+
+## 2026-12-29 (ב) – השלמות מהבדיקה החיצונית: קלט מעורב, מקרי שטח, שני בקרים (logic-0.2)
+- **מה נבנה:** `src/engine/query.ts` מחליט על כל מספר לפי המילים שלידו: קוד, פרמטר, מדידה או מספר דוד. חיפוש הבית מנתב לקוד, לפרמטרים או לעוזר. העוזר מקבל גם את `checks_he` של מקרי השטח. שאלת קצב עלייה מביאה את P 729 ואת Pb1. H2 ו־P1 הם רק קריאה אפשרית שצריך לאשר. בקשת פעולה עם מספר ממשיכה להפניה (R1).
+- **נבדק:** 439 בדיקות, שער הספר, דפדפן מדומה ב־390px וב־1280px, שלוש סקירות נפרדות. קישור הספר של P 729 נפתח ב־PDF עמוד 25.
+- **פתוח:** תשובה של המודל החי לא נבדקה (דורשת משתמש מחובר). מספר ההתנעות החוזרות לכל קוד (עמ' 76 ואילך) לא בקטלוג של העוזר. ל־P 793 חסר המשפט מעמוד 59 על שיפוע ליניארי.

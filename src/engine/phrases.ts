@@ -9,14 +9,17 @@ function word(phrase: string): RegExp {
   return new RegExp(LETTER_BOUNDARY_BEFORE + escaped + LETTER_BOUNDARY_AFTER, 'iu');
 }
 
+/** The same with a leading "ו": "לשנות פרמטר 729 ולאפס". */
+const wordOrAnd = (phrase: string) => new RegExp(word(phrase).source.replace('(?<![\\p{L}])', '(?<![\\p{L}])ו?'), 'iu');
+
 /** R1: a request for an action on the equipment. */
 const ACTION_WORDS = [
   'איפוס', 'לאפס', 'מאפסים', 'ריסט', 'reset', 'גישור', 'לגשר', 'מגשרים', 'bypass', 'לעקוף', 'עקיפה',
-  'להפעיל', 'להדליק', 'להחזיר לעבודה', 'אפשר להחזיר', 'אפשר להפעיל', 'לשנות פרמטר', 'לכוון',
+  'להפעיל', 'להדליק', 'להחזיר לעבודה', 'אפשר להחזיר', 'אפשר להפעיל', 'לשנות פרמטר', 'לשנות את פרמטר', 'לשנות את הפרמטר', 'לשנות פרמטרים', 'לשנות את הפרמטרים', 'לכוון',
   // Added after the content review (7.12.2026): unlocking, restarting, cancelling alarms, draining.
   'שחרור', 'לשחרר', 'משחררים', 'שחרור נעילה', 'unblock', 'unlock', 'restart', 'להתניע', 'התנעה מחדש', 'מתניעים',
-  'לבטל התראה', 'לבטל את ההתראה', 'מבטלים', 'להשתיק', 'לנקז', 'מנקזים', 'לרוקן',
-].map(word);
+  'תאפס', 'תפעיל', 'תשחרר', 'תגשר', 'לבטל התראה', 'לבטל את ההתראה', 'מבטלים', 'להשתיק', 'לנקז', 'מנקזים', 'לרוקן',
+].map(wordOrAnd);
 
 /** "להחזיר [את הדוד / המבער …] לעבודה": up to four words in between. */
 const RETURN_TO_SERVICE = /(?<![\p{L}])(?:להחזיר|מחזירים|נחזיר)(?:\s+\S+){0,4}\s+(?:לעבודה|לפעולה|לשירות)(?![\p{L}])/iu;

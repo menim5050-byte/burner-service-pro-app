@@ -13,7 +13,8 @@ import { Hmi } from './screens/Hmi';
 import { Ask } from './screens/Ask';
 import { FieldCasesScreen } from './screens/FieldCases';
 import { CaseActions, NewCase } from './screens/AdminFieldCases';
-import { ParamsScreen, catalogParamHints, isParamQuery } from './screens/Params';
+import { ParamsScreen, catalogParamHints } from './screens/Params';
+import { routeOf } from './engine/query';
 import { PanelData } from './screens/PanelData';
 import type { PanelFilesApi } from './data/api';
 import type { AskAnswer, AskMode } from './ai/core';
@@ -30,8 +31,6 @@ export const emptyInput = (rawText = ''): UserInput => ({
 });
 
 const EMPTY: HmiCatalog = { contentVersion: '', items: [], gaps: [] };
-/** Words without any digit cannot be a display code: with the assistant on, they go to the assistant (Meni, 8.12.2026). */
-export const isFreeQuestion = (raw: string) => /[\u0590-\u05FF]/.test(raw) && !/\d/.test(raw) && raw.trim().split(/\s+/).length >= 2;
 
 const LOG_KEY = 'bsp-demo-log';
 function loadLog(): LogEntry[] {
@@ -105,9 +104,13 @@ export default function App({ env }: { env: AppEnv }) {
   const [caseText, setCaseText] = useState('');
   const [paramQ, setParamQ] = useState('');
   const paramHints = useMemo(() => catalogParamHints(env.catalog.records), [env.catalog]);
+  const openParam = (typed: string) => { setParamQ(typed); go('params'); };
+  const openAsk = (typed: string) => { setAskQ(typed); go('ask'); };
+  /** A bare number that is also a LAMTEC parameter (729): the result says so. */
+  const paramToo = /^\s*\d{2,3}\s*$/.test(input.rawText) ? env.catalog.params?.find((p) => p.no === input.rawText.trim())?.no : undefined;
   const homeSearch = (raw: string) => {
-    if (env.catalog.params && isParamQuery(raw)) { setParamQ(raw.replace(/\D/g, '')); go('params'); return; }
-    if (env.ask && isFreeQuestion(raw)) { setAskQ(raw.trim()); go('ask'); } else searchNow(raw);
+    const to = routeOf(raw, { params: !!env.catalog.params?.length, ask: !!env.ask });
+    if (to === 'params') openParam(raw.trim()); else if (to === 'ask') openAsk(raw.trim()); else searchNow(raw);
   };
 
   const save = async (requestId: string) => {
@@ -146,7 +149,8 @@ export default function App({ env }: { env: AppEnv }) {
       )}
       {screen === 'result' && (
         <Result decision={decision} input={input} setInput={setInput} onBack={back}
-          setVariant={setVariant} onSummary={() => go('summary')} onRetype={() => startFault()} history={codeHistory} />
+          setVariant={setVariant} onSummary={() => go('summary')} onRetype={() => startFault()} history={codeHistory}
+          paramNo={paramToo} onParam={openParam} onAsk={env.ask ? openAsk : undefined} />
       )}
       {screen === 'summary' && <Summary decision={decision} onBack={back} onSave={save} onHome={home} />}
       {screen === 'learn' && <Learn onBack={back} />}

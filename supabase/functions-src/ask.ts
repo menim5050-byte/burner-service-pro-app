@@ -10,7 +10,7 @@ import hmiGaps from '../../src/hmi/gaps.json';
 import rwfGaps from '../../src/hmi/gaps-rwf.json';
 import {
   ensureParams, ANSWER_SCHEMA, MODEL, QUESTION_MAX, REFER_TEXT, allCatalog, bookCatalog, lamtecCatalog, needsReferral, systemPrompt, validateAnswer,
-  type AskAnswer, type AskTopic, type Catalog, type CodeRow, type CaseRow, type ParamCatalogRow, paramsCatalog, type AskImageIn, checkImages, IMAGES_PROMPT, WEB_DOMAINS, WEB_MAX_SEARCHES, webBlocks, webSystemPrompt, type BookEntryRow, type BookGuideRow,
+  type AskAnswer, type AskTopic, type Catalog, type CodeRow, type CaseRow, type ParamCatalogRow, paramsCatalog, readingHints, type AskImageIn, checkImages, IMAGES_PROMPT, WEB_DOMAINS, WEB_MAX_SEARCHES, webBlocks, webSystemPrompt, type BookEntryRow, type BookGuideRow,
 } from '../../src/ai/core';
 
 declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: Request) => Response | Promise<Response>): void };
@@ -77,7 +77,7 @@ Deno.serve(async (req) => {
     topic === 'lamtec' ? null : db.from('hmi_guides').select('id,title_he,intro_he,warning_he,steps,printed_page,source_document_id').eq('published', true).in('status', VISIBLE).order('sort').order('id'),
     topic === 'lamtec' ? null : db.from('hmi_entries').select('id,kind,title_he,body_he,effect_he,printed_page,source_document_id').eq('published', true).in('status', VISIBLE).order('id'),
     topic === 'all' || topic === 'lamtec' ? db.from('fault_codes').select('id,canonical_code,original_text,explanation_he,printed_page,fault_code_checks(text_he)').eq('published', true).in('status', VISIBLE).order('canonical_code') : null,
-    topic === 'all' ? db.from('field_cases').select('id,title_he,codes,unit_label,symptoms,seen_he,outside_he,outcome_he,resolution_he,status,field_case_checks(check_he,result_he,site_action)').eq('published', true).order('sort') : null,
+    topic === 'all' ? db.from('field_cases').select('id,title_he,codes,unit_label,symptoms,seen_he,outside_he,checks_he,outcome_he,resolution_he,status,field_case_checks(check_he,result_he,site_action)').eq('published', true).order('sort') : null,
     topic === 'all' || topic === 'lamtec' ? db.from('lamtec_parameters').select('param_no,title_he,text_he,printed_page').eq('published', true).in('status', VISIBLE).order('param_no') : null,
   ]);
   if (g?.error || e?.error || c?.error) { await refundOne(); return json({ error: 'content' }, 502); }
@@ -93,7 +93,7 @@ Deno.serve(async (req) => {
   if (topic === 'all') catalog = allCatalog({ mmt: rowsOf('mmt'), hmi: rowsOf('hmi'), rwf: rowsOf('rwf') }, codes, question, fc?.error ? [] : (fc?.data ?? []) as unknown as CaseRow[], params);
   else if (topic === 'lamtec') {
     const l = lamtecCatalog(codes, question); const p = paramsCatalog(params, question);
-    catalog = { text: `${l.text}\n\n${p.text}`, ids: new Set([...l.ids, ...p.ids]), detail: [l.detail, p.detail].filter(Boolean).join('\n\n') };
+    catalog = { text: `${l.text}\n\n${p.text}`, ids: new Set([...l.ids, ...p.ids]), detail: [l.detail, p.detail, readingHints(question)].filter(Boolean).join('\n\n') };
   }
   else { const r = rowsOf(topic); catalog = bookCatalog(topic, r.guides, r.entries, r.gaps); }
   if (pr?.error) catalog.detail = `${catalog.detail ?? ''}\n\nרשימת הפרמטרים של LAMTEC לא נטענה הפעם. אם השאלה על פרמטר, כתוב שהרשימה לא נטענה וכדאי לנסות שוב. אל תכתוב שזה לא בספר.`;
