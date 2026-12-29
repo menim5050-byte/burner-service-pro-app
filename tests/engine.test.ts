@@ -147,7 +147,7 @@ describe('decision table (section 7)', () => {
 
   it('every decision carries rule id and both versions', () => {
     const d = decide(known, input('H009'), demoCatalog());
-    expect(d.summary.meta).toEqual({ ruleId: 'R5.1', logicVersion: 'logic-0.1', contentVersion: 'demo-content-0.1', isDemo: true });
+    expect(d.summary.meta).toEqual({ ruleId: 'R5.1', logicVersion: 'logic-0.2', contentVersion: 'demo-content-0.1', isDemo: true });
   });
 });
 

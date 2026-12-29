@@ -9,10 +9,10 @@ const words = (list: string) => new RegExp(`(?<![\\p{L}])[ושכלבמה]{0,3}(?
 /** How fast or how strongly. */
 const SPEED = words('קצב|רצב|קצה|מהירות|מהר|מהיר|מהירה|לאט|איטי|איטית|האטה|הדרגה|הדרגתי|הדרגתית|פתאום|פתאומי|פתאומית|חזק|חזקה|עוצמה|עוצמת|אגרסיבי|אגרסיבית|מתון|מתונה|בת אחת|speed|rate|slow|slowly|fast');
 /** The burner going up, down or opening. */
-const MOVE = words('עליה|עלייה|עליית|עלית|עולה|עולים|עלה|עלתה|עלו|עלות|יעלה|תעלה|יעלו|מטפס|מטפסת|טפס|מזנק|מזנקת|זינוק|ירידה|ירידת|יורד|יורדת|ירד|ירדה|רדת|ירידות|פתיחה|פתיחת|פתיחות|פותח|פותחת|פתוח|יפתח|תפתח|נפתח|נפתחת|היפתח|ייפתח|תיפתח|הפתח|מגיע|מגיעה|הגיע|יגיע|מעבר|עובר|עוברת|עבור|יעבור|מגביר|מגבירים|הגביר|הגברה|הגברת|האצה|מאיץ|תגובה|תגובת|מגיב|ramp|rise|rises');
+const MOVE = words('עליה|עלייה|עליית|עלית|עולה|עולים|עלה|עלתה|עלו|עלות|יעלה|תעלה|יעלו|מטפס|מטפסת|טפס|יטפס|תטפס|טיפוס|יזנק|תזנק|מזנק|מזנקת|זינוק|ירידה|ירידת|יורד|יורדת|ירד|ירדה|רדת|ירידות|פתיחה|פתיחת|פתיחות|פותח|פותחת|פתוח|יפתח|תפתח|נפתח|נפתחת|היפתח|ייפתח|תיפתח|הפתח|מגיע|מגיעה|הגיע|יגיע|מעבר|עובר|עוברת|עבור|יעבור|מגביר|מגבירים|הגביר|הגברה|הגברת|האצה|מאיץ|תגובה|תגובת|מגיב|ramp|rise|rises');
 /** Words that already say both; the first pair stands alone, the others need the burner named. */
 const RAMP = words('רמפה|רמפת|ramp');
-const JUMP = words('קופץ|קופצת|קפץ|קופצים|קפיצה|קפיצות|קפיצת|מזנק|מזנקת|זינוק');
+const JUMP = words('קופץ|קופצת|קפץ|קפצה|קפוץ|יקפוץ|תקפוץ|יקפצו|יזנק|תזנק|קופצים|קפיצה|קפיצות|קפיצת|מזנק|מזנקת|זינוק');
 /** Asking to slow the burner itself. */
 const SLOW = words('האטה|האט|האיט|מאט|מאטים|מאיט|מאיטים|נאט|מתן|מיתון|ממתנים|ממתן|רכך|ריכוך|איטי|איטית|לאט|מהיר מדי|מהר מדי');
 const SOFTSTART = /(?<![\p{L}])[ולבה]?(?:התחלה|פתיחה|עלייה|התנעה)\s+רכה(?![\p{L}])/u;
@@ -43,25 +43,42 @@ export function topicParams(q: string): string[] {
   return rise && !(PRESSURE.test(q) && !burner) ? ['729', '718'] : [];
 }
 
+/** Other field subjects whose everyday words are not the book's words. For search and reading only: unlike topicParams,
+ *  nothing here is forced into an answer of the assistant. */
+function subjectParams(q: string): string[] {
+  if (words('אוורור|איוורור|מאווררים|נאוורר|שטיפה|שטיפת|purge').test(q)) return /(?:אחרי|לאחר|בסוף)\s+(?:ה?כיבוי|ש?נכבה|ש?כבה)|post/iu.test(q) ? ['758'] : ['785', '784', '758'];
+  if (/o2|(?<![\p{L}])[ושכלבמה]{0,2}חמצן(?![\p{L}])/iu.test(q) && /לא (?:עובד|מגיב|מתקן|פועל|נכנס|מווסת)|כבוי|נכבה|מנוטרל|המתנה|standby/iu.test(q)) return ['904', '914', '915', '897'];
+  if (/(?<![\p{L}])[ושכלבמה]{0,2}חמצן(?![\p{L}])/u.test(q)) return ['437', '904', '897'];
+  if (/(?:באיזה|מאיזה|איזה)\s+לחץ/u.test(q) && words('נדלק|נכבה|כבה|מתחיל|מפסיק|נכנס|יוצא').test(q)) return ['802', '804', '790'];
+  if ((words('מנסה|מנסים|ניסיון|ניסיונות|נסיונות|חוזרת|מחדש|שוב').test(q) && words('הידלק|נדלק|הדליק|הדלקה|הצתה|הצית|התנעה|התניע|עלות|מתניע').test(q)) || /restart/i.test(q)) return ['836', '425'];
+  return [];
+}
+
 /** Known parameter numbers written inside a sentence. Two digits only right after P / פרמטר ("18 בר" is no parameter);
  *  `marked` asks for that prefix always. */
 export function numbersIn(q: string, known: (no: string) => boolean, marked = false): string[] {
-  const hits = [...q.matchAll(/(?<![\p{L}\d.,])([ובהלמש]{0,2}-?p[\s.-]*|[ובהלמש]{0,2}פרמטר(?:ים)?\s+(?:מספר\s+|מס['׳]?\s+)?|[ובהלמש]?-?)(\d{2,3})(?![\d.,]\d|\d)/giu)];
+  // "פרמטרים 718 ו־729": the word stands for every number of the list.
+  const text = q.replace(/(פרמטר(?:ים)?\s+)(\d{2,3}(?:\s*(?:,|ו[-־]?|ל[-־]?|או|עד|-|–)\s*\d{2,3})+)(?!\d)/gu, (_, w: string, l: string) => l.match(/\d+/g)!.map((n) => w + n).join(' '));
+  const hits = [...text.matchAll(/(?<![\p{L}\d.,])([ובהלמש]{0,2}[-־]?p[\s.-]*|[ובהלמש]{0,2}[-־]?פרמטר(?:ים)?\s+(?:מספר\s+|מס['׳]?\s+)?|[ובהלמש]?[-־]?)(\d{2,3})(?![\d.,]\d|\d)/giu)];
   return [...new Set(hits.filter((m) => known(m[2]!) && ((m[2]!.length === 3 && !marked) || /p|פרמטר/i.test(m[1]!))).map((m) => m[2]!))];
 }
+
+/** Safety times, purge, leak test, flame monitoring and restart: shown for reading, never pushed at a question that wants to change them. */
+export const PROTECTIVE = (no: string) => ['425', '728', '765', '836'].includes(no) || (Number(no) >= 772 && Number(no) <= 789);
 
 const STOP = new Set(['איזה', 'איזו', 'איך', 'מה', 'של', 'את', 'אני', 'עם', 'על', 'זה', 'יש', 'אין', 'לא', 'כמה', 'למה', 'מתי', 'איפה', 'אם', 'גם', 'רק', 'כל', 'או', 'אבל', 'הוא', 'היא',
   'קובע', 'קובעת', 'פרמטר', 'פרמטרים', 'בקר', 'למטק', 'lamtec', 'etamatic', 'אפשר', 'ניתן', 'רוצה', 'צריך', 'לי', 'שלי', 'מחשב', 'טכנאי', 'תוכנה', 'מבער', 'המבער', 'דוד', 'מדי', 'עושה', 'משנה', 'משנים', 'מחליף', 'פנל', 'פאנל', 'the', 'parameter', 'how', 'what']);
 /** The word itself, and without one or two leading prefix letters ("בתקשורת" also as "תקשורת"). */
 const forms = (w: string) => [w, ...(/^[והבלמשכ][א-ת]{3,}$/.test(w) ? [w.slice(1)] : []), ...(/^[ושכמ][הבלמ][א-ת]{3,}$/.test(w) ? [w.slice(2)] : []),
-  ...(/אוורור|איוורור|אוורר/.test(w) ? ['שטיפ'] : [])];
+  ...(/אוורור|איוורור|מאווררים/.test(w) ? ['שטיפ'] : []), ...(/^ה?חמצן$/.test(w) ? ['o2'] : [])];
 
 /** Best parameters for a free sentence: numbers it names, then a known field subject, then shared rare words. */
 export function rankParams(list: ParamText[], q: string, max = 10): string[] {
   const known = (no: string) => list.some((p) => p.no === no);
   const asked = numbersIn(q, known);
   if (asked.length) return asked.slice(0, max);
-  const topic = topicParams(q).filter(known);
+  const main = topicParams(q);
+  const topic = (main.length ? main : subjectParams(q)).filter(known);
   const typed = [...new Set((q.toLowerCase().match(/[\p{L}\d]{2,}/gu) ?? []))].filter((w) => !forms(w).some((f) => STOP.has(f))).map(forms);
   const hay = list.map((p) => ({ no: p.no, title: p.title.toLowerCase(), text: p.text.toLowerCase() }));
   const score = new Map<string, number>();

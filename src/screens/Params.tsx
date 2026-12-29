@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { rankParams } from '../engine/param-search';
+import { numbersIn, rankParams } from '../engine/param-search';
+import { shortParam } from '../engine/query';
 import type { BookParam, CatalogRecord } from '../engine/types';
 import { isolateLatin } from './FieldCases';
 import { Accordion, Card, Ltr, SafetyNote, SourceChip, TopBar } from '../ui/parts';
@@ -37,10 +38,10 @@ const FROM_SOFTWARE = new Set(['776', '777', '778', '779', '780', '781', '782', 
 export const BOOK_PARAM_COUNT = 120;
 
 /** "P783", "p 783", "פרמטר 783": a parameter, not a display code (791 to 793 exist as both). */
-export const isParamQuery = (raw: string) => /^\s*(?:p|פרמטר)\s*\.?\s*\d{1,3}\s*$/i.test(raw);
+export const isParamQuery = (raw: string) => /^\s*(?:p|פרמטר)\s*[.-]?\s*\d{1,3}\s*$/i.test(raw);
 
 /** The number, when only a number was typed ("783", "P783"); a name with a digit ("נקודת עבודה 1") is searched as words. */
-const paramNumber = (q: string) => /^\s*(?:p|פרמטר)?\s*\.?\s*(\d+)\s*$/i.exec(q)?.[1]?.replace(/^0+(?=\d)/, '');
+const paramNumber = (q: string) => /^\s*(?:p|פרמטר)?\s*[.-]?\s*(\d+)\s*$/i.exec(q)?.[1]?.replace(/^0+(?=\d)/, '');
 
 /** Known numbers that differ from the typed one in a single digit (172: 772), to catch a typing slip. */
 export const similarNumbers = (no: string, known: string[]) =>
@@ -138,8 +139,10 @@ export function ParamsScreen({ params, initialQuery, hints, onBack }: { params: 
   const gaps = exact.length ? [] : NOT_IN_BOOK.filter(([no, name]) => !q.trim() || (digits ? no.startsWith(digits) : name.toLowerCase().includes(q.trim().toLowerCase())));
   const open = (no: string) => { setQ(no); setShown(no); };
   const similar = digits ? similarNumbers(digits, params.map((p) => p.no)).slice(0, 6) : [];
-  const codes = digits ? hints?.namedUnder[digits] : undefined;
-  const fault = digits ? hints?.faultCode(digits) : undefined;
+  /** "P1": the LAMTEC list has no such number; the load controller has Pb1 and SP1 (Meni wrote P1 for Pb1, 29.12.2026). */
+  const p1 = shortParam(q);
+  const codes = digits && !p1 ? hints?.namedUnder[digits] : undefined;
+  const fault = digits && !p1 ? hints?.faultCode(digits) : undefined;
   /** The button was pressed for a number that is not a parameter here: say so first, also when longer numbers start with it (37: 370). */
   const missing = shown !== undefined && shown === digits && !exact.length && !exactGap;
   const linkButton = 'min-h-12 px-4 rounded-xl border border-line bg-bg/60 text-accent font-medium';
@@ -156,6 +159,7 @@ export function ParamsScreen({ params, initialQuery, hints, onBack }: { params: 
         {(missing || hits.length + gaps.length === 0) && (
           <Card className="space-y-3">
             {digits && params.length < BOOK_PARAM_COUNT ? <div className="space-y-2"><p>פרמטר <Ltr>{digits}</Ltr> לא נמצא ברשימה ששמורה במכשיר, והרשימה הזאת לא מלאה. כשיש אינטרנט, טוענים את הרשימה מחדש ומחפשים שוב.</p><button type="button" className={linkButton} onClick={() => window.location.reload()}>טעינת הרשימה מחדש</button></div>
+              : p1 ? <p>כתבת <Ltr>{q.trim()}</Ltr>. ברשימת הפרמטרים של <Ltr>LAMTEC</Ltr> אין פרמטר <Ltr>{p1}</Ltr>. אולי הכוונה לבקר העומס <Ltr>RWF55</Ltr>: <Ltr>Pb1</Ltr> (עוצמת התגובה, עמוד <Ltr>45</Ltr>) או <Ltr>SP1</Ltr> (נקודת העבודה, עמוד <Ltr>39</Ltr>). כדאי לבדוק מה כתוב בדיוק ובאיזה בקר. ההסבר נמצא במודול של <Ltr>RWF55</Ltr>.</p>
               : digits ? <p><b>חסר בספר: אין בספר הסבר לפרמטר <Ltr>{digits}</Ltr>.</b> בתוכנת הטכנאי יש גם פרמטרים שהספר לא מסביר.</p> : <p>לא נמצא פרמטר בשם הזה. אפשר לחפש לפי המספר שמופיע בתוכנת הטכנאי.</p>}
             {codes && params.length >= BOOK_PARAM_COUNT && <p>הספר רק מזכיר את המספר הזה, ליד קוד תקלה <Ltr>{codes.join(', ')}</Ltr>.</p>}
             {similar.length > 0 && <div className="space-y-2"><p>אולי התכוונת לפרמטר:</p><div className="flex flex-wrap gap-2">{similar.map((no) => <button key={no} type="button" className={linkButton} onClick={() => open(no)}><Ltr>{no}</Ltr></button>)}</div></div>}
@@ -163,7 +167,7 @@ export function ParamsScreen({ params, initialQuery, hints, onBack }: { params: 
           </Card>
         )}
         {missing && hits.length + gaps.length > 0 && <p className="text-mute">פרמטרים שהמספר שלהם מתחיל ב־<Ltr>{digits}</Ltr>:</p>}
-        {closest.length > 0 && <p className="text-mute">אין פרמטר בשם הזה בדיוק. אלה הפרמטרים הקרובים למה שכתבת:</p>}
+        {closest.length > 0 && <p className="text-mute">{numbersIn(q, (no) => closest.some((p) => p.no === no), true).length ? 'הפרמטר שכתבת, לפי הספר:' : 'אין פרמטר בשם הזה בדיוק. אלה הפרמטרים הקרובים למה שכתבת:'}</p>}
         {[...hits.map((p) => ({ no: p.no, el: <ParamCard key={`${p.no}${exact.length ? '-open' : closest[0] === p ? '-first' : ''}`} p={p} defaultOpen={exact.length > 0 || closest[0] === p} /> })),
           ...gaps.map(([no, name]) => ({ no, el: <Card key={no} className="text-sm"><b>פרמטר <Ltr>{no}</Ltr></b> – <Ltr>{name}</Ltr><div className="text-steam">חסר בספר: הפרמטר הזה לא מופיע בספר. השם לקוח מתוכנת הטכנאי.</div></Card> })),
         ].sort((x, y) => (closest.length ? 0 : Number(x.no) - Number(y.no))).map((x) => x.el)}

@@ -12,11 +12,15 @@ export const STATE_HE: Record<DecisionState, { label: string; tone: 'ok' | 'stea
   refer_to_authorized_service: { label: 'הפניה לאיש מוסמך', tone: 'accent' },
 };
 
-export function Result({ decision: d, input, setInput, onBack, setVariant, onSummary, onRetype, history }: {
+export function Result({ decision: d, input, setInput, onBack, setVariant, onSummary, onRetype, history, paramNo, onParam, onAsk }: {
   decision: Decision; input: UserInput; setInput: (i: UserInput) => void; onBack: () => void;
   setVariant: (v: Variant | null) => void; onSummary: () => void; onRetype: () => void;
   /** How often this code is in the unit's log, and when last (field memory, Meni 10.12.2026). */
   history?: { count: number; last: string } | undefined;
+  /** The typed number is also a LAMTEC parameter: offered apart from the code. */
+  paramNo?: string | undefined; onParam?: ((no: string) => void) | undefined;
+  /** A sentence that holds a code may still be a question for the assistant. */
+  onAsk?: ((text: string) => void) | undefined;
 }) {
   const st = STATE_HE[d.state];
   return (
@@ -31,6 +35,12 @@ export function Result({ decision: d, input, setInput, onBack, setVariant, onSum
           <Tag tone={st.tone}>{st.label}</Tag>
         </div>
 
+        {paramNo && onParam && (
+          <Card className="space-y-2">
+            <p><Ltr>{paramNo}</Ltr> הוא גם מספר של פרמטר בבקר <Ltr>LAMTEC</Ltr>. פרמטר וקוד תקלה הם דברים שונים.</p>
+            <Btn read kind="soft" onClick={() => onParam(paramNo)}>הצג פרמטר <Ltr>{paramNo}</Ltr></Btn>
+          </Card>
+        )}
         {d.state === 'matched' && d.card && (
           <Card className="border-ok/40 space-y-3">
             <div className="flex items-center gap-2"><Ltr className="text-xl font-extrabold">{d.card.canonicalCode}</Ltr>{d.card.isDemo && <Tag tone="steam">דמו</Tag>}</div>
@@ -105,6 +115,10 @@ export function Result({ decision: d, input, setInput, onBack, setVariant, onSum
             )}
             <Btn kind="soft" onClick={onRetype}>הקלד קוד אחר</Btn>
           </Card>
+        )}
+
+        {onAsk && d.state !== 'refer_to_authorized_service' && /[\u0590-\u05FF]/.test(d.rawInput) && d.rawInput.trim().split(/\s+/).length >= 3 && (
+          <Btn read kind="soft" className="w-full" onClick={() => onAsk(d.rawInput.trim())}>זו שאלה? העבר אותה לעוזר</Btn>
         )}
 
         {d.generalSources.length > 0 && (

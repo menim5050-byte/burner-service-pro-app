@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import { codesInQuestion, routeOf, shortCodes, shortParam } from '../src/engine/query';
+import { numbersIn, topicParams } from '../src/engine/param-search';
+import { parseCode } from '../src/engine/parse';
+
+const MIXED = 'דוד 1, עוצמת להבה 35 ו־100, H2';
+const all = { params: true, ask: true };
+
+describe('what the technician typed (Meni, 29.12.2026)', () => {
+  it('boiler numbers, flame readings and other measurements are never fault codes', () => {
+    for (const q of ['דוד 1, עוצמת להבה 35 ו־100', 'דוד 2 נכבה אחרי 10 שניות', 'הלחץ 8 בר והמבער קופץ', 'לחץ 120 ועולה', 'עוצמת הלהבה היא 100', 'נדלק רק אחרי 10 ניסיונות', 'ב־35% הלהבה רועדת', 'P 729', 'פרמטר 729', 'פרמטרים 718 ו־729',
+      'P1', 'Pb1 = 48', 'כניסה 54 מגושרת', 'בשעה 07:12 נכבה', 'הדוד עלה ל־100 מעלות', 'עמוד 110 בספר', 'RWF55', 'הלהבה 35 בהתחלה', 'עומס 100', 'ערך 999']) expect([q, codesInQuestion(q)]).toEqual([q, []]);
+  });
+  it('real codes are still found', () => {
+    expect(codesInQuestion(MIXED)).toEqual(['H002']);
+    expect(codesInQuestion('729')).toEqual(['H729']); expect(codesInQuestion('H729')).toEqual(['H729']); expect(codesInQuestion('9')).toEqual(['H009']);
+    expect(codesInQuestion('קוד 603 אחרי 10 שניות')).toEqual(['H603']); expect(codesInQuestion('בדוד 1 מופיע 9')).toEqual(['H009']); expect(codesInQuestion('מופיע לי 603 ו־614')).toEqual(['H603', 'H614']);
+    expect(codesInQuestion('דוד 1 קוד 9')).toEqual(['H009']); expect(codesInQuestion('תקלה 4 בדוד 2')).toEqual(['H004']);
+  });
+  it('H2 is a possible reading only, P1 is no LAMTEC parameter', () => {
+    expect(shortCodes(MIXED)).toEqual([{ typed: 'H2', code: 'H002' }]); expect(shortCodes('H002')).toEqual([]);
+    expect(shortParam('P1')).toBe('1'); expect(shortParam('קצב עליית מבער לא קשור ב־P1')).toBe('1'); expect(shortParam('בP1 בבקר')).toBe('1');
+    for (const q of ['P17', 'Pb1', 'SP1', 'P 729', 'P 1.5']) expect([q, shortParam(q)]).toEqual([q, undefined]);
+  });
+  it('the fault screen asks to confirm H2 and never offers a measurement', () => {
+    expect(parseCode(MIXED)).toEqual({ kind: 'suggestion', code: 'H002', extraText: true });
+    expect(parseCode('דוד 1, עוצמת להבה 35 ו־100')).toEqual({ kind: 'empty' });
+    expect(parseCode('קוד 603 אחרי 10 שניות')).toEqual({ kind: 'suggestion', code: 'H603', extraText: true });
+  });
+  it('every number of a list of parameters', () => { expect(numbersIn('השוואה של פרמטרים 718 ו־729', () => true, true)).toEqual(['718', '729']); expect(numbersIn('ההבדל בין פרמטר 729 ל 718', () => true, true)).toEqual(['729', '718']); });
+});
+
+describe('home search: every kind of text reaches the right place', () => {
+  const to = (list: string[], where: string) => { for (const q of list) expect([q, routeOf(q, all)]).toEqual([q, where]); };
+  it('codes', () => to(['H009', 'h9', '729', 'H729', '009', '9', 'קוד 603', 'S013', 'H009 אחרי 3 ניסיונות', MIXED], 'code'));
+  it('parameters', () => to(['P729', 'p 729', 'פרמטר 729', 'P1', 'מה עושה פרמטר 729', 'רמפה', 'איך משנים פרמטר 729'], 'params'));
+  it('questions, also with numbers in them', () => to(['קצב עליית מבער', 'המבער עולה מהר', 'למה המבער קופץ לעומס מלא ליד לחץ היעד?', 'המבער נכבה אחרי 10 שניות', 'דוד 1 עולה מהר מדי ב־8 בר',
+    'למה פרמטר 729 לא עוזר כשהדוד קר', 'Pb1', 'rASL', 'אטימות', 'דוד 1, עוצמת להבה 35 ו־100'], 'ask'));
+  it('without the assistant nothing is lost', () => {
+    expect(routeOf('קצב עליית מבער', { params: true, ask: false })).toBe('params'); expect(routeOf('מה עושה פרמטר 729 בדיוק היום', { params: true, ask: false })).toBe('params');
+    expect(routeOf('P729', { params: false, ask: true })).toBe('ask'); expect(routeOf('P729', { params: false, ask: false })).toBe('code'); expect(routeOf('', all)).toBe('code');
+  });
+});
+
+describe('rise-rate questions in words nobody planned for reach P 729', () => {
+  it.each(['למה המבער קופץ לעומס מלא ליד לחץ היעד?', 'קצב עליית מבער', 'המבער עולה מהר', 'איך משנים מהירות עוצמת פתיחת מבער', 'הברנר נותן גז בבת אחת ומגיע ישר לאש גדולה',
+    'אני רוצה שהמבער יטפס בהדרגה', 'הדוד רועד כי האש קופצת למקסימום', 'כמה זמן לוקח למבער להגיע מהספק נמוך לגבוה'])('%s', (q) => expect(topicParams(q)[0]).toBe('729'));
+});
+
+describe('cases from the independent review', () => {
+  it.each([
+    ['מופיע לי בבקר 603', 'H603'], ['בקר 603', 'H603'], ['המבער 603', 'H603'], ['תקלה בדוד 603', 'H603'], ['הקוד של הדוד הוא 603', 'H603'], ['תקלה בלהבה 9', 'H009'], ['תקלת להבה 4', 'H004'],
+    ['אין להבה 4', 'H004'], ['קוד התקלה בבקר הוא 4', 'H004'], ['כשל להבה 004', 'H004'], ['תקלת לחץ גז 603', 'H603'], ['דוד 1, 603', 'H603'], ['דוד 1 - 603', 'H603'], ['דוד 1 ו-603', 'H603'], ['היה 603, 3 פעמים', 'H603'],
+    ['קוד תקלה 9', 'H009'], ['תקלה H 004 בדוד 1', 'H004'], ['במבער יש תקלה 600', 'H600'], ['הצג מראה 743', 'H743'], ['דוד 2 קוד 004', 'H004'], ['דוד 2 004', 'H004'], ['בדוד 1 תקלה 9', 'H009'], ['P729 נותן תקלה 603', 'H603'],
+    ['הבקר מראה 9', 'H009'], ['על המסך 9', 'H009'], ['נעילה 9', 'H009'], ['אזעקה 99', 'H099'], ['עצר על 9', 'H009'], ['9 בדוד 2', 'H009'], ['קוד 9 להבה בצג 35', 'H009'],
+    ['H-009', 'H009'], ['H.009', 'H009'], ['H:009', 'H009'], ['h-603', 'H603'], ['תקלה H-009', 'H009'], ['LAMTEC 603', 'H603'], ['הודעת LAMTEC 603', 'H603'], ['הלהבה כבתה וקיבלתי 603', 'H603'], ['הלהבה כבתה, 603', 'H603'],
+    ['לחץ גז נמוך, 603', 'H603'], ['לחץ נמוך 603', 'H603'], ['אין לחץ 603', 'H603'], ['להבה נעלמה 603', 'H603'], ['code no. 603', 'H603'], ['fault no 603', 'H603'], ['alarm no 9', 'H009'], ['ERR 603', 'H603'], ['E 603', 'H603'],
+    ['הדוד ננעל 9', 'H009'], ['נתקע על 21', 'H021'], ['עלה לי 603 בצג', 'H603'],
+    ['הלחץ ירד והופיע 603', 'H603'], ['הלחץ ירד ואז הופיע 603', 'H603'], ['הלחץ ירד והצג מראה 603', 'H603'], ['הלחץ ירד והופיעה הודעה 603', 'H603'], ['הטמפרטורה עלתה והופיע 603', 'H603'], ['המבער בעומס מלא והופיע 603', 'H603'], ['הלהבה רועדת ומופיע 603', 'H603'], ['אחרי שעה הופיע 603', 'H603'], ['אחרי שעה עצר על 603', 'H603'], ['בזמן ההדלקה הופיע 603', 'H603'], ['בעיה בלהבה 603', 'H603'], ['בעיית לחץ גז 603', 'H603'], ['חיישן להבה 603', 'H603'], ['מפסק לחץ אוויר 603', 'H603'], ['מפסק לחץ גז קפץ 603', 'H603'], ['להבה לא יציבה 603', 'H603'], ['להבה חלשה 603', 'H603'], ['הלהבה לא נדלקת 603', 'H603'], ['לחץ גז לא תקין 603', 'H603'], ['שסתום פתוח 603', 'H603'], ['הלחץ ירד ויצא 603', 'H603'], ['הצג הגיע ל 603', 'H603'],
+  ])('%s is the code %s', (q, code) => { expect(codesInQuestion(q)).toEqual([code]); expect(routeOf(q, all)).toBe('code'); });
+  it.each(['עוצמת הלהבה בצג 35', 'עוצמת הלהבה בצג 100', 'הלהבה בין 35 ל-100', 'הלחץ עלה ל 120', 'טמפרטורת המים 180', 'תקלה כל 20 דק׳', '50 הרץ תקלה', 'משאבה 2 תקלה', 'M.M.T. 452', 'להבה חלשה 35', 'הלהבה ירדה ל-35', 'לחץ 3 עד 120 בר', 'לחץ הקיטור היה 110', 'עוצמת הלהבה היא 100', 'הטמפרטורה הגיעה ל־180', 'עומס 100', 'המבער מגיע עד 100', 'יש תקלה והלחץ 8', 'תקלה, להבה 35', 'תקלת להבה, עוצמה 35', 'תקלה והטמפרטורה 180', 'המבער עולה ל 100 תוך 20 שניות', 'יניקה 120', 'קוטר 100', 'פרמטר 729, 718', 'SKP15 נפתח לאט', 'Pb1 = 48'])(
+    '%s holds no code', (q) => { expect(codesInQuestion(q)).toEqual([]); expect(parseCode(q)).toEqual({ kind: 'empty' }); });
+  it('a request to act, with a number in it, still gets the referral; reading about P 729 does not', () => {
+    for (const q of ['לשנות פרמטר 774', 'לשנות את פרמטר 774', 'לשנות פרמטרים 729 ו־774', 'לשנות פרמטר 836 ל-5', 'לאפס פרמטר 836', 'לכוון P 774', 'reset P836', 'לאפס דוד 1', 'להפעיל דוד 2', 'ריסט דוד 2', 'שחרור נעילה דוד 1', 'לשנות זמן בטיחות ל-5 שניות', 'לאפס דוד 1 אחרי 72 שעות', 'להפעיל דוד אחרי 72 שעות', 'לשחרר נעילה אחרי 72 שעות', 'לאפס דוד 1 פרמטר 729', 'לשנות פרמטר 729 ולאפס דוד 1', 'תאפס את דוד 1']) expect([q, routeOf(q, all)]).toEqual([q, 'code']);
+    expect(routeOf('לשנות פרמטר 729', all)).toBe('params'); expect(routeOf('איך מאפסים את 72 השעות', all)).toBe('ask'); expect(routeOf('לאפס פטור 72 שעות', all)).toBe('ask');
+  });
+  it('S codes inside a sentence, and P2 that the book does name', () => {
+    expect(parseCode('תקלה S013 בדוד 1')).toEqual({ kind: 'suggestion', code: 'S013', extraText: true }); expect(routeOf('תקלה S013', all)).toBe('code'); expect(parseCode('S013 ו-S121')).toEqual({ kind: 'multiple', codes: ['S013', 'S121'] }); expect(parseCode('S-013')).toMatchObject({ code: 'S013' }); expect(codesInQuestion('H2O')).toEqual([]); expect(shortParam('P2')).toBeUndefined();
+  });
+  it('long lists of numbers do not hang the phone', () => {
+    for (const q of ['קודים ' + '001,'.repeat(124), '1,'.repeat(250), 'לחץ '.repeat(125), '1 עד '.repeat(100), 'P '.repeat(250), ' '.repeat(499) + '1', 'a.'.repeat(250), '1.'.repeat(250)]) {
+      const t = performance.now(); routeOf(q, all); parseCode(q); expect(performance.now() - t).toBeLessThan(200);
+    }
+  });
+});
