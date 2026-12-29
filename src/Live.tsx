@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import App, { type AppEnv } from './App';
 import { openedFromRecovery, openedWithLinkError, supabase } from './data/client';
-import { askAssistant, claimDevice, isAppOwner, panelFiles, loadCatalog, loadEvents, loadHmi, loadUnits, clearLinkFromUrl, clearTrialOver, isTrialEmail, markTrialOver, myTrialEnd, readLinkFromUrl, savedTrialEnd, saveEvent, saveTrialEnd, sessionEnded, signInCustomer, signOut, signOutHere, trialGate, trialOverMarked, type DeviceState, type TrialOver, type TrialEndLookup } from './data/api';
+import { askAssistant, claimDevice, isAppOwner, panelFiles, loadCatalog, loadEvents, loadHmi, loadUnits, clearLinkFromUrl, clearTrialOver, isTrialEmail, markTrialOver, myTrialEnd, readLinkFromUrl, savedTrialEnd, saveEvent, savedSession, saveTrialEnd, sessionEnded, signInCustomer, signOut, signOutHere, trialGate, trialOverMarked, type DeviceState, type TrialOver, type TrialEndLookup } from './data/api';
 import { AdminFieldCases } from './screens/AdminFieldCases';
 import { AdminCustomers } from './screens/AdminCustomers';
 import { loadHmiImages } from './hmi/images';
@@ -63,6 +63,8 @@ export default function Live() {
     if (why === TRIAL_OVER) { markTrialOver(); setTrialOver('over'); }
     void signOutHere();
   };
+  /** Signs out also with no signal: the screen returns to the sign-in even if the server was not reached. */
+  const leave = async () => { await signOut(); setSession(null); };
   // A trial link (#trial=...) or a personal link (#join=...) signs in by itself, after closing any other account on this phone.
   const [linkEntry, setLinkEntry] = useState(() => readLinkFromUrl());
   // After a trial ends, the "about" window stays on this phone, also after a reload (Meni 18.12). A new trial link starts fresh.
@@ -71,7 +73,7 @@ export default function Live() {
   useEffect(() => {
     if (!supabase) return;
     let alive = true;
-    const { data } = supabase.auth.onAuthStateChange((e, s) => { if (!alive) return; if (e === 'PASSWORD_RECOVERY') setRecovery(true); if (e === 'SIGNED_IN' && s?.user.id !== closedUid.current) { closedUid.current = null; setClosed(''); } setSession(s); });
+    const { data } = supabase.auth.onAuthStateChange((e, s) => { if (!alive) return; if (e === 'PASSWORD_RECOVERY') setRecovery(true); if (e === 'SIGNED_IN' && s?.user.id !== closedUid.current) { closedUid.current = null; setClosed(''); } setSession(s ?? (e === 'INITIAL_SESSION' ? savedSession() : null)); });
     if (linkEntry) { clearLinkFromUrl(); clearTrialOver(); }   // the user name and password are in state now; keep them out of the address bar
     (async () => {
       if (linkEntry) {
@@ -86,8 +88,13 @@ export default function Live() {
         }
         if (alive) setLinkEntry(null);
       }
-      const { data: d } = await supabase.auth.getSession();
-      if (alive) setSession(d.session);
+      const read = supabase.auth.getSession();
+      // Renewing an old sign-in with no signal takes the client up to 45 s: after 3 s open the copy on the phone meanwhile.
+      const saved = savedSession();
+      if (saved && await Promise.race([read.then(() => false), new Promise<boolean>((r) => { setTimeout(() => r(true), 3_000); })]) && alive) setSession(saved);
+      const { data: d } = await read;
+      // No signal to renew an old sign-in: open the copy on the phone instead of the sign-in screen (29.12.2026).
+      if (alive) setSession(d.session ?? savedSession());
     })();
     return () => { alive = false; data.subscription.unsubscribe(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -119,7 +126,7 @@ export default function Live() {
       if (!alive) return;
       if (s === 'other_device' || s === 'blocked') {
         setNotice(s === 'blocked' ? 'הגישה של שם המשתמש הזה נחסמה. לפרטים פנה למני מנשס.' : 'שם המשתמש הזה כבר פעיל בטלפון אחר. כל שם משתמש עובד בטלפון אחד. כדי לעבור לטלפון הזה, בקש ממני מנשס לשחרר את המכשיר. שים לב: באייפון, הדפדפן Safari והאפליקציה שהותקנה במסך הבית נחשבים שני מכשירים, וכך גם אחרי ניקוי נתוני הדפדפן.');
-        void signOut();
+        void leave();
         return;
       }
       // A new phone of a regular customer waits for Meni's super password (server answer 'needs_master'): nothing is bound yet.
@@ -154,27 +161,27 @@ export default function Live() {
   if (recovery) return <NewOwnerPassword onDone={() => { setRecovery(false); setRecoveryOwner(false); }} onSignOut={() => { setRecovery(false); setRecoveryOwner(false); void signOutHere(); }} />;
   if (!device || device.uid !== session.user.id) return <Shell title="בודק מכשיר…"><Card><p className="text-mute">בודק שהכניסה מהטלפון הזה מורשית…</p></Card></Shell>;
   if (device.s === 'needs_master') {
-    return <MasterGate onSignOut={() => void signOut()} onDone={(a) => {
+    return <MasterGate onSignOut={() => void leave()} onDone={(a) => {
       if (a === 'ok') { setDevice({ uid: device.uid, s: 'ok', trialEnd: null }); return; }
       setNotice(a === 'blocked' ? 'הגישה של שם המשתמש הזה נחסמה. לפרטים פנה למני מנשס.' : 'שם המשתמש הזה כבר פעיל בטלפון אחר. כדי לעבור לטלפון הזה, בקש ממני מנשס לשחרר את המכשיר.');
-      void signOut();
+      void leave();
     }} />;
   }
   // key = user id: a new sign-in starts with empty state, so nothing of the previous user (unit, lists) is ever shown.
-  const app = <SignedIn key={session.user.id} session={session} onEnded={(why) => setNotice(why)} />;
+  const app = <SignedIn key={session.user.id} session={session} onEnded={(why) => setNotice(why)} onLeave={() => void leave()} />;
   return device.trialEnd ? <>{<TrialBar end={device.trialEnd} onEnd={() => closeTrial(TRIAL_OVER)} />}{app}</> : app;
 }
 
 const cachedAt = (iso: string) => new Date(iso).toLocaleString('he-IL');
 
-function SignedIn({ session, onEnded }: { session: Session; onEnded: (why: string) => void }) {
+function SignedIn({ session, onEnded, onLeave }: { session: Session; onEnded: (why: string) => void; onLeave: () => void }) {
   const uid = session.user.id;
   const [units, setUnits] = useState<Load<{ list: UnitRow[]; fromCache: string | null }>>({ s: 'loading' });
   const [unit, setUnit] = useState<UnitRow | null>(null);
   const [cat, setCat] = useState<Load<{ catalog: CatalogSnapshot; fromCache: string | null }>>({ s: 'loading' });
   const [retry, setRetry] = useState(0);
   // HMI failing to load must not block the burner module: an empty HMI catalog shows its own empty state.
-  const [hmi, setHmi] = useState<{ hmi: HmiCatalog; rwf: HmiCatalog; mmt: HmiCatalog; fromCache: string | null }>({ hmi: { contentVersion: '', items: [], gaps: [] }, rwf: { contentVersion: '', items: [], gaps: [] }, mmt: { contentVersion: '', items: [], gaps: [] }, fromCache: null });
+  const [hmi, setHmi] = useState<{ hmi: HmiCatalog; rwf: HmiCatalog; mmt: HmiCatalog; lam: HmiCatalog; fromCache: string | null }>({ lam: { contentVersion: '', items: [], gaps: [] }, hmi: { contentVersion: '', items: [], gaps: [] }, rwf: { contentVersion: '', items: [], gaps: [] }, mmt: { contentVersion: '', items: [], gaps: [] }, fromCache: null });
 
   useEffect(() => {
     let alive = true;   // answers from an older run (before a retry) are ignored
@@ -182,13 +189,13 @@ function SignedIn({ session, onEnded }: { session: Session; onEnded: (why: strin
     loadUnits(uid).then(({ units: list, fromCache }) => { if (!alive) return; setUnits({ s: 'ok', v: { list, fromCache } }); if (list.length === 1) setUnit(list[0]!); })
       .catch(() => { if (alive) setUnits({ s: 'error', msg: 'לא ניתן לטעון את רשימת היחידות.' }); });
     loadHmi(uid).then((v) => { if (alive) setHmi(v); })
-      .catch(() => { if (alive) { const err = { contentVersion: '', items: [], gaps: ['לא ניתן לטעון את התוכן מהשרת. בדוק חיבור ונסה שוב.'] }; setHmi({ hmi: err, rwf: err, mmt: err, fromCache: null }); } });
+      .catch(() => { if (alive) { const err = { contentVersion: '', items: [], gaps: ['לא ניתן לטעון את התוכן מהשרת. בדוק חיבור ונסה שוב.'] }; setHmi({ hmi: err, rwf: err, mmt: err, lam: err, fromCache: null }); } });
     loadCatalog(uid).then((v) => { if (alive) setCat({ s: 'ok', v }); })
       .catch(() => { if (alive) setCat({ s: 'error', msg: 'לא ניתן לטעון את רשימת הקודים, ואין עותק שמור במכשיר.' }); });
     return () => { alive = false; };
   }, [uid, retry]);
 
-  const out = () => { setUnit(null); void signOut(); };
+  const out = () => { setUnit(null); onLeave(); };
   // After the owner saves a field case: read the codes again without resetting the unit or the screens.
   // true = the cases on screen are the server's; false = the old copy stays on screen.
   const reloadCatalog = () => loadCatalog(uid).then((v) => { setCat({ s: 'ok', v }); return v.casesFresh; }).catch(() => false);
@@ -210,7 +217,7 @@ function SignedIn({ session, onEnded }: { session: Session; onEnded: (why: strin
     if (!unit || cat.s !== 'ok') return null;
     const { catalog, fromCache } = cat.v;
     return {
-      live: true, catalog, hmi: hmi.hmi, rwf: hmi.rwf, mmt: hmi.mmt, unitTag: unit.tag, siteName: unit.sites?.name, sitePhone: unit.sites?.phone ?? undefined, onSignOut: out, loadHmiImages, ask: askAssistant, onCasesChanged: owner ? reloadCatalog : undefined, panelFiles: owner ? panelFiles(unit.site_id, unit.id) : undefined, admin: owner ? <div className="space-y-4"><AdminCustomers /><AdminFieldCases catalog={catalog} onChanged={reloadCatalog} /></div> : undefined,
+      live: true, catalog, hmi: hmi.hmi, rwf: hmi.rwf, mmt: hmi.mmt, lam: hmi.lam, unitTag: unit.tag, siteName: unit.sites?.name, sitePhone: unit.sites?.phone ?? undefined, onSignOut: out, loadHmiImages, ask: askAssistant, onCasesChanged: owner ? reloadCatalog : undefined, panelFiles: owner ? panelFiles(unit.site_id, unit.id) : undefined, admin: owner ? <div className="space-y-4"><AdminCustomers /><AdminFieldCases catalog={catalog} onChanged={reloadCatalog} /></div> : undefined,
       makeProfile: (variant) => unitToProfile(unit, variant),
       saveEvent: (clientRequestId, input, decision) => saveEvent({ clientRequestId, siteId: unit.site_id, unitId: unit.id, input, decision }),
       loadLog: async () => (await loadEvents(unit.id)).map((e) => ({

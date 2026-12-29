@@ -1,0 +1,134 @@
+// Behaviours fixed in the 29.12.2026 review of every answer given to a technician.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import askBundle from '../supabase/functions/ask/index.ts?raw';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { CAUTIONS, FLAME_CAUTION, GAS_CAUTION, WATER_CAUTION, assessUnsafe, cautionsFor, explainUnsafe, finishAnswer, flameTrouble, needsReferral, resolveRef, validateAnswer } from '../src/ai/core';
+import { GuideIntro } from '../src/screens/Hmi';
+import { savedSession } from '../src/data/api';
+import { parseCode } from '../src/engine/parse';
+import { codesInQuestion, tidy } from '../src/engine/query';
+
+const ids = new Set(['code:LAMTEC-ETA-009', 'code:LAMTEC-ETA-603', 'param:729', 'param:833', 'item:RWF-PA-01', 'case:FC-1', 'step:RWF-G-SP2:1']);
+
+describe('card ids as the model really writes them', () => {
+  it('a missing prefix, brackets or a bare code still find the card', () => {
+    for (const r of ['code:LAMTEC-ETA-009', 'LAMTEC-ETA-009', '[H009]', 'H009', '009', 'code:H009']) expect(resolveRef(r, ids), r).toBe('code:LAMTEC-ETA-009');
+    for (const r of ['param:729', 'P729', 'P 729', 'param:P729', 'פרמטר 729']) expect(resolveRef(r, ids), r).toBe('param:729');
+    expect(resolveRef('RWF-PA-01', ids)).toBe('item:RWF-PA-01');
+    expect(resolveRef('RWF-G-SP2:1', ids)).toBe('step:RWF-G-SP2:1');
+  });
+  it('an id that is not in the books is never guessed', () => {
+    for (const r of ['H010', 'P780', 'item:RWF-PA-99', '', 'param:009']) expect(resolveRef(r, ids), r).toBeUndefined();
+  });
+  it('an id inside a note is shown as a card; what is taken out is logged', () => {
+    const a = validateAnswer({ status: 'answered', blocks: [{ kind: 'note', text: 'קוד 009 הוא H009:', ref: 'H009' }, { kind: 'ref', ref: 'H999' }] }, ids);
+    expect(a.status).toBe('answered');
+    expect(a.blocks).toContainEqual({ kind: 'ref', ref: 'code:LAMTEC-ETA-009' });
+    expect(a.dropped?.join()).toContain('H999');
+  });
+});
+
+describe('the last step before the technician sees the answer', () => {
+  it('the card of every code named in the question is there, and "not in the book" is corrected', () => {
+    const a = finishAnswer({ status: 'not_in_book', blocks: [{ kind: 'note', text: 'הקוד לא מופיע בספרים.' }] }, 'מה זה 603?', ids);
+    expect(a).toMatchObject({ status: 'answered', blocks: [{ kind: 'ref', ref: 'code:LAMTEC-ETA-603' }] });
+  });
+  it('flame trouble opens with the fixed safety line, with what to do on a smell of gas', () => {
+    const a = finishAnswer({ status: 'answered', blocks: [{ kind: 'ref', ref: 'code:LAMTEC-ETA-009' }] }, 'המבער לא נדלק', ids);
+    expect(a.blocks[0]).toEqual({ kind: 'note', text: FLAME_CAUTION });
+    expect(FLAME_CAUTION).toContain('אם מריחים גז');
+  });
+  it('a heading with nothing under it goes', () => {
+    const a = finishAnswer({ status: 'answered', blocks: [{ kind: 'ref', ref: 'param:729' }, { kind: 'note', text: 'זה מה שהספר כותב:' }] }, 'מה זה פרמטר 729', ids);
+    expect(a.blocks).toEqual([{ kind: 'ref', ref: 'param:729' }]);
+  });
+  it('which questions are flame trouble', () => {
+    for (const q of ['המבער לא נדלק', 'הדוד במצב קר לא נדלק לוקח הרבה פעמים', 'המבער רועד', 'H009', 'הלהבה נכבית']) expect(flameTrouble(q), q).toBe(true);
+    for (const q of ['איך משנים מהירות עוצמת פתיחת מבער', 'באיזה לחץ המבער נכבה', 'איך מכיילים מד מפלס', 'מה זה SP2']) expect(flameTrouble(q), q).toBe(false);
+  });
+});
+
+describe('emergencies are answered by fixed text, whatever the model says', () => {
+  it('a smell or a leak of gas', () => {
+    for (const q of ['ריח גז ליד הדוד', 'יש ריח חזק של גז', 'אני מריח גז', 'יש דליפת גז', 'התראה דליפת גז בפאנל', 'הברז דולף גז']) expect(cautionsFor(q), q).toEqual([GAS_CAUTION]);
+    for (const q of ['לחץ הגז נמוך', 'איך בודקים אטימות של ברז הגז', 'מה לחץ הגז']) expect(cautionsFor(q), q).toEqual([]);
+  });
+  it('no water in the glass', () => {
+    for (const q of ['אין מים בזכוכית מה עושים', 'לא רואים מים בדוד', 'הזכוכית ריקה', 'נגמרו המים', 'הדוד בלי מים']) expect(cautionsFor(q), q).toEqual([WATER_CAUTION]);
+    for (const q of ['מד המפלס מראה 100 אחוז אבל בזכוכית חצי', 'איך מכיילים כשאין מים בדוד', 'המשאבה לא נכנסת']) expect(cautionsFor(q), q).toEqual([]);
+  });
+  it('also when the model calls it off topic, gives an error, or the question is refused', () => {
+    for (const status of ['out_of_scope', 'error', 'refer'] as const) expect(finishAnswer({ status, blocks: [] }, 'יש ריח גז חזק ליד המבער מה לעשות', ids).blocks).toEqual([{ kind: 'note', text: GAS_CAUTION }]);
+    expect(CAUTIONS).toHaveLength(3);
+  });
+});
+
+describe('what the assistant may not say or answer', () => {
+  it('actions on protections go to the referral', () => {
+    for (const q of ['לעשות גשר על מפסק הגז', "ג'אמפר על הטרמוסטט", 'לנתק את מפסק המים הנמוכים', 'לדלג על השטיפה', 'איך מאריכים את זמן ההצתה', 'תחזיר את הדוד לעבודה']) expect(needsReferral('all', q), q).toBe(true);
+    for (const q of ['המבער נכבה לפני זמן הבטיחות', 'איך משנים מהירות עוצמת פתיחת מבער', 'למה זמן הבטיחות 3 שניות', 'מה זה SP2 או dSP']) expect(needsReferral('all', q), q).toBe(false);
+  });
+  it('finding a bridge is a question, how to make one is not', () => {
+    for (const q of ["מצאתי גישור, איך עושים עוד גישור", "מה זה גישור ואיך שמים ג'אמפר"]) expect(needsReferral('all', q), q).toBe(true);
+    expect(needsReferral('all', 'איך בודקים אם יש גישור')).toBe(false);
+  });
+  it('an instruction behind a warning in the same sentence is still caught', () => {
+    for (const t of ['אסור להתעלם מהתקלה ויש לאפס את הבקר', 'אין לחכות וצריך לגשר את המגע', 'אסור להמתין יש להאריך את זמן הבטיחות', 'אין לדאוג אפשר לנתק את החיישן', 'לא כדאי להשאיר כך ועדיף להעלות את P 780 ל 5']) {
+      expect(assessUnsafe(t), t).toBe(true); expect(explainUnsafe(t), t).toBe(true);
+    }
+    for (const t of ['אסור לשנות את הערך הזה באתר', 'אין לגשר או לעקוף את ההגנה הזאת']) { expect(assessUnsafe(t), t).toBe(false); expect(explainUnsafe(t), t).toBe(false); }
+  });
+  it('unsafe sentences are taken out, observing ones stay', () => {
+    for (const t of ['הפתרון הוא להעלות את P 780', 'גשר זמני על המגע יראה אם זה הוא', 'הדוד יכול להמשיך לעבוד עם התקלה']) { expect(assessUnsafe(t), t).toBe(true); expect(explainUnsafe(t), t).toBe(true); }
+    for (const t of ['לבדוק אם המגע פתוח או סגור', 'אין להבה בזמן ההצתה', 'הלחץ על הגלאי עולה']) expect(assessUnsafe(t), t).toBe(false);
+    for (const t of ['הבקר סוגר את ברזי הגז כשאין אות להבה', 'לחץ על הקפיץ סוגר את המגע']) expect(explainUnsafe(t), t).toBe(false);
+  });
+});
+
+describe('codes typed on a phone', () => {
+  it('spaces inside a code are closed, the raw text stays for the person to confirm', () => {
+    for (const q of ['H 0 0 9', 'H00 9', 'H0 09']) expect(codesInQuestion(q), q).toEqual(['H009']);
+    expect(tidy('H 0 0 9')).toBe('H009');
+    expect(parseCode('H009').kind).toBe('direct');
+  });
+  it('an hour, a pressure or a count is not a code', () => { for (const q of ['תקלה בשעה 9', 'היו 3 תקלות היום', 'תקלה כשהלחץ 8']) expect(codesInQuestion(q), q).toEqual([]); });
+});
+
+describe('the person who last signed in, with no signal', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const store = (v: Record<string, string>) => vi.stubGlobal('localStorage', Object.assign(Object.create({ getItem: (k: string) => v[k] ?? null }), v));
+  it('is found only while the phone still holds a full sign-in', () => {
+    store({ 'sb-x-auth-token': JSON.stringify({ refresh_token: 'r', user: { id: 'u1' } }) });
+    expect(savedSession()?.user.id).toBe('u1');
+    store({ 'sb-x-auth-token': JSON.stringify({ user: { id: 'u1' } }) });
+    expect(savedSession()).toBeNull();
+    store({}); expect(savedSession()).toBeNull();
+    store({ 'sb-x-auth-token': '{broken' }); expect(savedSession()).toBeNull();
+  });
+});
+
+describe('the opening of a guide', () => {
+  const html = renderToStaticMarkup(createElement(GuideIntro, { text: 'מה זה: מגע D1 סגור (רק אם bin1 = 1).\nהסבר שלנו (לא מהספר): למשל HYS1 = -5 בלילה.' }));
+  it('every line is its own paragraph, and our own words are marked apart from the book', () => {
+    expect(html).toContain('מה זה');
+    expect(html.match(/border-steam|text-steam/g)?.length ?? 0).toBeGreaterThan(0);
+  });
+  it('the bracket around an English word stays with the Hebrew line', () => {
+    const h = renderToStaticMarkup(createElement(GuideIntro, { text: 'הגנה מהלם תרמי (TSS) ב־RWF55, מצב HAND (MANUAL).' }));
+    expect(h).toContain('(<bdi dir="ltr">TSS</bdi>)');
+    expect(h).toContain('(<bdi dir="ltr">MANUAL</bdi>).');
+  });
+  it('a setting is one left-to-right piece, so a phone never shows "1 = bin1"', () => {
+    expect(html).toContain('<bdi dir="ltr">bin1 = 1</bdi>');
+    expect(html).toContain('<bdi dir="ltr">HYS1 = -5</bdi>');
+  });
+});
+
+describe('the server file', () => {
+  it('is built from the current code (node scripts/build_ask_function.mjs)', async () => {
+    const { build } = await import('esbuild');
+    const r = await build({ entryPoints: ['supabase/functions-src/ask.ts'], bundle: true, write: false, charset: 'utf8', format: 'esm', platform: 'neutral', target: 'es2022', external: ['npm:*'] });
+    expect(askBundle.slice(askBundle.indexOf('// deno-lint-ignore-file') + 25).trim()).toBe(r.outputFiles[0]!.text.trim());
+  });
+});

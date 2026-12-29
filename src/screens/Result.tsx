@@ -12,7 +12,7 @@ export const STATE_HE: Record<DecisionState, { label: string; tone: 'ok' | 'stea
   refer_to_authorized_service: { label: 'הפניה לאיש מוסמך', tone: 'accent' },
 };
 
-export function Result({ decision: d, input, setInput, onBack, setVariant, onSummary, onRetype, history, paramNo, onParam, onAsk }: {
+export function Result({ decision, input, setInput, onBack, setVariant, onSummary, onRetype, history, paramNo, onParam, onAsk }: {
   decision: Decision; input: UserInput; setInput: (i: UserInput) => void; onBack: () => void;
   setVariant: (v: Variant | null) => void; onSummary: () => void; onRetype: () => void;
   /** How often this code is in the unit's log, and when last (field memory, Meni 10.12.2026). */
@@ -22,7 +22,8 @@ export function Result({ decision: d, input, setInput, onBack, setVariant, onSum
   /** A sentence that holds a code may still be a question for the assistant. */
   onAsk?: ((text: string) => void) | undefined;
 }) {
-  const st = STATE_HE[d.state];
+  const st = STATE_HE[decision.state];
+  const d = decision.behind ?? decision;
   return (
     <div className="enter">
       <TopBar title="תוצאה" onBack={onBack} />
@@ -34,6 +35,16 @@ export function Result({ decision: d, input, setInput, onBack, setVariant, onSum
           </div>
           <Tag tone={st.tone}>{st.label}</Tag>
         </div>
+
+        {decision.state === 'refer_to_authorized_service' && (
+          <Card className="border-accent/50 space-y-2">
+            <div className="flex items-center gap-2 text-blue-300 font-bold">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" /></svg>
+              פעולה בציוד
+            </div>
+            <p className="text-lg">{decision.messageHe}</p>
+          </Card>
+        )}
 
         {paramNo && onParam && (
           <Card className="space-y-2">
@@ -93,16 +104,6 @@ export function Result({ decision: d, input, setInput, onBack, setVariant, onSum
           </Card>
         )}
 
-        {d.state === 'refer_to_authorized_service' && (
-          <Card className="border-accent/50 space-y-2">
-            <div className="flex items-center gap-2 text-blue-300 font-bold">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" /></svg>
-              פעולה בציוד
-            </div>
-            <p className="text-lg">{d.messageHe}</p>
-          </Card>
-        )}
-
         {(d.state === 'not_found' || d.state === 'ambiguous') && (
           <Card className="space-y-3">
             <p className="text-lg">{d.messageHe}</p>
@@ -117,7 +118,7 @@ export function Result({ decision: d, input, setInput, onBack, setVariant, onSum
           </Card>
         )}
 
-        {onAsk && d.state !== 'refer_to_authorized_service' && /[\u0590-\u05FF]/.test(d.rawInput) && d.rawInput.trim().split(/\s+/).length >= 3 && (
+        {onAsk && decision.state !== 'refer_to_authorized_service' && /[\u0590-\u05FF]/.test(d.rawInput) && d.rawInput.trim().split(/\s+/).length >= 3 && (
           <Btn read kind="soft" className="w-full" onClick={() => onAsk(d.rawInput.trim())}>זו שאלה? העבר אותה לעוזר</Btn>
         )}
 

@@ -2,6 +2,7 @@ import { StrictMode, Suspense, lazy, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import Live from './Live';
+import { ErrorBoundary } from './ui/ErrorBoundary';
 import { UpdateBar } from './ui/Update';
 
 // Decided at build time: with Supabase settings the demo (and its bundled content) is dropped from the build.
@@ -17,7 +18,7 @@ const Root = demo
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
-    <Suspense fallback={null}><Root /></Suspense>
+    <ErrorBoundary><Suspense fallback={null}><Root /></Suspense></ErrorBoundary>
     {!demo && import.meta.env.PROD && <UpdateBar />}
   </StrictMode>,
 );

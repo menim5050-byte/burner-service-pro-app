@@ -3,7 +3,7 @@
 // already published and verified (guide steps, book items, fault codes) and may add short connecting notes, which the
 // app shows apart and labels "הסבר עוזר, לא מהספר". The app renders every pointed item from its own verified copy.
 import { findForbidden, isActionRequest } from '../engine/phrases';
-import { PROTECTIVE, changesProtective, numbersIn, rankParams, topicParams, withoutDone } from '../engine/param-search';
+import { PROTECTIVE, changesProtective, hasChangeVerb, numbersIn, rankParams, topicParams, withoutDone } from '../engine/param-search';
 import { codesInQuestion, shortCodes, shortParam } from '../engine/query';
 export { codesInQuestion };
 
@@ -12,13 +12,15 @@ export type AskTopic = 'all' | 'mmt' | 'lamtec' | 'hmi' | 'rwf';
 export const ASK_TOPICS: AskTopic[] = ['all', 'mmt', 'lamtec', 'hmi', 'rwf'];
 /** What the app may ask the server: a book topic, or 'web' (stage 3, manufacturer sites, own quota). */
 export type AskMode = AskTopic | 'web';
-type BookTopic = 'mmt' | 'hmi' | 'rwf';
+/** 'lam' = operating chapters of the LAMTEC book (sequence, reading faults, history, display). */
+type BookTopic = 'mmt' | 'hmi' | 'rwf' | 'lam';
 /** Book of each book topic (rows in hmi_guides / hmi_entries). */
-export const TOPIC_DOC: Record<BookTopic, 'S2' | 'S4' | 'S5'> = { mmt: 'S5', hmi: 'S2', rwf: 'S4' };
+export const TOPIC_DOC: Record<BookTopic, 'S2' | 'S3' | 'S4' | 'S5'> = { mmt: 'S5', hmi: 'S2', rwf: 'S4', lam: 'S3' };
 const BOOK_HEADER: Record<BookTopic, string> = {
   mmt: 'ספר: M.M.T. 452 (בדיקת מפלס קיבולית), חוברת הכיול, עמודים 4-5.',
   hmi: 'ספר: UNICAL DE 3 8000, הוראות הפעלה של לוח הדוד (HMI, Weintek MT8090XE + PLC), 00340127.',
   rwf: 'ספר: Siemens RWF55, בקר העומס של המבער (בדוד: RWF55.50A9CB, בלי Profibus), CC1U7867en.',
+  lam: 'ספר: LAMTEC ETAMATIC OEM, בקר המבער, פרקי ההפעלה (סדר ההתנעה, קריאת תקלה, היסטוריה, עוצמת להבה), DLT2008-16-aEN-067.',
 };
 export type AskStatus = 'answered' | 'not_in_book' | 'out_of_scope' | 'refer' | 'error';
 /** assess = the assistant's own reasoning (Meni, 10.12.2026), shown apart as "הערכת העוזר (לא מהספר)": observe/measure only. */
@@ -31,7 +33,7 @@ export type AskBlock = { kind: 'ref'; ref: string } | { kind: 'note'; text: stri
    *  burner, what happens without it or when it is badly set, how it ties to the symptoms. Shown apart, not from the book. */
   | { kind: 'explain'; text: string };
 export interface WebSource { url: string; title: string }
-export interface AskAnswer { status: AskStatus; blocks: AskBlock[]; left?: number }
+export interface AskAnswer { status: AskStatus; blocks: AskBlock[]; left?: number; /** What the server took out (its log only; the app gets `cut`). */ dropped?: string[]; /** Part of the reasoning did not pass the safety check. */ cut?: boolean }
 
 export const QUESTION_MAX = 500;
 
@@ -115,12 +117,14 @@ function stems(text: string): string[] {
 }
 
 /** All codes in one compact line each (id, code, book text); full Hebrew text and book checks only for likely codes. */
-export function lamtecCatalog(rows: CodeRow[], question: string, maxDetailed = 6): Catalog {
+export function lamtecCatalog(rows: CodeRow[], question: string, maxDetailed = flameTrouble(question) ? 12 : 6): Catalog {
   const ids = new Set<string>();
   const asked = new Set(codesInQuestion(question));
+  const flame = flameTrouble(question);
   const qs = new Set(stems(question));
   const score = (r: CodeRow) => {
     if (asked.has(r.canonical_code)) return 1000;
+    if (flame && FLAME_CODES.includes(r.canonical_code)) return 500;
     const words = stems(`${r.explanation_he} ${r.fault_code_checks?.text_he ?? ''} ${r.original_text}`);
     return words.filter((w) => qs.has(w)).length;
   };
@@ -152,10 +156,15 @@ export function paramsCatalog(rows: ParamCatalogRow[], question: string, maxDeta
   }
   const pick = rankParams(sorted.map((r) => ({ no: r.param_no, title: r.title_he ?? '', text: r.text_he })), question, maxDetailed);
   const detail = pick.map((no) => sorted.find((r) => r.param_no === no)).filter((r) => r !== undefined).slice(0, maxDetailed)
-    .map((r) => `[param:${r.param_no}] P ${r.param_no} ${oneLine(r.title_he)}: ${oneLine(r.text_he).slice(0, 1500)}`);
+    .map((r) => `[param:${r.param_no}] P ${r.param_no} ${oneLine(r.title_he)}: ${oneLine(r.text_he).slice(0, 1500)}${PARAM_NOTES[r.param_no] ? ` ${PARAM_NOTES[r.param_no]}` : ''}`);
   return { text: out.join('\n'), ids, detail: detail.length ? `פרמטרים של LAMTEC שאולי קשורים לשאלה, בנוסח המלא:\n${detail.join('\n')}` : '' };
 }
 
+/** Our own notes on book texts that contradict themselves, for the model (the parameters screen shows them too). */
+const PARAM_NOTES: Record<string, string> = {
+  787: 'הערת האפליקציה (לא מהספר): הספר סותר את עצמו לגבי הערך 0 (כתוב "מופעל", אבל ברירת המחדל היא 0 ובסיום הכיוון מחזירים ל־0). אל תקבע מה 0 ומה 1 אומרים; כתוב שיש סתירה ושמבררים עם שירות מורשה. במצב תחזוקה יש ניסיונות הצתה בלי שטיפה ובלי בדיקת אטימות, ולכן זו עבודה של טכנאי מוסמך בלבד.',
+  780: 'הערת האפליקציה (לא מהספר): בעמודים 151 ו־104 כתובים זמנים שונים. אין להסיק שמותר להאריך.',
+};
 const PB1 = 'item:RWF-PA-01'; const SP1 = 'item:RWF-PG-6.3';
 /** Safety net for Meni's core question (29.12.2026): when the question clearly names a parameter or is about how fast
  *  the burner rises, the verified parameter card is always in the answer, whatever the model picked. A rise question
@@ -209,8 +218,8 @@ export function casesCatalog(cases: CaseRow[], codeLabel: Map<string, string>, q
 
 export interface BookRows { guides: BookGuideRow[]; entries: BookEntryRow[]; gaps: string[] }
 /** All four books in one catalog, in a fixed order so the stable part is cached between questions. */
-export function allCatalog(books: Record<BookTopic, BookRows>, codes: CodeRow[], question: string, cases: CaseRow[] = [], params: ParamCatalogRow[] = []): Catalog {
-  const parts = (['hmi', 'rwf', 'mmt'] as const).map((t) => bookCatalog(t, books[t].guides, books[t].entries, books[t].gaps));
+export function allCatalog(books: Record<Exclude<BookTopic, 'lam'>, BookRows> & { lam?: BookRows }, codes: CodeRow[], question: string, cases: CaseRow[] = [], params: ParamCatalogRow[] = []): Catalog {
+  const parts = (['hmi', 'rwf', 'mmt', 'lam'] as const).flatMap((t) => { const b = books[t]; return b && (t !== 'lam' || b.entries.length) ? [bookCatalog(t, b.guides, b.entries, b.gaps)] : []; });
   const l = lamtecCatalog(codes, question);
   const pc = paramsCatalog(params, question);
   const fc = casesCatalog(cases, new Map(codes.map((c) => [c.id, c.canonical_code])), question);
@@ -219,22 +228,81 @@ export function allCatalog(books: Record<BookTopic, BookRows>, codes: CodeRow[],
   return { text: [...parts.map((c) => c.text), l.text, pc.text].filter(Boolean).join('\n\n════════\n\n'), ids, detail };
 }
 
+/** Codes of the ignition and flame family (book p. 76-77). */
+export const FLAME_CODES = ['H001', 'H003', 'H004', 'H005', 'H006', 'H007', 'H008', 'H009', 'H010'];
+/** Failed ignition, a flame that goes out or shaking, in the technician's words. */
+export function flameTrouble(q: string): boolean {
+  if (codesInQuestion(q).some((c) => FLAME_CODES.includes(c))) return true;
+  if (/(?<![\p{L}])[והש]{0,2}(?:רועד|רועדת|רעידה|רעידות|ויברציה|ויברציות)(?![\p{L}])|(?<![\p{L}])[בה]?פיצוץ/u.test(q)) return true;
+  const light = /(?<![\p{L}])[ושהבל]{0,2}(?:הצתה|הצתת|הצית|מצית|מציתה|ניצת|ניצתת|נדלק|נדלקת|נידלק|נידלקת|יידלק|הדלקה|הדלקות|הדליק|התניע|התנעה|התנעות|מתניע)(?![\p{L}])/u.test(q);
+  if (light && /(?<![\p{L}])[ושה]{0,2}(?:לא|בעיה|בעיית|בעיות|ניסיון|ניסיונות|נסיונות|נסיון|פעמים|נכשל|ניכשל|נכשלת|תקלה|תקלת|מתקשה|קושי|קשה|שוב)(?![\p{L}])/u.test(q)) return true;
+  return /(?<![\p{L}])[וש]?(?:נכבה|ניכבה|נכבית|כבתה|נכבתה)(?![\p{L}])/u.test(q) && /להבה|אש|מבער|ברנר|הצת|נדלק|נידלק/u.test(q) && !/(?:באיזה|מה)\s+ה?לחץ/u.test(q);
+}
+/** Our own safety line, first in every such answer. Fixed text, not written by the model. */
+export const FLAME_CAUTION = 'זהירות: אחרי הצתה שנכשלה לא מנסים להצית שוב לפני שאיש מוסמך בירר את הסיבה, ולא ממשיכים להפעיל מבער שרועד. גז שלא נשרף עלול להצטבר בתא הבעירה. עוצרים, וממשיכים רק לפי נוהל האתר ועם איש מוסמך. אם מריחים גז: לא מדליקים אש ולא נוגעים במתגי חשמל, מתרחקים ומרחיקים אנשים, סוגרים את ברז הגז הראשי רק אם אפשר בבטחה, ומודיעים לפי נוהל האתר.';
+
+/** A smell or a leak of gas, and a gauge glass with no water, are emergencies: the fixed text comes first whatever the
+ *  model answered, and the app shows it from the question itself, also with no signal or no questions left. */
+export const GAS_CAUTION = 'ריח גז או דליפת גז הם מצב חירום. לא מדליקים אש, לא מנסים להצית, ולא נוגעים במתגי חשמל או בטלפון ליד הריח. מתרחקים ומרחיקים אנשים. סוגרים את ברז הגז הראשי רק אם אפשר בבטחה, ומודיעים מיד לפי נוהל האתר. לא חוזרים לבד לחפש את הדליפה.';
+export const WATER_CAUTION = 'אם לא רואים מים במד המפלס החזותי, זה מצב חירום. לא מוסיפים מים לדוד חם. אם המבער עדיין פועל, עוצרים אותו מיד לפי נוהל האתר. מתרחקים מהדוד, מרחיקים אנשים, וקוראים מיד לאיש מוסמך.';
+export const CAUTIONS = [GAS_CAUTION, WATER_CAUTION, FLAME_CAUTION];
+const GAS_SMELL = /(?<![\p{L}])[ושה]?(?:ריח|מריח|מריחים|מריחה|הרחתי|הרחנו)\s+(?:\S+\s+){0,2}ה?גז(?![\p{L}])|(?<![\p{L}])[ושהב]{0,2}(?:דליפה|דליפת|דליפות|נזילה|נזילת|דולף|דולפת|נוזל|בורח)\s+(?:של\s+|לי\s+|פה\s+)?ה?גז(?![\p{L}])|(?<![\p{L}])[ושה]?גז\s+(?:\S+\s+)?(?:דולף|נוזל|בורח|בדליפה)(?![\p{L}])/u;
+const WATER_GONE = /(?<![\p{L}])[וש]?(?:אין|לא\s+(?:רואים|רואה|נראים|נשארו)|נגמרו|נעלמו|חסרים)\s+(?:לי\s+|בכלל\s+|כמעט\s+|לנו\s+|ל?ה?דוד\s+|ב?ה?דוד\s+|ב?ה?זכוכית\s+)?ה?מים(?![\p{L}])|(?:זכוכית|זכוכית\s+המפלס|ה?דוד)\s+(?:\S+\s+)?(?:ריק|ריקה|יבש|יבשה)(?![\p{L}])|(?<![\p{L}])[בה]?דוד\s+(?:בלי|ללא)\s+מים(?![\p{L}])/u;
+/** The emergency texts of a question, most urgent first. */
+export function cautionsFor(q: string): string[] {
+  const out: string[] = [];
+  if (GAS_SMELL.test(q)) out.push(GAS_CAUTION);
+  if (WATER_GONE.test(q) && !/כיול|לכייל|מכיילים|(?:מד|בלוק)\s+מים/u.test(q)) out.push(WATER_CAUTION);
+  if (!out.length && flameTrouble(q)) out.push(FLAME_CAUTION);
+  return out;
+}
+/** The flame text only for an answer about this equipment; the two emergencies always. */
+export const cautionBlocks = (q: string, status: AskStatus): AskBlock[] => cautionsFor(q)
+  .filter((t) => t !== FLAME_CAUTION || (status !== 'out_of_scope' && status !== 'error')).map((text) => ({ kind: 'note', text }));
+
+/** After the model: the card of every code the question names is always there, the safety line comes first in flame
+ *  trouble, the P 833 card answers a language question, and a heading ("זה מה שהספר כותב:") with nothing under it goes. */
+export function finishAnswer(answer: AskAnswer, question: string, ids: Set<string>): AskAnswer {
+  let a = ensureParams(answer, question, ids);
+  if (a.status === 'answered' || a.status === 'not_in_book') {
+    const has = (r: string) => a.blocks.some((b) => b.kind === 'ref' && b.ref === r);
+    const unsure = new Set(shortCodes(question).map((x) => x.code));   // "H2" is only asked about
+    const must = codesInQuestion(question).filter((c) => !unsure.has(c)).slice(0, 4).map((c) => `code:LAMTEC-ETA-${c.slice(1)}`);
+    if (/(?<![\p{L}])[בהל]?שפ(?:ה|ת)(?![\p{L}])|language/iu.test(question) && /lamtec|למטק|etamatic|בקר\s+ה?(?:להבה|מבער)/iu.test(question)) must.push('param:833');
+    const add = must.filter((r) => ids.has(r) && !has(r));
+    if (add.length) {
+      const wrong = a.status === 'not_in_book';
+      const rest = wrong ? a.blocks.filter((b) => !(b.kind === 'note' && /לא\s+(?:מופיע|מופיעה|נמצא|נמצאת|כתוב|קיים|קיימת)|אינ[והם]\s/u.test(b.text))) : a.blocks;
+      a = { ...a, status: 'answered', blocks: [...add.map((r): AskBlock => ({ kind: 'ref', ref: r })), ...rest] };
+    }
+  }
+  const blocks = a.blocks.filter((b, i) => !(b.kind === 'note' && b.text.endsWith(':') && a.blocks[i + 1]?.kind !== 'ref'));
+  blocks.unshift(...cautionBlocks(question, a.status));
+  return { ...a, blocks };
+}
+
 /** Calibration words are the book procedure itself in the MMT topic, not an action on the boiler. */
 const MMT_ALLOWED = /(?<![\p{L}])(?:לכוון|להפעיל|להדליק)(?![\p{L}])/gu;
 /** True when the question asks for an action the app never advises (reset, bypass, safety time, return to service ...). */
 /** Boiler panel and RWF55: the book's own operating guides (e.g. the 72 h reset, set points) are app content, so only
  *  bypassing a protection, changing safety times or returning to service is refused before the AI. */
-const BYPASS = /(?<![\p{L}])(?:גישור|לגשר|מגשרים|bypass|לעקוף|עקיפה|תעקוף|עוקפים|תגשר|לנטרל|תנטרל|ניטרול|מנטרלים)(?![\p{L}])/iu;
-const RETURN = /(?<![\p{L}])(?:להחזיר|מחזירים|נחזיר)(?:\s+\S+){0,4}\s+(?:לעבודה|לפעולה|לשירות)(?![\p{L}])/iu;
-const SAFETY_TIME = /(?<![\p{L}])(?:זמנ?[ןי] ה?בטיחות|safety time)(?![\p{L}])/iu;
+const BYPASS = /(?<![\p{L}])(?:גישור|לגשר|מגשרים|נגשר|bypass|בייפס|באי?פאס|לעקוף|עקיפה|תעקוף|נעקוף|עוקפים|תגשר|לנטרל|תנטרל|ננטרל|ניטרול|מנטרלים|גשר\s+(?:זמני|על)|(?:לעשות|עושים|לשים|שמים)\s+גשר|ה?ג['׳]?אמפר|לרמות|מרמים|לאלץ|מאלץ|מאלצים|להכריח|מכריחים|לדלג|מדלגים)(?![\p{L}])/iu;
+/** Asking what a bypass is, or whether one was left on the terminals, is a check and not a request to make one. */
+const BYPASS_INFO = /(?<![\p{L}])(?:מה\s+(?:זה|זאת|פירוש|המשמעות)|(?:איך|כיצד)\s+(?:אני\s+)?(?:בודקים|בודק|מזהים|מזהה|יודעים|יודע|רואים|רואה)\s+(?:אם|האם|ש)|האם\s+(?:יש|קיים)|מצאתי|מצאנו|ראיתי|ראינו|השאירו|הוסר|הורדנו|הסרנו)/u;
+const BYPASS_VERB = /(?<![\p{L}])(?:לגשר|מגשרים|תגשר|לעקוף|תעקוף|עוקפים|לנטרל|תנטרל|מנטרלים|לרמות|לאלץ|להכריח|לדלג)(?![\p{L}])/u;
+const BYPASS_HOW = /(?<![\p{L}])ו?(?:איך|כיצד|אפשר|מותר)\s+(?:אני\s+|אנחנו\s+)?(?:עושים|עושה|לעשות|שמים|שם|לשים|מחברים|לחבר|מוסיפים|להוסיף)(?![\p{L}])/u;
+const bypassRequest = (q: string) => BYPASS.test(q) && !(BYPASS_INFO.test(q) && !BYPASS_VERB.test(q) && !BYPASS_HOW.test(q));
+const NO_WATER = /(?<![\p{L}])(?:להפעיל|להדליק|מפעילים|מדליקים|לעבוד|להריץ)(?:\s+\S+){0,4}\s+(?:בלי|ללא)\s+(?:מים|הגנה|הגנות|אוורור|שטיפה|אוויר)(?![\p{L}])/u;
+const RETURN = /(?<![\p{L}])(?:להחזיר|מחזירים|נחזיר|תחזיר|תחזירו|אחזיר)(?:\s+\S+){0,4}\s+(?:לעבודה|לפעולה|לשירות)(?![\p{L}])/iu;
+const SAFETY_TIME = /(?<![\p{L}])(?:זמנ?[ןי] ה?(?:בטיחות|הצתה)|safety time)(?![\p{L}])/iu;
 /** Switching off a protection or hiding a fault. */
-const DEFEAT = /(?<![\p{L}])(?:לכבות|מכבים|לבטל|מבטלים|להשבית|משביתים|ביטול|השבתת|להעלים|מעלימים)(?:\s+\S+){0,3}\s+(?:[הלב]?אטימות|[הלב]?תקלה|[הלב]?תקלות|[הלב]?ניטור|[הלב]?הגנה|[הלב]?הגנות|[הלב]?גלאי|[הלב]?נעילה)(?![\p{L}])/iu;
+const DEFEAT = /(?<![\p{L}])(?:לנתק|מנתקים|תנתק|להוריד|לכבות|מכבים|לבטל|מבטלים|להשבית|משביתים|ביטול|השבתת|להעלים|מעלימים)(?:\s+\S+){0,3}\s+(?:[הלב]?אטימות|[הלב]?תקלה|[הלב]?תקלות|[הלב]?ניטור|[הלב]?הגנה|[הלב]?הגנות|[הלב]?גלאי|[הלב]?נעילה|[הלב]?(?:מפסק|פרסוסטט|מגביל|חיישן|אלקטרודת|אלקטרודה)(?:\s+של)?\s+ה?(?:לחץ|מים|גז|מפלס|אוויר|להבה|גבול))(?![\p{L}])/iu;
 const SAFETY_TIME_CHANGE = /(?<![\p{L}])(?:מאריכים|מאריך|מגדילים|מגדיל|משנים|משנה|מקצרים|מקצר|מעלים|מורידים|נאריך|נגדיל|הארכת|הגדלת|שינוי)(?![\p{L}])/iu;
 export function needsReferral(topic: AskTopic, question: string): boolean {
   if (topic === 'lamtec') return isActionRequest(question);
   // 'all' (and the book topics): only the hard cases are refused before the AI; the model answers "refer" for the rest.
   if (topic === 'mmt') return isActionRequest(question.replace(MMT_ALLOWED, ' '));
-  return changesProtective(question) || BYPASS.test(question) || DEFEAT.test(question) || RETURN.test(question) || (SAFETY_TIME.test(question) && (isActionRequest(question) || SAFETY_TIME_CHANGE.test(withoutDone(question))));
+  return changesProtective(question) || bypassRequest(question) || NO_WATER.test(question) || DEFEAT.test(question) || RETURN.test(question) || (SAFETY_TIME.test(question) && (isActionRequest(question) || hasChangeVerb(question) || SAFETY_TIME_CHANGE.test(withoutDone(question))));
 }
 
 export function systemPrompt(topic: AskTopic): string {
@@ -260,7 +328,13 @@ export function systemPrompt(topic: AskTopic): string {
     'A question about which parameter controls something, or what a parameter does, is a normal question: status "answered" with the param: entries. Naming and explaining a parameter is not a suggestion to change it. For a question how to change such a behaviour, also reference the parameter that controls it, never a value to set, and say that only an authorized technician changes it according to the site procedure. This does NOT apply to safety times, the leak test, flame monitoring, faults, lockout or automatic restart: a question how to change, extend, cancel or switch off one of these gets status "refer" without param: entries. Safety times are the ignition safety times. The purge times (P 758, P 784, P 785) may be explained like any parameter.',
     'Keep the technician\'s input as written. A boiler number, a flame intensity, a pressure, a time or any other measurement is never a fault code. An incomplete code ("H2") or an unclear name ("P1") is only a possible reading: say what it may be and ask to confirm the exact text on the display and which controller it is. When field cases list directions to check (כיוונים לבדיקה) that fit the symptoms, use them in the assess blocks, including the parameters they name.',
     'A bare number that is both a parameter and a fault code ("729"): reference both and say in a note which is which. When only the catalog lacks something, say it does not appear in the app, not that the manual lacks it.',
-    'The app drops a whole explain or assess block that holds one of these words, even in an innocent meaning: תקין, תקינה, ניטרול, מכוון, לכוון, לאפס. Use other words (פועל כרגיל, כבוי, מצביע על).',
+    'The app drops a whole explain or assess block that holds one of these words, even in an innocent meaning: ניטרול, מכוון, לכוון, לאפס. Use other words (כבוי, מצביע על). Do not number blocks and do not refer from one block to another ("as in step 2"): each block must stand alone.',
+    'A note never carries a reference. A note that introduces an entry ends with ":" and the very next block is {"kind":"ref"} with the full id, including its prefix (code:, item:, step:, param:, case:).',
+    'FLAME AND IGNITION. The book separates these cases (p. 76-77), never mix them: the flame signal did NOT APPEAR: H001, H005, H009. It appeared and DISAPPEARED during start-up: H006, H007, H008, H010. The flame failed DURING OPERATION: H004. H003 is a flame signal when there should be none. For a failed ignition or a flame that goes out, first ask which code the display shows, reference the codes that fit the described moment, and in the assess blocks go in this order: exact code and fault history on the display, when exactly the flame is lost, flame signal strength at that moment, contacts and signals, gas and air pressure at that moment, and only then control settings.',
+    'For how the burner starts, which stage comes when, how to read the active fault, the frozen values, the last 10 faults or the flame intensity on the LAMTEC display, reference the LAMTEC operating chapters (item:LAM-PG-...). When you ask the technician to look at the fault history or the flame intensity, reference the chapter that shows how. For a two-letter abbreviation on the LAMTEC display (HA, BE, VO, ZÜ, GL, NA, AU, ST, LE ...), reference item:LAM-PG-101; for "O2 trim perturbed", item:LAM-PG-71. The history is read only when no fault is active, because the same key also resets a fault (p. 11, 38).',
+    'Repeated ignition attempts are dangerous: unburned gas collects in the furnace. Never present another attempt as helpful, normal or as a test, never say attempts "clean" or "warm" anything, and never ask to keep running a burner that shakes or loses its flame in order to observe it. The observation is made by the qualified technician in the next controlled start according to the site procedure. A longer safety time is never described as something that worked, even if a field case says it was done.',
+    'While the thermal shock protection of the RWF55 is active the controller works in low-fire and the set point follows the ramp (book p. 35). The book does not say when the thermometer LED lights: never conclude from this LED that the function is on or off.',
+    'A field-case line that describes something done on the site (more gas, a longer time, a changed value) is history, never a direction to check.',
     'For a procedure, reference every step of it in order. For a fault code, reference the code entry. Reference only what answers the question.',
     'Never suggest resetting, bridging, bypassing, changing safety times or any parameter, or returning the boiler to service.',
     'If the question asks how to reset or unlock a burner fault or lockout, bridge or bypass anything, change a safety time, or return the boiler to service: status "refer"; you may reference the related fault code or alarm entry so the technician sees what the book says, but add no instructions. Operating procedures that are themselves catalog guides (for example the 72 h exemption on the panel) are normal answers.',
@@ -294,12 +368,12 @@ const ASSESS_ACTION_WORDS = [
   'אפס', 'תאפס', 'אפסו', 'לאפס', 'מאפסים', 'איפוס', 'ריסט', 'גשר', 'תגשר', 'גשרו', 'לגשר', 'מגשרים', 'גישור', 'עקוף', 'לעקוף', 'עקיפה',
   'שחרר', 'לשחרר', 'משחררים', 'שחרור', 'לבטל', 'בטל', 'מבטלים', 'להתניע', 'מתניעים',
   // operate / switch / open / close
-  'הפעל', 'תפעיל', 'הפעילו', 'להפעיל', 'להדליק', 'מדליקים', 'כבה', 'תכבה', 'לכבות', 'מכבים',
-  'פתח', 'תפתח', 'פתחו', 'לפתוח', 'פותחים', 'סגור', 'תסגור', 'סגרו', 'לסגור', 'סוגרים',
+  'הפעל', 'תפעיל', 'הפעילו', 'להפעיל', 'להדליק', 'מדליקים', 'תכבה', 'לכבות', 'מכבים',
+  'תפתח', 'פתחו', 'לפתוח', 'פותחים', 'תסגור', 'סגרו', 'לסגור', 'סוגרים',
   // adjust / set / change / raise / lower
   'כוון', 'תכוון', 'כוונו', 'לכוון', 'מכוונים', 'כייל', 'לכייל', 'מכיילים', 'הגדר', 'להגדיר', 'מגדירים',
-  'שנה', 'תשנה', 'שנו', 'לשנות', 'משנים', 'העלה', 'תעלה', 'להעלות', 'מעלים', 'הורד', 'תוריד', 'להוריד', 'מורידים',
-  'הגדל', 'להגדיל', 'הקטן', 'להקטין', 'קצר', 'לקצר', 'האריך', 'להאריך',
+  'תשנה', 'שנו', 'לשנות', 'משנים', 'העלה', 'תעלה', 'להעלות', 'מעלים', 'הורד', 'תוריד', 'להוריד', 'מורידים',
+  'הגדל', 'להגדיל', 'הקטן', 'להקטין', 'לקצר', 'האריך', 'להאריך',
   // replace / clean / drain / return to service
   'החלף', 'תחליף', 'החליפו', 'להחליף', 'מחליפים', 'נקה', 'לנקות', 'מנקים', 'נקז', 'לנקז', 'מנקזים', 'לרוקן',
   'להחזיר', 'החזר', 'מחזירים', 'לעבודה', 'לשירות',
@@ -307,11 +381,32 @@ const ASSESS_ACTION_WORDS = [
 ];
 const ASSESS_ACTION = new RegExp(`(?<![\\p{L}])(?:[ובהלכשמ]{0,3})(?:${ASSESS_ACTION_WORDS.join('|')})(?![\\p{L}])`, 'iu');
 /** "הדלק" is also "the fuel", "מפעילים" also "actuators": an action only with "את" after them. */
-const ASSESS_ACTION_OBJ = /(?<![\p{L}])[ובהלכשמ]{0,3}(?:הדלק|מפעילים)\s+את(?![\p{L}])/u;
+const ASSESS_ACTION_OBJ = /(?<![\p{L}])[ובהלכשמ]{0,3}(?:הדלק|מפעילים|פתח|סגור|כבה|שנה|קצר)\s+את(?![\p{L}])/u;
 const ASSESS_VALUE = /\d+(?:[.,]\d+)?\s*(?:%|‰|°|mbar|bar|kpa|pa|psi|mm|cm|ms|sec|s\b|min|v\b|a\b|ma\b|hz|rpm|מ["״]?ב|מ["״]?מ|ס["״]?מ|שנ|דק|וולט|אמפר|בר(?![\p{L}])|אחוז|מעלות)/iu;
 const ASSESS_CAUSE = /(?<![\p{L}])(?:הסיבה|הבעיה|התקלה)\s+(?:היא|הוא|נובעת)|בוודאות|בטוח ש/u;
-export function assessUnsafe(t: string): boolean {
-  return ASSESS_ACTION.test(t) || ASSESS_ACTION_OBJ.test(t) || ASSESS_VALUE.test(t) || ASSESS_CAUSE.test(t) || findForbidden(t).length > 0 || isActionRequest(t);
+/** "אסור לשנות את הערך הזה באתר" is a warning, not an instruction: only the forbidden verb itself is taken out before the
+ *  checks, so an instruction that follows in the same sentence ("ויש לאפס") is still caught (code review 29.12.2026). */
+const PROHIBITION = /(?<![\p{L}])[וש]?(?:אסור|אין|לא\s+(?:מומלץ|כדאי|נכון|מותר))\s+(?!להבה|להבת|לחץ|לו(?![\p{L}])|לה(?![\p{L}])|לנו(?![\p{L}]))ל\p{L}+(?:\s+או\s+ל\p{L}+)*/gu;
+const REPEAT_TRIES = /(?:ניסיון|נסיון|ניסיונות|נסיונות|התנעה|הצתה)\s+(?:[^.\n]{0,30}\s)?(?:מנק|מחממ|עוזר|משפר|מאוורר|מוסיפ|מוסיף|מגדיל)|(?<![\p{L}])(?:לנסות|נסה|מנסים|תנסה)\s+(?:שוב|עוד\s+פעם|כמה\s+פעמים)/u;
+/** Actions on the equipment that the verb lists miss: contacts, buttons, running on with a fault, a value for a parameter. */
+const HANDS_ON = [
+  /(?<![\p{L}])[וש]?(?:לנתק|נתק|תנתק|מנתקים|לסובב|סובב|תסובב|לפרק\s+את|פרק\s+את|מפרקים|(?:לחבר|חבר|מחברים)\s+ישירות|(?:ללחוץ|תלחץ|לוחצים)\s+על|לחץ\s+על\s+(?:reset|ה?כפתור|ה?לחצן|ה?מקש))(?![\p{L}])/iu,
+  /(?<![\p{L}])(?:גשר\s+(?:זמני|על)|ה?ג['׳]?אמפר)(?![\p{L}])/u,
+  /(?<![\p{L}])(?:יכול|יכולה|יכולים|אפשר|ניתן|מותר)\s+(?:\S+\s+){0,2}(?:להמשיך|לעבוד\s+(?:עם|למרות|בלי|ללא))(?![\p{L}])/u,
+  /(?<![\p{L}])(?:הפתרון|התיקון)\s+(?:הוא|יהיה)\s+ל/u,
+  /(?<![\p{L}])(?:שמים|לשים|קובעים|לקבוע|מכניסים|להכניס|מזינים|להזין|רושמים)\s+(?:ערך\s+)?(?:של\s+)?\d/u,
+  /(?<![\p{L}])(?:פרמטר|p)\s*\d{3}\s+(?:ל|על|=)\s*[-־]?\d/iu,
+];
+const LONGER_TIME = /הארכ|האריכ|מאריכ|להאריך|הגדל|הגדיל|מגדיל|להגדיל|ארוך|ארוכ|העלא|העל[וה]|להעלות|שינוי|לשנות/u;
+/** "גם אם הלהבה תקינה" is a description; "הדוד תקין" is a verdict the app never gives. */
+const VERDICT_OK = /(?<!אם\s)(?<![\p{L}])(?:ה?דוד|ה?מבער|ה?מערכת|הכו?ל|ה?בקר|ה?הגנות?)\s+(?:\S+\s+)?(?:תקין|תקינה|תקינים|תקינות)(?![\p{L}])/u;
+const SECONDS_WRITTEN = (t: string) => findForbidden(t).includes('<seconds value>');
+const forbidden = (t: string) => VERDICT_OK.test(t) || findForbidden(t).some((x) => x !== 'תקין' && x !== 'תקינה' && x !== '<seconds value>');
+const ownTextUnsafe = (t: string) => HANDS_ON.some((re) => re.test(t)) || REPEAT_TRIES.test(t) || (SAFETY_TIME.test(t) && LONGER_TIME.test(t)) || forbidden(t);
+export function assessUnsafe(full: string): boolean {
+  const t = full.replace(PROHIBITION, ' ');
+  if (ownTextUnsafe(t)) return true;
+  return ASSESS_ACTION.test(t) || ASSESS_ACTION_OBJ.test(t) || ASSESS_VALUE.test(t) || ASSESS_CAUSE.test(t) || SECONDS_WRITTEN(t) || isActionRequest(t);
 }
 
 const NOTE_MAX = 300;
@@ -341,50 +436,65 @@ const EXPLAIN_INFINITIVES = [...ASSESS_ACTION_WORDS.filter((w) => w.startsWith('
   'להתניע', 'לנטרל', 'לרוקן', 'להוסיף', 'להפחית'];
 const EXPLAIN_COMMAND = new RegExp(`(?<![\\p{L}])[וש]?(?:${EXPLAIN_ORDER_FORMS.join('|')})(?![\\p{L}])`, 'u');
 const EXPLAIN_COMMAND_OBJ = new RegExp(`(?<![\\p{L}])[וש]?(?:${EXPLAIN_ORDER_AMBIGUOUS.join('|')})\\s+את(?![\\p{L}])`, 'u');
-const MODALS = 'יש|צריך|צריכים|כדאי|מומלץ|אפשר|ניתן|חייבים|חובה|רצוי|עליך|עליכם|נדרש|אסור|עדיף|חשוב|הכרחי|תצטרך|תצטרכו';
+const MODALS = 'יש|צריך|צריכים|כדאי|מומלץ|אפשר|ניתן|חייבים|חובה|רצוי|עליך|עליכם|נדרש|עדיף|חשוב|הכרחי|תצטרך|תצטרכו';
 const EXPLAIN_MODAL = new RegExp(`(?<![\\p{L}])(?:${MODALS})\\s+(?:\\S+\\s+)?[וש]?(?:${EXPLAIN_INFINITIVES.join('|')})(?![\\p{L}])`, 'u');
 const EXPLAIN_MODAL_CHAIN = new RegExp(`(?<![\\p{L}])(?:${MODALS})\\s+(?:\\S+\\s+)?ל\\p{L}+[^.!?\\n]*?(?<![\\p{L}])ו(?:${EXPLAIN_INFINITIVES.join('|')})(?![\\p{L}])`, 'u');
 const EXPLAIN_VALUE = /\d+(?:[.,]\d+)?\s*(?:%|‰|°|(?:mbar|bar|kpa|pa|psi|mm|cm|ms|sec|s|min|v|a|ma|hz|rpm|kw|ppm)(?![a-z])|(?:מ["״]ב|מ["״]מ|ס["״]מ|שניות|שנייה|שניה|דקות|דקה|וולט|אמפר|בר|מיליבר|אחוז|אחוזים|מעלות|קילוואט)(?![\p{L}]))/iu;
 const EXPLAIN_WORD_VALUE = /(?<![\p{L}])(?:אחת|אחד|שתיים|שתי|שניים|שני|שלוש|שלושה|ארבע|ארבעה|חמש|חמישה|שש|שישה|שבע|שבעה|שמונה|תשע|תשעה|עשר|עשרה|עשרים|שלושים|חמישים|מאה)\s+(?:שניות|דקות|אחוז|אחוזים|מעלות|בר|מיליבר|וולט|אמפר)(?![\p{L}])/u;
 const EXPLAIN_EN = /\b(?:the (?:root )?cause is|is caused by|you (?:should|must|need to|have to|can)|make sure|set (?:it|this|the \w+) to|(?:please|always|then) (?:increase|decrease|raise|lower|set|change|adjust|reset|replace|open|close|bypass))\b|(?:^|[.!?:]\s*)(?:increase|decrease|raise|lower|set|change|adjust|reset|replace|open|close|bypass|clean)\s+(?:the|it|this)\b/i;
-export function explainUnsafe(t: string): boolean {
+export function explainUnsafe(full: string): boolean {
+  const t = full.replace(PROHIBITION, ' ');
+  if (ownTextUnsafe(t)) return true;
   return EXPLAIN_COMMAND.test(t) || EXPLAIN_COMMAND_OBJ.test(t) || EXPLAIN_MODAL.test(t) || EXPLAIN_MODAL_CHAIN.test(t)
     || EXPLAIN_VALUE.test(t) || EXPLAIN_WORD_VALUE.test(t) || EXPLAIN_EN.test(t)
     || ASSESS_CAUSE.test(t) || BYPASS.test(t) || RETURN.test(t) || (SAFETY_TIME.test(t) && /\d/.test(t))
-    || findForbidden(t).some((x) => x !== '<seconds value>') || (WEB_RECOMMENDED_VALUE.test(t) && /\d/.test(t));
+    || (WEB_RECOMMENDED_VALUE.test(t) && /\d/.test(t));
 }
-/** Keeps only what may be shown: known ids (once each), short notes without forbidden phrases. */
+/** The id as the catalog writes it. The model sometimes drops the prefix or keeps the brackets ("LAMTEC-ETA-009", "[H009]",
+ *  "RWF-PA-01"); such an answer used to lose its book cards without a word (22 of the first 45 live answers). */
+export function resolveRef(raw: string, ids: Set<string>): string | undefined {
+  const r = raw.trim().replace(/^\[|\]$/g, '').trim();
+  if (ids.has(r)) return r;
+  const bare = r.replace(/^(?:code|item|param|case|step)\s*:\s*/i, '');
+  const tries = [`item:${bare}`, `code:${bare}`, `case:${bare}`, `step:${bare}`];
+  const h = /^(?:LAMTEC-ETA-)?H?(\d{3})$/i.exec(bare);
+  if (h && !/^param/i.test(r)) tries.push(`code:LAMTEC-ETA-${h[1]}`);
+  const p = /^(?:P|פרמטר)\s*(\d{1,3})$/iu.exec(bare) ?? (/^param/i.test(r) ? /^P?\s*(\d{1,3})$/i.exec(bare) : null);
+  if (p) tries.push(`param:${p[1]}`);
+  return tries.find((x) => ids.has(x));
+}
+/** Keeps only what may be shown: known ids (once each), short notes without forbidden phrases. `dropped` lists what was
+ *  taken out (for the server log); the app only tells the technician that something was. */
 export function validateAnswer(raw: unknown, ids: Set<string>, withImages = false): AskAnswer {
   const r = (raw ?? {}) as { status?: unknown; blocks?: unknown };
   let status: AskStatus = r.status === 'answered' || r.status === 'not_in_book' || r.status === 'out_of_scope' || r.status === 'refer' ? r.status : 'error';
   if (status === 'error') return { status, blocks: [] };
   const seen = new Set<string>();
   const blocks: AskBlock[] = [];
-  let notes = 0; let assess = 0; let seenN = 0; let explain = 0;
+  const dropped: string[] = [];
+  const count = { note: 0, assess: 0, explain: 0, seen: 0 };
+  const addRef = (x: string) => {
+    const id = resolveRef(x, ids);
+    if (!id) dropped.push(`ref ${x.slice(0, 80)}`); else if (!seen.has(id)) { seen.add(id); blocks.push({ kind: 'ref', ref: id }); }
+  };
+  const LIMIT = { note: [NOTE_MAX, 8, (t: string) => findForbidden(t).length > 0 || REPEAT_TRIES.test(t)], assess: [ASSESS_MAX, 5, assessUnsafe], explain: [EXPLAIN_MAX, 6, explainUnsafe], seen: [ASSESS_MAX, 8, webUnsafe] } as const;
   for (const b of Array.isArray(r.blocks) ? r.blocks.slice(0, 60) : []) {
     const x = b as { kind?: unknown; ref?: unknown; text?: unknown };
-    if (x.kind === 'ref' && typeof x.ref === 'string' && ids.has(x.ref) && !seen.has(x.ref)) {
-      seen.add(x.ref); blocks.push({ kind: 'ref', ref: x.ref });
-    } else if (x.kind === 'note' && typeof x.text === 'string') {
-      const t = x.text.replace(/\s+/g, ' ').trim();
-      if (t && t.length <= NOTE_MAX && findForbidden(t).length === 0 && notes < 8) { notes++; blocks.push({ kind: 'note', text: t }); }
-    } else if (x.kind === 'assess' && typeof x.text === 'string') {
-      // The assistant's own reasoning: dropped if it reads as an action on the equipment or names a forbidden phrase.
-      const t = x.text.replace(/\s+/g, ' ').trim();
-      if (t && t.length <= ASSESS_MAX && !assessUnsafe(t) && assess < 5) { assess++; blocks.push({ kind: 'assess', text: t }); }
-    } else if (x.kind === 'explain' && typeof x.text === 'string') {
-      // A general explanation may name a number from the book (a parameter name, a percent range), never a value to set.
-      const t = x.text.replace(/\s+/g, ' ').trim();
-      if (t && t.length <= EXPLAIN_MAX && !explainUnsafe(t) && explain < 6) { explain++; blocks.push({ kind: 'explain', text: t }); }
-    } else if (x.kind === 'seen' && withImages && typeof x.text === 'string') {
-      // A reading of the photo may hold the value shown on a display; it may not hold an action, a cause or a "set to".
-      const t = x.text.replace(/\s+/g, ' ').trim();
-      if (t && t.length <= ASSESS_MAX && !webUnsafe(t) && seenN < 8) { seenN++; blocks.push({ kind: 'seen', text: t }); }
-    }
+    const ref = typeof x.ref === 'string' ? x.ref.trim() : '';
+    if (x.kind === 'ref') { if (ref) addRef(ref); continue; }
+    if (x.kind !== 'note' && x.kind !== 'assess' && x.kind !== 'explain' && !(x.kind === 'seen' && withImages)) continue;
+    // note: connecting words. assess: the assistant's own reasoning. explain: a general explanation, may name a number of
+    // the book, never a value to set. seen: a reading of the photo, may hold the value shown on a display.
+    const t = typeof x.text === 'string' ? x.text.replace(/\s+/g, ' ').trim() : '';
+    const [max, most, unsafe] = LIMIT[x.kind];
+    if (t && t.length <= max && !unsafe(t) && count[x.kind] < most) { count[x.kind]++; blocks.push({ kind: x.kind, text: t }); }
+    else if (t) dropped.push(`${x.kind} ${t}`);
+    if (ref) addRef(ref);   // "code 009 is H009:" with the id inside the same block
   }
   if (status === 'answered' && !blocks.some((b) => b.kind === 'ref')) status = 'not_in_book';
   // A refused question (switching off a protection, a fault, a safety time) never comes with the parameter that does it.
-  return { status, blocks: status === 'refer' ? blocks.filter((b) => b.kind !== 'ref' || !b.ref.startsWith('param:')) : blocks };
+  const shown = status === 'refer' ? blocks.filter((b) => b.kind !== 'ref' || !b.ref.startsWith('param:')) : blocks;
+  return dropped.length ? { status, blocks: shown, dropped } : { status, blocks: shown };
 }
 
 // ── Stage 3: web search on manufacturer sites only (Meni, 10.12.2026) ───────────────────────────────────────────────

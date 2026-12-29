@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { Fragment, createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { HmiCatalog, HmiGuide, HmiImage, HmiItem, HmiKind } from '../hmi/types';
 import { imagePages, searchHmi, showHebrew } from '../hmi/logic';
 import { HMI_BOOK, SCREEN_NAMES, SHOW_WITH, type BookConfig } from '../hmi/screens';
@@ -11,9 +11,36 @@ export const Book = createContext<BookConfig>(HMI_BOOK);
 type Loader = (from: number, to: number) => Promise<HmiImage[]>;
 
 /** Hebrew text with English panel words isolated left-to-right, so a line like "the field WORKING WATER LEVEL SETPOINT" keeps its order. */
-const LATIN_RUN = /((?:[A-Za-z][\w+\-/()]*(?:\.\d+)?)(?:[ ]+(?:[A-Za-z0-9][\w+\-/()]*(?:\.\d+)?|[+\-−/]))*)/g;
+const LATIN_RUN = /((?<![\d.,A-Za-z])\d+(?:[.,]\d+)?(?:\s?[-–]\s?\d+(?:[.,]\d+)?)?\s?(?:mA|mbar|bar[ag]?|kPa|Pa|kW|°C|Hz|ppm|VAC|VDC|V|mm|%)(?![A-Za-z])|(?:[A-Za-z][\w+\-/()]*(?:\.\d+)?)(?:[ ]+(?:[A-Za-z0-9][\w+\-/()]*(?:\.\d+)?|=[ ][-−]?\d+(?:[.,]\d+)?(?![\w\-.,]*\d|-)|=[ ][A-Za-z]\w*|[+\-−/]))*)/g;
 export function BidiText({ text }: { text: string }) {
-  return <>{text.split(LATIN_RUN).map((part, k) => (k % 2 === 1 ? <bdi key={k} dir="ltr">{part}</bdi> : part))}</>;
+  return <>{text.split(LATIN_RUN).map((part, k) => {
+    if (k % 2 === 0) return part;
+    // The bracket that closes a Hebrew "(TSS)" belongs to the Hebrew line; inside the run it would be drawn as "((TSS".
+    let end = part.length;
+    const opens = (part.match(/\(/g) ?? []).length;
+    for (let n = (part.match(/\)/g) ?? []).length; n > opens && part[end - 1] === ')'; n--) end--;
+    return <Fragment key={k}><bdi dir="ltr">{part.slice(0, end)}</bdi>{part.slice(end)}</Fragment>;
+  })}</>;
+}
+
+/** Own words, not the book's: such a line is shown apart from the book text. */
+const NOT_BOOK = /^(?:הסבר שלנו|ניסיון שטח) \(לא מהספר\)/;
+/** Guide opening: one labelled line per paragraph ("מה זה: …", "למה זה משמש: …"); lines that are not from the book get their own frame. */
+export function GuideIntro({ text }: { text: string }) {
+  return (
+    <div className="space-y-3">
+      {text.split('\n').filter((l) => l.trim()).map((l, k) => {
+        const m = /^([^:]{2,40}):\s+(.+)$/.exec(l);
+        const own = NOT_BOOK.test(l);
+        return (
+          <div key={k} className={own ? 'rounded-xl border border-steam/50 bg-steam/5 p-3' : ''}>
+            {m && <p className={`font-bold ${own ? 'text-steam text-sm' : 'text-blue-300'}`}><BidiText text={m[1]!} /></p>}
+            <p className={own ? 'leading-relaxed' : 'text-lg leading-relaxed'}><BidiText text={m ? m[2]! : l} /></p>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 /** One book screenshot by id, with its panel name and page. Tap to enlarge. */
@@ -57,14 +84,14 @@ function BookPage({ page }: { page: number }) {
   return (
     <figure data-noread className="space-y-2 rounded-xl border border-line bg-bg/60 p-2">
       <div className="flex items-center justify-between gap-2">
-        <button type="button" disabled={p <= (book.firstPage ?? 1)} onClick={() => setP(p - 1)} className="px-3 py-1 rounded-lg bg-card2 disabled:opacity-40" aria-label="העמוד הקודם בספר">→</button>
+        {!book.singlePages && <button type="button" disabled={p <= (book.firstPage ?? 1)} onClick={() => setP(p - 1)} className="px-3 py-1 rounded-lg bg-card2 disabled:opacity-40" aria-label="העמוד הקודם בספר">→</button>}
         <div className="text-sm font-semibold text-center">העמוד בספר: עמוד <Ltr>{p}</Ltr>{p !== page && <span className="text-mute"> (הצעד מפנה לעמוד <Ltr>{page}</Ltr>)</span>}</div>
-        <button type="button" disabled={p >= book.pages} onClick={() => setP(p + 1)} className="px-3 py-1 rounded-lg bg-card2 disabled:opacity-40" aria-label="העמוד הבא בספר">←</button>
+        {!book.singlePages && <button type="button" disabled={p >= book.pages} onClick={() => setP(p + 1)} className="px-3 py-1 rounded-lg bg-card2 disabled:opacity-40" aria-label="העמוד הבא בספר">←</button>}
       </div>
       <button type="button" onClick={() => setZoom(true)} className="block w-full rounded-lg overflow-hidden bg-white" aria-label="הגדלת עמוד הספר">
         <img src={src} width={1000} height={1414} alt={`עמוד ${p} בספר ${book.doc}`} className="w-full h-auto" loading="lazy" />
       </button>
-      <figcaption data-noread className="text-sm text-mute">כל העמוד מהספר (<Ltr>{book.doc}</Ltr>), עם כל התמונות והמקשים שבו. לחיצה מגדילה, החצים מדפדפים.</figcaption>
+      <figcaption data-noread className="text-sm text-mute">כל העמוד מהספר (<Ltr>{book.doc}</Ltr>), עם כל התמונות והמקשים שבו. לחיצה מגדילה{book.singlePages ? '.' : ', החצים מדפדפים.'}</figcaption>
       {zoom && (
         <div className="fixed inset-0 z-50 bg-black/90 flex flex-col" onClick={() => setZoom(false)} role="dialog" aria-label="עמוד מוגדל">
           <div className="p-3 text-left"><button type="button" className="text-white text-lg px-3 py-1 rounded-lg bg-white/10">סגור ✕</button></div>
@@ -89,7 +116,7 @@ function GuideView({ g, load, onClose }: { g: HmiGuide; load?: Loader | undefine
             <span className="text-xl font-extrabold">{g.titleHe}</span>
             {g.status === 'verified' ? <Tag tone="ok">אומת</Tag> : <Tag tone="steam">מדריך חדש, טרם נבדק</Tag>}
           </div>
-          <p className="text-lg leading-relaxed"><BidiText text={g.introHe} /></p>
+          <GuideIntro text={g.introHe} />
           <p className="text-sm text-mute mt-2">בספר: <Ltr>§{g.section} {g.titleEn}</Ltr></p>
           <div className="mt-3"><SourceChip s={src(g.printedPage)} /></div>
         </Card>
@@ -198,7 +225,7 @@ export function Detail({ i, onBurner, cat, loadImages }: { i: HmiItem; onBurner:
       <Card className={i.status === 'verified' ? 'border-ok/40' : 'border-steam/40'}>
         <div className="flex items-start justify-between gap-2 mb-2"><Title i={i} big /><StatusTag i={i} /></div>
         {i.kind === 'parameter' && <div className="mb-2"><Tag tone="accent">{i.access === 'write' ? 'שדה לכתיבה וקריאה' : 'לקריאה בלבד'}</Tag></div>}
-        {he && i.bodyHe && <p className="text-lg leading-relaxed whitespace-pre-line">{i.bodyHe}</p>}
+        {he && i.bodyHe && <p className="text-lg leading-relaxed whitespace-pre-line"><BidiText text={i.bodyHe} /></p>}
         {(i.bodyEn || i.kind === 'page') && (i.bodyEn.length > 500 ? (
           // Long book text (e.g. RWF55 §9.1, full chapter): folded so the Hebrew stays readable on the phone.
           <details data-noread={he ? true : undefined} className="rounded-xl bg-bg/60 border border-line p-3 mt-2">

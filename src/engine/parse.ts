@@ -3,7 +3,7 @@
 // S3 §10.4 lists 3-digit codes. The display shows them as H### (e.g. H004, H010) and, for some codes, S### (S013, S121...).
 // The meaning of the H/S letter is not explained in the manual, so S### is matched only through approved aliases.
 
-import { freeNumbers, sCodes } from './query';
+import { codesInQuestion, freeNumbers, sCodes, tidy } from './query';
 
 export type ParseResult =
   | { kind: 'empty' }
@@ -32,7 +32,8 @@ export function parseCode(rawText: string): ParseResult {
 
   // Prefer tokens that carry the prefix; numbers without a prefix are considered only when there is none, and never a
   // boiler number, a flame intensity or another measurement (Meni, 29.12.2026).
-  const prefixed = [...upper.matchAll(WITH_PREFIX)].map((m) => toSuggestion(m[1] ?? ''));
+  const clean = tidy(trimmed).toUpperCase();
+  const prefixed = clean.search(WITH_PREFIX) >= 0 ? codesInQuestion(trimmed) : [];
   const s = prefixed.length ? [] : sCodes(upper);
   if (s.length > 1) return { kind: 'multiple', codes: s };
   if (s.length) return { kind: 'suggestion', code: s[0]!, extraText: true };
@@ -43,6 +44,6 @@ export function parseCode(rawText: string): ParseResult {
   if (distinct.length > 1) return { kind: 'multiple', codes: distinct };
 
   const code = distinct[0] as string;
-  const extraText = upper.replace(WITH_PREFIX, '').replace(DIGITS_ONLY, '').trim() !== '';
+  const extraText = clean.replace(WITH_PREFIX, '').replace(DIGITS_ONLY, '').trim() !== '';
   return { kind: 'suggestion', code, extraText };
 }

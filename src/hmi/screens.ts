@@ -89,7 +89,9 @@ export const BOOK_PAGES = 64;
 
 /** What differs between the two book modules that share the HMI screens: the boiler panel (S2) and the Siemens RWF55 load controller (S4). */
 export interface BookConfig {
-  doc: 'S2' | 'S4' | 'S5';
+  doc: 'S2' | 'S3' | 'S4' | 'S5';
+  /** Only single pages of the book are on the site: no page turning. */
+  singlePages?: true;
   /** aria-label of the search box. */
   searchLabel: string;
   /** Tab name for the 'parameter' items (default 'פרמטרים'). */
@@ -115,7 +117,7 @@ export const HMI_BOOK: BookConfig = {
   pageFile: bookPageFile, pages: BOOK_PAGES, alarmTab: 'התראות',
   alarmPlaceholder: 'מילה מההודעה בפאנל, למשל WATER LEVEL', guidePlaceholder: 'מה רוצים לעשות? למשל מפלס, 72',
   effectLabel: 'מה המערכת עושה',
-  alarmNote: 'ספר הדוד כולל גם הוראות טיפול ושחרור התראה. הן לא מוצגות כאן. כל טיפול בציוד נעשה לפי נוהל האתר ועל ידי איש מוסמך.',
+  alarmNote: 'הספר מתאר גם איך משחררים את ההתראה בלחצן. זה לא מוצג כאן. כל בדיקה וטיפול בציוד נעשה לפי נוהל האתר ועל ידי איש מוסמך.',
 };
 export const RWF_BOOK: BookConfig = {
   doc: 'S4', searchLabel: 'חיפוש ב־RWF55', title: 'בקר עומס RWF55', intro: 'בקר העומס של המבער Siemens RWF55 (בדוד: RWF55.50A9CB), לפי ספר המשתמש CC1U7867en.',
@@ -123,6 +125,12 @@ export const RWF_BOOK: BookConfig = {
   alarmPlaceholder: 'מה רואים בצג, למשל 9999 או HAnd', guidePlaceholder: 'מה רוצים לעשות? למשל נקודת עבודה, ידני',
   effectLabel: 'מה הספר אומר לעשות',
   alarmNote: 'בדיקה או טיפול בבקר, בחיישנים ובחיווט נעשים רק על ידי איש מוסמך לפי נוהל האתר.',
+};
+/** Operating chapters of the LAMTEC manual: shown inside the assistant's answers only. */
+export const LAM_BOOK: BookConfig = {
+  doc: 'S3', searchLabel: 'חיפוש', title: 'בקר המבער LAMTEC', intro: '', singlePages: true, pdfOffset: 1,
+  pageFile: (page) => `lamtec-images/pages/S3-page-${String(page).padStart(3, '0')}.webp`, pages: 158,
+  alarmTab: '', alarmPlaceholder: '', guidePlaceholder: '', effectLabel: '', alarmNote: '',
 };
 export const MMT_BOOK: BookConfig = {
   doc: 'S5', searchLabel: 'חיפוש ב־MMT452', title: 'כיול מד המפלס MMT 452',
@@ -142,6 +150,7 @@ const PRESS = 'S2-p023-1';
 
 export const ITEM_SCREENS: Record<string, string[]> = {
   // Fields of the top status strip: their topic screen.
+  'HMI-PG-4.2S': [GENERAL],                        // boiler and burner states, shown in the bar of the general page
   'HMI-PR-01': [PRESS, GENERAL],                   // boiler pressure
   'HMI-PR-02': ['S2-p025-1', GENERAL],             // burner load
   'HMI-PR-03': ['S2-p048-1', 'S2-p026-1'],         // conductivity: conductivity settings (5/8) + conductivity trend

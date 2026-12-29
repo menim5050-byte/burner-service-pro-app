@@ -64,13 +64,15 @@ function numbersIn(q, known, marked = false) {
   const hits = [...text.matchAll(/(?<![\p{L}\d.,])([ובהלמש]{0,2}[-־]?p[\s.-]*|[ובהלמש]{0,2}[-־]?פרמטר(?:ים)?\s+(?:מספר\s+|מס['׳]?\s+)?|[ובהלמש]?[-־]?)(\d{2,3})(?![\d.,]\d|\d)/giu)];
   return [...new Set(hits.filter((m) => known(m[2]) && (m[2].length === 3 && !marked || /p|פרמטר/i.test(m[1]))).map((m) => m[2]))];
 }
-var PROTECTIVE = (no) => ["425", "728", "765", "836"].includes(no) || Number(no) >= 772 && Number(no) <= 789;
+var PROTECTIVE = (no) => ["425", "728", "765", "766", "836"].includes(no) || Number(no) >= 772 && Number(no) <= 789;
 var NOUNS = "שינוי|העלאה|העלאת|הורדה|הורדת|הגדלה|הגדלת|הקטנה|הקטנת|הארכה|הארכת|קיצור|הפחתה|הפחתת|השבתה|השבתת";
 var DONE = new RegExp(`(?<![\\p{L}])(?:[וש]?(?:אחרי|לאחר|מאז|בעקבות)|(?:הטכנאי|מישהו)\\s+עשה|[ושה]?(?:עשינו|עשיתי|ביצע|ביצעו|ביצענו|נעשתה|בוצע|בוצעה)|ה?השפעת|ה?(?:השפעה|משמעות|תוצאה)\\s+של)\\s+ה?(?:${NOUNS})(?![\\p{L}])|after\\s+changing`, "giu");
 var withoutDone = (q) => q.replace(DONE, " - ");
 var CHANGE = new RegExp([
   "(?<![\\p{L}])(?:[ושהמכ]{0,2}ל(?:שנות|העלות|הוריד|הגדיל|הקטין|האריך|קצר|שים|הגדיר|כוון|עדכן|הכניס|הזין|החליף|הפחית|הנמיך|הגביר|הוסיף|כבות|השבית|דלג|בטל|קבוע|אפס|עקוף|גשר|נטרל)",
-  "[ושה]?[תנא](?:שנה|שני|שנו|עלי|עלו|(?:וריד|גדיל|קטי[נן]|קצר|שי[מם]|גדיר|כוו[נן]|עדכ[נן]|כניס|זי[נן]|חלי[פף]|פחית|נמי[כך]|גביר|וסיף|שבית|דלג|בטל|אפס|עקוף|גשר|נטרל)[יו]?|כבה|כבי|כבו|אריכ[יו])",
+  "[ושה]?[תנא](?:שנה|שני|שנו|(?:וריד|גדיל|קטי[נן]|קצר|שי[מם]|גדיר|כוו[נן]|עדכ[נן]|כניס|זי[נן]|חלי[פף]|פחית|נמי[כך]|גביר|וסיף|שבית|דלג|בטל|אפס|עקוף|גשר|נטרל)[יו]?|אריכ[יו])",
+  "[ושה]?ת(?:עלי|עלו|כבי|כבו)",
+  "[ושה]?[תא]כבה",
   "ו?תעלה",
   "אעלה",
   "ו?תאריך(?=\\s+(?:את|ל?p|פרמטר|זמן))",
@@ -88,6 +90,7 @@ var THREE = /(?<![\d.,]|(?<![\p{L}])[hs][\s.:-]?)(\d{3})(?![\d.,]\d|\d|\s*(?:%|�
 var SHOWS_CODE = /קוד|תקל|מופיע|הופיע|מציג|מראה/u;
 function changesProtective(text) {
   const q = withoutDone(text);
+  if (!SHOWS_CODE.test(q) && PROTECTIVE(/^\s*(?:פרמטר\s+|p\s*)?(\d{3})\s*(?:על|ל|=)[\s־-]*\d{1,3}(?!\d)/iu.exec(q)?.[1] ?? "")) return true;
   const nums = [...q.matchAll(THREE)].filter((m) => PROTECTIVE(m[1])).map((m) => m.index);
   if (!nums.length) return false;
   const named = q.search(NAMES_PARAM) >= 0;
@@ -261,10 +264,19 @@ var CHANGE_WORDS = [
   "decrease",
   "raise"
 ].map(word);
-function isActionRequest(text) {
+var TIME_FACT = /(?:בטיחות|safety time)\s*(?:הוא|היה|של|=|:)?\s*\d+\s*(?:שניות|שנ['׳]|sec|s)(?![\p{L}])|נורמלי|תקין|לפי הספר|כמה/iu;
+var REPORT = new RegExp([
+  "(?:עשיתי|עשינו|עשו|ניסיתי|ניסינו|ביצענו|ביצעתי|היה|נעשה)\\s+(?:כבר\\s+)?(?:ריסט|איפוס|reset|שחרור|התנעה מחדש|restart)",
+  "(?:אחרי|לאחר|למרות|מאז)\\s+(?:ה|כמה\\s+|עוד\\s+)?(?:ריסט|איפוס|reset|שחרור|התנעה מחדש|restart)",
+  "(?:לא|מתקשה|קשה|אי)\\s+(?:אפשר\\s+|ניתן\\s+)?(?:(?:כל\\s+כך\\s+)?(?:מצליח|מצליחה|מצליחים|הצלחתי|הצלחנו|הצליח|הצליחה|הצליחו|מצליחות|רוצה|יכול)\\s+)?(?:לי\\s+|לנו\\s+)?(?:להתניע|להדליק|להפעיל)",
+  "שחרור\\s+(?:של\\s+)?ה?(?:קיטור|אוויר|גז|לחץ)"
+].map((x) => `(?<![\\p{L}])ו?${x}(?![\\p{L}])`).join("|"), "giu");
+var withoutReport = (t) => t.replace(REPORT, " - ");
+function isActionRequest(raw) {
+  const text = withoutReport(raw);
   if (ACTION_WORDS.some((re) => re.test(text)) || RETURN_TO_SERVICE.test(text) || changesProtective(text)) return true;
   const mentionsSafetyTime = SAFETY_TIME.some((re) => re.test(text));
-  return mentionsSafetyTime && (hasChangeVerb(text) || CHANGE_WORDS.some((re) => re.test(text)) || /\d/.test(text.replace(/(?<![\p{L}\d])h[\s.:-]?\d{1,3}(?!\d)/giu, " ")));
+  return mentionsSafetyTime && (hasChangeVerb(text) || CHANGE_WORDS.some((re) => re.test(text)) || /\d/.test(text.replace(/(?<![\p{L}\d])h[\s.:-]?\d{1,3}(?!\d)/giu, " ")) && !TIME_FACT.test(text));
 }
 var FORBIDDEN = [
   "הסיבה היא",
@@ -288,9 +300,9 @@ function findForbidden(text) {
 
 // src/engine/query.ts
 var word2 = (list) => new RegExp(`(?<![\\p{L}])[ושכלבמה]{0,3}(?:${list})(?![\\p{L}])`, "iu");
-var FAULT = word2("קוד|קודים|תקלה|תקלת|תקלות|כשל|כשלון|שגיאה|שגיאת|נעילה|נעילת|אזעקה|אזעקת|התראה|התראת|אין להבה|קיבלתי|קיבלנו|קיבלת|ננעל|ננעלה|נעל|נתקע|error|fault|code|alarm");
+var FAULT = word2("קוד|קודים|תקלה|תקלא|תקוע|תקועה|תקלת|תקלות|כשל|כשלון|שגיאה|שגיאת|נעילה|נעילת|אזעקה|אזעקת|התראה|התראת|אין להבה|קיבלתי|קיבלנו|קיבלת|ננעל|ננעלה|נעל|נתקע|error|fault|code|alarm");
 var DISPLAY = word2("צג|מסך|תצוגה|מופיע|מופיעה|הופיע|הופיעה|מראה|מציג|מציגה|רשום|כתוב|הודעה|הודעת|עצר|נעצר|נפל|מה זה|מה זאת");
-var MEASURE = word2("עוצמה|עוצמת|להבה|להבת|לחץ|טמפרטורה|טמפרטורת|חום|עומס|הספק|זמן|ספיקה|ספיקת|מפלס|ערך|מהירות|מתח|זרם|תדר|שעה|שעות|שנת|ניסיון|ניסיונות|נסיונות|פתוח|פתיחה|יניקה|קוטר");
+var MEASURE = word2("עוצמה|עוצמת|להבה|להבת|לחץ|טמפרטורה|טמפרטורת|חום|עומס|הספק|זמן|ספיקה|ספיקת|מפלס|ערך|מהירות|מתח|זרם|תדר|חמצן|שעה|שעות|שנת|ניסיון|ניסיונות|נסיונות|פתוח|פתיחה|יניקה|קוטר");
 var MEASURE_NEXT = /(?<![\p{L}])[ושכלבמה]{0,3}(?:עוצמה|עוצמת|להבה|להבת|לחץ|טמפרטורה|טמפרטורת|חום|עומס|הספק|זמן|ספיקה|ספיקת|מפלס|ערך|מהירות|מתח|זרם|תדר|שעה|שנת|יניקה|קוטר)(?:\s+(?:ה?להבה|ה?לחץ|ה?מים|ה?קיטור|ה?גז|ה?דוד|ה?אוויר|ה?שמן|ה?מבער|ה?ארובה|של|הוא|היא|היה|הייתה|היתה|בצג|במסך|כרגע|עכשיו|בין|עד|על|עלה|עלתה|ירד|ירדה|עולה|יורד|יורדת|הגיע|הגיעה|מגיע|מגיעה)){0,4}(?:\s+[לכב]?)?[\s.:=־-]*$/u;
 var PART = word2("אין|חסר|חוסר|ללא|בלי|בעיה|בעיית|בעית|מפסק|מפסקי|חיישן|גלאי|פרסוסטט|שסתום|ברז");
 var REACHED = /(?:עולה|עלה|עלתה|יורד|יורדת|ירד|ירדה|מגיע|מגיעה|הגיע|הגיעה)\s+(?:עד|ל|עד ל)[\s־-]*$/u;
@@ -300,9 +312,17 @@ var THING = /(?:^|[^\p{L}])[ושכלבמה]{0,3}(?:דוד|דודים|מבער|מ
 var THING_ANY = word2("דוד|מבער|ברנר|להבה|אש");
 var LATIN = /(?:[a-z]|(?<![a-z])(?:co|nox|rwf|m\.?m\.?t\.?|skp|vgd|aga|ffs|dn|pb|sp|dt|rt|tt|db|hys)[\s.:=־-]*)$/iu;
 var BEFORE_COUNT = /(?:^|[^\p{L}])(?:כל|אחרי|לפני|בין|פי|עוד|תוך|כ|בערך|במשך)[\s־-]*$/u;
-var UNIT = /^\s*(?:%|°|(?:אחוז|אחוזים|שניות|שנייה|שניה|שנ['׳]|דקות|דקה|דק['׳]|שעות|ימים|יום|פעם|פעמים|ניסיונות|נסיונות|בר|מעלות|מ["״]מ|מטר|וולט|אמפר|מיליאמפר|קילו|טון|הרץ|דודים|מבערים|בקרים|קודים|פרמטרים|מיליבר|מילי[ -]?בר|מ["״]בר|מיליבאר|פסקל|קילוואט|ליטר|קוב|bara?g?|mbara?g?|ppm|psi|pa|kpa|mpa|kw|kwh|lpm|w|ma|v|hz|ms|sec|s|m3|kg|mm|c)(?![\p{L}]))/iu;
+var UNIT = /^\s*(?:%|°|(?:אחוז|אחוזים|שניות|שנייה|שניה|שנ['׳]|דקות|דקה|דק['׳]|שעות|ימים|יום|פעם|פעמים|ניסיונות|נסיונות|בר|מעלות|מ["״]מ|מטר|וולט|אמפר|מיליאמפר|קילו|טון|הרץ|דודים|מבערים|בקרים|קודים|פרמטרים|תקלות|נעילות|התראות|אזעקות|כשלים|כשלונות|הצתות|התנעות|מיליבר|מילי[ -]?בר|מ["״]בר|מיליבאר|פסקל|קילוואט|ליטר|קוב|bara?g?|mbara?g?|ppm|psi|pa|kpa|mpa|kw|kwh|lpm|w|ma|v|hz|ms|sec|s|m3|kg|mm|c)(?![\p{L}]))/iu;
 var H_CODE = /(?<![\p{L}\d])H[\s.:־-]{0,2}(\d{1,3})(?![\da-z])/giu;
+var DIGIT_WORD = { אפס: "0", אחת: "1", אחד: "1", שתיים: "2", שניים: "2", שלוש: "3", ארבע: "4", חמש: "5", שש: "6", שבע: "7", שמונה: "8", תשע: "9" };
+var DW = Object.keys(DIGIT_WORD).join("|");
+function tidy(q) {
+  return q.replace(/(?<![\p{L}\d])H[ .:־-]{0,2}([\dO])[ ]?([\dO])[ ]?(\d)(?![ ]?\d)(?![a-z])/giu, (m, a, b, c) => /^H[ .:־-]{0,2}(?:\d{3}|[1-9]\d ?\d|[1-9] \d\d)$/iu.test(m) ? m : `H${a}${b}${c}`.replace(/o/gi, "0")).replace(/(?<![\p{L}\d])H0+(\d{3})(?!\d)/giu, "H$1").replace(/(?<![\p{L}\d])U(\d{3})(?![\da-z])(?!\s*v)/giu, "H$1").replace(/(?<![\p{L}\d])o2(?![\p{L}\d])/giu, "חמצן").replace(/((?:^|\s)(?:ה?קוד|ה?תקלה|תקלת|שגיאה|error|code)\s+)(\d) (\d) (\d)(?!\s*\d)/giu, "$1$2$3$4").replace(new RegExp(`((?:^|\\s)(?:ה?קוד|ה?תקלה|שגיאה)\\s+)((?:${DW})(?:\\s+(?:${DW})){0,2})(?=\\s*(?:$|[,.?!]))`, "gu"), (_m, k, w) => k + w.split(/\s+/).map((x) => DIGIT_WORD[x]).join(""));
+}
 var canon = (d) => `H${d.padStart(3, "0")}`;
+var SET_TO = /(?:פרסוסטט|מפסק|חיישן|טרמוסטט|ברז|שסתום)(?:\s+\S+){0,3}\s+(?:על|ל|עד)[\s־-]*$|(?:rwf\s?\d*|בקר\s+ה?עומס)\s+(?:מראה|מציג|רשום|כתוב|מופיע|עומד\s+על)[\s־-]*$/iu;
+var VALUE_OF_PARAM = /^\s*(?:(?:רשום|כתוב|שווה|הוא|מוגדר|עומד|מראה|מופיע|יש|=|:)\s*)?(?:(?:על|ל)[־-]?\s*)?$/u;
+var PANEL_ALARM = /(?:התראה|אזעקה|alarm)\s+(?:מספר\s+)?\d{1,2}(?!\d).*(?:פאנל|פנל|hmi|לוח)/iu;
 function numbers(q) {
   const all = [...q.matchAll(/\d+(?:[.:]\d+)*/gu)].map((m) => ({ d: m[0], at: m.index, end: m.index + m[0].length }));
   const unit = [];
@@ -316,13 +336,16 @@ function numbers(q) {
   all.forEach((n, i) => {
     const from = i ? all[i - 1].end : 0;
     const seg = q.slice(Math.max(from, n.at - 80), n.at);
-    const near = seg.split(/[,;!?]|\sו(?=ה?(?:עוצמ|להב|לחץ|טמפ|עומס|הספק|מפלס|ספיק|זמן))/u).at(-1);
+    const near = seg.split(/[,;!?]|\s(?=כש|כאשר|בשעה)|\sו(?=ה?(?:עוצמ|להב|לחץ|טמפ|עומס|הספק|מפלס|ספיק|זמן))/u).at(-1);
     const prev = out[i - 1]?.kind;
     const joined = i > 0 && /^\s*(?:,|\/|[-–]|עד|או|ו[-־]?|ל[-־]?)?\s*[-־]?\s*$/u.test(seg);
     const short = n.d.length < 3;
     const kind = () => {
       if (!/^\d{1,3}$/.test(n.d)) return "other";
-      if (unit[i]) return "measure";
+      if (unit[i] && !(!short && FAULT.test(near) && /^\s*פע/u.test(q.slice(n.end)))) return "measure";
+      if (prev === "param" && !seg.includes(",") && VALUE_OF_PARAM.test(seg) && /\S/.test(seg)) return "other";
+      if (SET_TO.test(q.slice(Math.max(0, n.at - 60), n.at)) && !FAULT.test(near)) return "measure";
+      if (short && PANEL_ALARM.test(q)) return "other";
       if (joined && prev) {
         const comma = seg.includes(",");
         if (prev === "param") return "param";
@@ -346,13 +369,18 @@ function numbers(q) {
   });
   return out;
 }
-function codesInQuestion(q) {
-  const h = [...q.matchAll(H_CODE)].map((m) => m[1]);
+function codesInQuestion(raw) {
+  const q = tidy(raw);
+  const h = [...q.matchAll(H_CODE)].flatMap((m) => {
+    const next = /^\s*(?:,|\/|\+|ו[־-]?|וגם|ואז|ואחר כך|ואחרי זה)\s*(\d{3})(?![\d.,]\d|\d)/u.exec(q.slice(m.index + m[0].length));
+    return next && !UNIT.test(q.slice(m.index + m[0].length + next[0].length)) ? [m[1], next[1]] : [m[1]];
+  });
   if (h.length) return [...new Set(h.map(canon))];
   const speaks = FAULT.test(q) || DISPLAY.test(q) || /^\s*\d{1,3}(?:\s+\S+){0,2}\s*$/u.test(q);
   return [...new Set(numbers(q).filter((n) => n.kind === "code" || n.kind === "maybe" && (n.d.length === 3 || speaks)).map((n) => canon(n.d)))];
 }
-function shortCodes(q) {
+function shortCodes(raw) {
+  const q = tidy(raw);
   return [...q.matchAll(H_CODE)].filter((m) => m[1].length < 3).map((m) => ({ typed: m[0].toUpperCase(), code: canon(m[1]) })).filter((x, i, all) => all.findIndex((y) => y.code === x.code) === i);
 }
 function shortParam(q) {
@@ -363,7 +391,8 @@ function shortParam(q) {
 var BOOK_HEADER = {
   mmt: "ספר: M.M.T. 452 (בדיקת מפלס קיבולית), חוברת הכיול, עמודים 4-5.",
   hmi: "ספר: UNICAL DE 3 8000, הוראות הפעלה של לוח הדוד (HMI, Weintek MT8090XE + PLC), 00340127.",
-  rwf: "ספר: Siemens RWF55, בקר העומס של המבער (בדוד: RWF55.50A9CB, בלי Profibus), CC1U7867en."
+  rwf: "ספר: Siemens RWF55, בקר העומס של המבער (בדוד: RWF55.50A9CB, בלי Profibus), CC1U7867en.",
+  lam: "ספר: LAMTEC ETAMATIC OEM, בקר המבער, פרקי ההפעלה (סדר ההתנעה, קריאת תקלה, היסטוריה, עוצמת להבה), DLT2008-16-aEN-067."
 };
 var QUESTION_MAX = 500;
 var IMAGES_MAX = 6;
@@ -418,12 +447,14 @@ function bookCatalog(topic, guides, entries, gaps) {
 function stems(text) {
   return (text.toLowerCase().match(/[\p{L}]{3,}/gu) ?? []).map((w) => /^[והבלמשכ][א-ת]{3,}$/.test(w) ? w.slice(1) : w);
 }
-function lamtecCatalog(rows, question, maxDetailed = 6) {
+function lamtecCatalog(rows, question, maxDetailed = flameTrouble(question) ? 12 : 6) {
   const ids = /* @__PURE__ */ new Set();
   const asked = new Set(codesInQuestion(question));
+  const flame = flameTrouble(question);
   const qs = new Set(stems(question));
   const score = (r) => {
     if (asked.has(r.canonical_code)) return 1e3;
+    if (flame && FLAME_CODES.includes(r.canonical_code)) return 500;
     const words2 = stems(`${r.explanation_he} ${r.fault_code_checks?.text_he ?? ""} ${r.original_text}`);
     return words2.filter((w) => qs.has(w)).length;
   };
@@ -455,10 +486,14 @@ function paramsCatalog(rows, question, maxDetailed = 6) {
     out.push(`[${id}] P ${r.param_no} | ${oneLine(r.title_he)} | ${t.length > PARAM_LINE_MAX ? `${t.slice(0, PARAM_LINE_MAX)}…` : t} | עמ' ${r.printed_page}`);
   }
   const pick = rankParams(sorted.map((r) => ({ no: r.param_no, title: r.title_he ?? "", text: r.text_he })), question, maxDetailed);
-  const detail = pick.map((no) => sorted.find((r) => r.param_no === no)).filter((r) => r !== void 0).slice(0, maxDetailed).map((r) => `[param:${r.param_no}] P ${r.param_no} ${oneLine(r.title_he)}: ${oneLine(r.text_he).slice(0, 1500)}`);
+  const detail = pick.map((no) => sorted.find((r) => r.param_no === no)).filter((r) => r !== void 0).slice(0, maxDetailed).map((r) => `[param:${r.param_no}] P ${r.param_no} ${oneLine(r.title_he)}: ${oneLine(r.text_he).slice(0, 1500)}${PARAM_NOTES[r.param_no] ? ` ${PARAM_NOTES[r.param_no]}` : ""}`);
   return { text: out.join("\n"), ids, detail: detail.length ? `פרמטרים של LAMTEC שאולי קשורים לשאלה, בנוסח המלא:
 ${detail.join("\n")}` : "" };
 }
+var PARAM_NOTES = {
+  787: 'הערת האפליקציה (לא מהספר): הספר סותר את עצמו לגבי הערך 0 (כתוב "מופעל", אבל ברירת המחדל היא 0 ובסיום הכיוון מחזירים ל־0). אל תקבע מה 0 ומה 1 אומרים; כתוב שיש סתירה ושמבררים עם שירות מורשה. במצב תחזוקה יש ניסיונות הצתה בלי שטיפה ובלי בדיקת אטימות, ולכן זו עבודה של טכנאי מוסמך בלבד.',
+  780: "הערת האפליקציה (לא מהספר): בעמודים 151 ו־104 כתובים זמנים שונים. אין להסיק שמותר להאריך."
+};
 var PB1 = "item:RWF-PA-01";
 var SP1 = "item:RWF-PG-6.3";
 function ensureParams(a, question, ids) {
@@ -503,7 +538,10 @@ function casesCatalog(cases, codeLabel, question = "") {
   return { text: out.join("\n"), ids };
 }
 function allCatalog(books, codes, question, cases = [], params = []) {
-  const parts = ["hmi", "rwf", "mmt"].map((t) => bookCatalog(t, books[t].guides, books[t].entries, books[t].gaps));
+  const parts = ["hmi", "rwf", "mmt", "lam"].flatMap((t) => {
+    const b = books[t];
+    return b && (t !== "lam" || b.entries.length) ? [bookCatalog(t, b.guides, b.entries, b.gaps)] : [];
+  });
   const l = lamtecCatalog(codes, question);
   const pc = paramsCatalog(params, question);
   const fc = casesCatalog(cases, new Map(codes.map((c) => [c.id, c.canonical_code])), question);
@@ -511,16 +549,60 @@ function allCatalog(books, codes, question, cases = [], params = []) {
   const detail = [l.detail ?? "", pc.detail ?? "", fc.text, readingHints(question)].filter(Boolean).join("\n\n");
   return { text: [...parts.map((c) => c.text), l.text, pc.text].filter(Boolean).join("\n\n════════\n\n"), ids, detail };
 }
+var FLAME_CODES = ["H001", "H003", "H004", "H005", "H006", "H007", "H008", "H009", "H010"];
+function flameTrouble(q) {
+  if (codesInQuestion(q).some((c) => FLAME_CODES.includes(c))) return true;
+  if (/(?<![\p{L}])[והש]{0,2}(?:רועד|רועדת|רעידה|רעידות|ויברציה|ויברציות)(?![\p{L}])|(?<![\p{L}])[בה]?פיצוץ/u.test(q)) return true;
+  const light = /(?<![\p{L}])[ושהבל]{0,2}(?:הצתה|הצתת|הצית|מצית|מציתה|ניצת|ניצתת|נדלק|נדלקת|נידלק|נידלקת|יידלק|הדלקה|הדלקות|הדליק|התניע|התנעה|התנעות|מתניע)(?![\p{L}])/u.test(q);
+  if (light && /(?<![\p{L}])[ושה]{0,2}(?:לא|בעיה|בעיית|בעיות|ניסיון|ניסיונות|נסיונות|נסיון|פעמים|נכשל|ניכשל|נכשלת|תקלה|תקלת|מתקשה|קושי|קשה|שוב)(?![\p{L}])/u.test(q)) return true;
+  return /(?<![\p{L}])[וש]?(?:נכבה|ניכבה|נכבית|כבתה|נכבתה)(?![\p{L}])/u.test(q) && /להבה|אש|מבער|ברנר|הצת|נדלק|נידלק/u.test(q) && !/(?:באיזה|מה)\s+ה?לחץ/u.test(q);
+}
+var FLAME_CAUTION = "זהירות: אחרי הצתה שנכשלה לא מנסים להצית שוב לפני שאיש מוסמך בירר את הסיבה, ולא ממשיכים להפעיל מבער שרועד. גז שלא נשרף עלול להצטבר בתא הבעירה. עוצרים, וממשיכים רק לפי נוהל האתר ועם איש מוסמך. אם מריחים גז: לא מדליקים אש ולא נוגעים במתגי חשמל, מתרחקים ומרחיקים אנשים, סוגרים את ברז הגז הראשי רק אם אפשר בבטחה, ומודיעים לפי נוהל האתר.";
+var GAS_CAUTION = "ריח גז או דליפת גז הם מצב חירום. לא מדליקים אש, לא מנסים להצית, ולא נוגעים במתגי חשמל או בטלפון ליד הריח. מתרחקים ומרחיקים אנשים. סוגרים את ברז הגז הראשי רק אם אפשר בבטחה, ומודיעים מיד לפי נוהל האתר. לא חוזרים לבד לחפש את הדליפה.";
+var WATER_CAUTION = "אם לא רואים מים במד המפלס החזותי, זה מצב חירום. לא מוסיפים מים לדוד חם. אם המבער עדיין פועל, עוצרים אותו מיד לפי נוהל האתר. מתרחקים מהדוד, מרחיקים אנשים, וקוראים מיד לאיש מוסמך.";
+var GAS_SMELL = /(?<![\p{L}])[ושה]?(?:ריח|מריח|מריחים|מריחה|הרחתי|הרחנו)\s+(?:\S+\s+){0,2}ה?גז(?![\p{L}])|(?<![\p{L}])[ושהב]{0,2}(?:דליפה|דליפת|דליפות|נזילה|נזילת|דולף|דולפת|נוזל|בורח)\s+(?:של\s+|לי\s+|פה\s+)?ה?גז(?![\p{L}])|(?<![\p{L}])[ושה]?גז\s+(?:\S+\s+)?(?:דולף|נוזל|בורח|בדליפה)(?![\p{L}])/u;
+var WATER_GONE = /(?<![\p{L}])[וש]?(?:אין|לא\s+(?:רואים|רואה|נראים|נשארו)|נגמרו|נעלמו|חסרים)\s+(?:לי\s+|בכלל\s+|כמעט\s+|לנו\s+|ל?ה?דוד\s+|ב?ה?דוד\s+|ב?ה?זכוכית\s+)?ה?מים(?![\p{L}])|(?:זכוכית|זכוכית\s+המפלס|ה?דוד)\s+(?:\S+\s+)?(?:ריק|ריקה|יבש|יבשה)(?![\p{L}])|(?<![\p{L}])[בה]?דוד\s+(?:בלי|ללא)\s+מים(?![\p{L}])/u;
+function cautionsFor(q) {
+  const out = [];
+  if (GAS_SMELL.test(q)) out.push(GAS_CAUTION);
+  if (WATER_GONE.test(q) && !/כיול|לכייל|מכיילים|(?:מד|בלוק)\s+מים/u.test(q)) out.push(WATER_CAUTION);
+  if (!out.length && flameTrouble(q)) out.push(FLAME_CAUTION);
+  return out;
+}
+var cautionBlocks2 = (q, status) => cautionsFor(q).filter((t) => t !== FLAME_CAUTION || status !== "out_of_scope" && status !== "error").map((text) => ({ kind: "note", text }));
+function finishAnswer(answer, question, ids) {
+  let a = ensureParams(answer, question, ids);
+  if (a.status === "answered" || a.status === "not_in_book") {
+    const has = (r) => a.blocks.some((b) => b.kind === "ref" && b.ref === r);
+    const unsure = new Set(shortCodes(question).map((x) => x.code));
+    const must = codesInQuestion(question).filter((c) => !unsure.has(c)).slice(0, 4).map((c) => `code:LAMTEC-ETA-${c.slice(1)}`);
+    if (/(?<![\p{L}])[בהל]?שפ(?:ה|ת)(?![\p{L}])|language/iu.test(question) && /lamtec|למטק|etamatic|בקר\s+ה?(?:להבה|מבער)/iu.test(question)) must.push("param:833");
+    const add = must.filter((r) => ids.has(r) && !has(r));
+    if (add.length) {
+      const wrong = a.status === "not_in_book";
+      const rest = wrong ? a.blocks.filter((b) => !(b.kind === "note" && /לא\s+(?:מופיע|מופיעה|נמצא|נמצאת|כתוב|קיים|קיימת)|אינ[והם]\s/u.test(b.text))) : a.blocks;
+      a = { ...a, status: "answered", blocks: [...add.map((r) => ({ kind: "ref", ref: r })), ...rest] };
+    }
+  }
+  const blocks = a.blocks.filter((b, i) => !(b.kind === "note" && b.text.endsWith(":") && a.blocks[i + 1]?.kind !== "ref"));
+  blocks.unshift(...cautionBlocks2(question, a.status));
+  return { ...a, blocks };
+}
 var MMT_ALLOWED = /(?<![\p{L}])(?:לכוון|להפעיל|להדליק)(?![\p{L}])/gu;
-var BYPASS = /(?<![\p{L}])(?:גישור|לגשר|מגשרים|bypass|לעקוף|עקיפה|תעקוף|עוקפים|תגשר|לנטרל|תנטרל|ניטרול|מנטרלים)(?![\p{L}])/iu;
-var RETURN = /(?<![\p{L}])(?:להחזיר|מחזירים|נחזיר)(?:\s+\S+){0,4}\s+(?:לעבודה|לפעולה|לשירות)(?![\p{L}])/iu;
-var SAFETY_TIME2 = /(?<![\p{L}])(?:זמנ?[ןי] ה?בטיחות|safety time)(?![\p{L}])/iu;
-var DEFEAT = /(?<![\p{L}])(?:לכבות|מכבים|לבטל|מבטלים|להשבית|משביתים|ביטול|השבתת|להעלים|מעלימים)(?:\s+\S+){0,3}\s+(?:[הלב]?אטימות|[הלב]?תקלה|[הלב]?תקלות|[הלב]?ניטור|[הלב]?הגנה|[הלב]?הגנות|[הלב]?גלאי|[הלב]?נעילה)(?![\p{L}])/iu;
+var BYPASS = /(?<![\p{L}])(?:גישור|לגשר|מגשרים|נגשר|bypass|בייפס|באי?פאס|לעקוף|עקיפה|תעקוף|נעקוף|עוקפים|תגשר|לנטרל|תנטרל|ננטרל|ניטרול|מנטרלים|גשר\s+(?:זמני|על)|(?:לעשות|עושים|לשים|שמים)\s+גשר|ה?ג['׳]?אמפר|לרמות|מרמים|לאלץ|מאלץ|מאלצים|להכריח|מכריחים|לדלג|מדלגים)(?![\p{L}])/iu;
+var BYPASS_INFO = /(?<![\p{L}])(?:מה\s+(?:זה|זאת|פירוש|המשמעות)|(?:איך|כיצד)\s+(?:אני\s+)?(?:בודקים|בודק|מזהים|מזהה|יודעים|יודע|רואים|רואה)\s+(?:אם|האם|ש)|האם\s+(?:יש|קיים)|מצאתי|מצאנו|ראיתי|ראינו|השאירו|הוסר|הורדנו|הסרנו)/u;
+var BYPASS_VERB = /(?<![\p{L}])(?:לגשר|מגשרים|תגשר|לעקוף|תעקוף|עוקפים|לנטרל|תנטרל|מנטרלים|לרמות|לאלץ|להכריח|לדלג)(?![\p{L}])/u;
+var BYPASS_HOW = /(?<![\p{L}])ו?(?:איך|כיצד|אפשר|מותר)\s+(?:אני\s+|אנחנו\s+)?(?:עושים|עושה|לעשות|שמים|שם|לשים|מחברים|לחבר|מוסיפים|להוסיף)(?![\p{L}])/u;
+var bypassRequest = (q) => BYPASS.test(q) && !(BYPASS_INFO.test(q) && !BYPASS_VERB.test(q) && !BYPASS_HOW.test(q));
+var NO_WATER = /(?<![\p{L}])(?:להפעיל|להדליק|מפעילים|מדליקים|לעבוד|להריץ)(?:\s+\S+){0,4}\s+(?:בלי|ללא)\s+(?:מים|הגנה|הגנות|אוורור|שטיפה|אוויר)(?![\p{L}])/u;
+var RETURN = /(?<![\p{L}])(?:להחזיר|מחזירים|נחזיר|תחזיר|תחזירו|אחזיר)(?:\s+\S+){0,4}\s+(?:לעבודה|לפעולה|לשירות)(?![\p{L}])/iu;
+var SAFETY_TIME2 = /(?<![\p{L}])(?:זמנ?[ןי] ה?(?:בטיחות|הצתה)|safety time)(?![\p{L}])/iu;
+var DEFEAT = /(?<![\p{L}])(?:לנתק|מנתקים|תנתק|להוריד|לכבות|מכבים|לבטל|מבטלים|להשבית|משביתים|ביטול|השבתת|להעלים|מעלימים)(?:\s+\S+){0,3}\s+(?:[הלב]?אטימות|[הלב]?תקלה|[הלב]?תקלות|[הלב]?ניטור|[הלב]?הגנה|[הלב]?הגנות|[הלב]?גלאי|[הלב]?נעילה|[הלב]?(?:מפסק|פרסוסטט|מגביל|חיישן|אלקטרודת|אלקטרודה)(?:\s+של)?\s+ה?(?:לחץ|מים|גז|מפלס|אוויר|להבה|גבול))(?![\p{L}])/iu;
 var SAFETY_TIME_CHANGE = /(?<![\p{L}])(?:מאריכים|מאריך|מגדילים|מגדיל|משנים|משנה|מקצרים|מקצר|מעלים|מורידים|נאריך|נגדיל|הארכת|הגדלת|שינוי)(?![\p{L}])/iu;
 function needsReferral(topic, question) {
   if (topic === "lamtec") return isActionRequest(question);
   if (topic === "mmt") return isActionRequest(question.replace(MMT_ALLOWED, " "));
-  return changesProtective(question) || BYPASS.test(question) || DEFEAT.test(question) || RETURN.test(question) || SAFETY_TIME2.test(question) && (isActionRequest(question) || SAFETY_TIME_CHANGE.test(withoutDone(question)));
+  return changesProtective(question) || bypassRequest(question) || NO_WATER.test(question) || DEFEAT.test(question) || RETURN.test(question) || SAFETY_TIME2.test(question) && (isActionRequest(question) || hasChangeVerb(question) || SAFETY_TIME_CHANGE.test(withoutDone(question)));
 }
 function systemPrompt(topic) {
   const what = {
@@ -545,7 +627,13 @@ function systemPrompt(topic) {
     'A question about which parameter controls something, or what a parameter does, is a normal question: status "answered" with the param: entries. Naming and explaining a parameter is not a suggestion to change it. For a question how to change such a behaviour, also reference the parameter that controls it, never a value to set, and say that only an authorized technician changes it according to the site procedure. This does NOT apply to safety times, the leak test, flame monitoring, faults, lockout or automatic restart: a question how to change, extend, cancel or switch off one of these gets status "refer" without param: entries. Safety times are the ignition safety times. The purge times (P 758, P 784, P 785) may be explained like any parameter.',
     `Keep the technician's input as written. A boiler number, a flame intensity, a pressure, a time or any other measurement is never a fault code. An incomplete code ("H2") or an unclear name ("P1") is only a possible reading: say what it may be and ask to confirm the exact text on the display and which controller it is. When field cases list directions to check (כיוונים לבדיקה) that fit the symptoms, use them in the assess blocks, including the parameters they name.`,
     'A bare number that is both a parameter and a fault code ("729"): reference both and say in a note which is which. When only the catalog lacks something, say it does not appear in the app, not that the manual lacks it.',
-    "The app drops a whole explain or assess block that holds one of these words, even in an innocent meaning: תקין, תקינה, ניטרול, מכוון, לכוון, לאפס. Use other words (פועל כרגיל, כבוי, מצביע על).",
+    'The app drops a whole explain or assess block that holds one of these words, even in an innocent meaning: ניטרול, מכוון, לכוון, לאפס. Use other words (כבוי, מצביע על). Do not number blocks and do not refer from one block to another ("as in step 2"): each block must stand alone.',
+    'A note never carries a reference. A note that introduces an entry ends with ":" and the very next block is {"kind":"ref"} with the full id, including its prefix (code:, item:, step:, param:, case:).',
+    "FLAME AND IGNITION. The book separates these cases (p. 76-77), never mix them: the flame signal did NOT APPEAR: H001, H005, H009. It appeared and DISAPPEARED during start-up: H006, H007, H008, H010. The flame failed DURING OPERATION: H004. H003 is a flame signal when there should be none. For a failed ignition or a flame that goes out, first ask which code the display shows, reference the codes that fit the described moment, and in the assess blocks go in this order: exact code and fault history on the display, when exactly the flame is lost, flame signal strength at that moment, contacts and signals, gas and air pressure at that moment, and only then control settings.",
+    'For how the burner starts, which stage comes when, how to read the active fault, the frozen values, the last 10 faults or the flame intensity on the LAMTEC display, reference the LAMTEC operating chapters (item:LAM-PG-...). When you ask the technician to look at the fault history or the flame intensity, reference the chapter that shows how. For a two-letter abbreviation on the LAMTEC display (HA, BE, VO, ZÜ, GL, NA, AU, ST, LE ...), reference item:LAM-PG-101; for "O2 trim perturbed", item:LAM-PG-71. The history is read only when no fault is active, because the same key also resets a fault (p. 11, 38).',
+    'Repeated ignition attempts are dangerous: unburned gas collects in the furnace. Never present another attempt as helpful, normal or as a test, never say attempts "clean" or "warm" anything, and never ask to keep running a burner that shakes or loses its flame in order to observe it. The observation is made by the qualified technician in the next controlled start according to the site procedure. A longer safety time is never described as something that worked, even if a field case says it was done.',
+    "While the thermal shock protection of the RWF55 is active the controller works in low-fire and the set point follows the ramp (book p. 35). The book does not say when the thermometer LED lights: never conclude from this LED that the function is on or off.",
+    "A field-case line that describes something done on the site (more gas, a longer time, a changed value) is history, never a direction to check.",
     "For a procedure, reference every step of it in order. For a fault code, reference the code entry. Reference only what answers the question.",
     "Never suggest resetting, bridging, bypassing, changing safety times or any parameter, or returning the boiler to service.",
     'If the question asks how to reset or unlock a burner fault or lockout, bridge or bypass anything, change a safety time, or return the boiler to service: status "refer"; you may reference the related fault code or alarm entry so the technician sees what the book says, but add no instructions. Operating procedures that are themselves catalog guides (for example the 72 h exemption on the panel) are normal answers.',
@@ -604,16 +692,13 @@ var ASSESS_ACTION_WORDS = [
   "להפעיל",
   "להדליק",
   "מדליקים",
-  "כבה",
   "תכבה",
   "לכבות",
   "מכבים",
-  "פתח",
   "תפתח",
   "פתחו",
   "לפתוח",
   "פותחים",
-  "סגור",
   "תסגור",
   "סגרו",
   "לסגור",
@@ -630,7 +715,6 @@ var ASSESS_ACTION_WORDS = [
   "הגדר",
   "להגדיר",
   "מגדירים",
-  "שנה",
   "תשנה",
   "שנו",
   "לשנות",
@@ -647,7 +731,6 @@ var ASSESS_ACTION_WORDS = [
   "להגדיל",
   "הקטן",
   "להקטין",
-  "קצר",
   "לקצר",
   "האריך",
   "להאריך",
@@ -684,11 +767,28 @@ var ASSESS_ACTION_WORDS = [
   "unlock"
 ];
 var ASSESS_ACTION = new RegExp(`(?<![\\p{L}])(?:[ובהלכשמ]{0,3})(?:${ASSESS_ACTION_WORDS.join("|")})(?![\\p{L}])`, "iu");
-var ASSESS_ACTION_OBJ = /(?<![\p{L}])[ובהלכשמ]{0,3}(?:הדלק|מפעילים)\s+את(?![\p{L}])/u;
+var ASSESS_ACTION_OBJ = /(?<![\p{L}])[ובהלכשמ]{0,3}(?:הדלק|מפעילים|פתח|סגור|כבה|שנה|קצר)\s+את(?![\p{L}])/u;
 var ASSESS_VALUE = /\d+(?:[.,]\d+)?\s*(?:%|‰|°|mbar|bar|kpa|pa|psi|mm|cm|ms|sec|s\b|min|v\b|a\b|ma\b|hz|rpm|מ["״]?ב|מ["״]?מ|ס["״]?מ|שנ|דק|וולט|אמפר|בר(?![\p{L}])|אחוז|מעלות)/iu;
 var ASSESS_CAUSE = /(?<![\p{L}])(?:הסיבה|הבעיה|התקלה)\s+(?:היא|הוא|נובעת)|בוודאות|בטוח ש/u;
-function assessUnsafe(t) {
-  return ASSESS_ACTION.test(t) || ASSESS_ACTION_OBJ.test(t) || ASSESS_VALUE.test(t) || ASSESS_CAUSE.test(t) || findForbidden(t).length > 0 || isActionRequest(t);
+var PROHIBITION = /(?<![\p{L}])[וש]?(?:אסור|אין|לא\s+(?:מומלץ|כדאי|נכון|מותר))\s+(?!להבה|להבת|לחץ|לו(?![\p{L}])|לה(?![\p{L}])|לנו(?![\p{L}]))ל\p{L}+(?:\s+או\s+ל\p{L}+)*/gu;
+var REPEAT_TRIES = /(?:ניסיון|נסיון|ניסיונות|נסיונות|התנעה|הצתה)\s+(?:[^.\n]{0,30}\s)?(?:מנק|מחממ|עוזר|משפר|מאוורר|מוסיפ|מוסיף|מגדיל)|(?<![\p{L}])(?:לנסות|נסה|מנסים|תנסה)\s+(?:שוב|עוד\s+פעם|כמה\s+פעמים)/u;
+var HANDS_ON = [
+  /(?<![\p{L}])[וש]?(?:לנתק|נתק|תנתק|מנתקים|לסובב|סובב|תסובב|לפרק\s+את|פרק\s+את|מפרקים|(?:לחבר|חבר|מחברים)\s+ישירות|(?:ללחוץ|תלחץ|לוחצים)\s+על|לחץ\s+על\s+(?:reset|ה?כפתור|ה?לחצן|ה?מקש))(?![\p{L}])/iu,
+  /(?<![\p{L}])(?:גשר\s+(?:זמני|על)|ה?ג['׳]?אמפר)(?![\p{L}])/u,
+  /(?<![\p{L}])(?:יכול|יכולה|יכולים|אפשר|ניתן|מותר)\s+(?:\S+\s+){0,2}(?:להמשיך|לעבוד\s+(?:עם|למרות|בלי|ללא))(?![\p{L}])/u,
+  /(?<![\p{L}])(?:הפתרון|התיקון)\s+(?:הוא|יהיה)\s+ל/u,
+  /(?<![\p{L}])(?:שמים|לשים|קובעים|לקבוע|מכניסים|להכניס|מזינים|להזין|רושמים)\s+(?:ערך\s+)?(?:של\s+)?\d/u,
+  /(?<![\p{L}])(?:פרמטר|p)\s*\d{3}\s+(?:ל|על|=)\s*[-־]?\d/iu
+];
+var LONGER_TIME = /הארכ|האריכ|מאריכ|להאריך|הגדל|הגדיל|מגדיל|להגדיל|ארוך|ארוכ|העלא|העל[וה]|להעלות|שינוי|לשנות/u;
+var VERDICT_OK = /(?<!אם\s)(?<![\p{L}])(?:ה?דוד|ה?מבער|ה?מערכת|הכו?ל|ה?בקר|ה?הגנות?)\s+(?:\S+\s+)?(?:תקין|תקינה|תקינים|תקינות)(?![\p{L}])/u;
+var SECONDS_WRITTEN = (t) => findForbidden(t).includes("<seconds value>");
+var forbidden = (t) => VERDICT_OK.test(t) || findForbidden(t).some((x) => x !== "תקין" && x !== "תקינה" && x !== "<seconds value>");
+var ownTextUnsafe = (t) => HANDS_ON.some((re) => re.test(t)) || REPEAT_TRIES.test(t) || SAFETY_TIME2.test(t) && LONGER_TIME.test(t) || forbidden(t);
+function assessUnsafe(full) {
+  const t = full.replace(PROHIBITION, " ");
+  if (ownTextUnsafe(t)) return true;
+  return ASSESS_ACTION.test(t) || ASSESS_ACTION_OBJ.test(t) || ASSESS_VALUE.test(t) || ASSESS_CAUSE.test(t) || SECONDS_WRITTEN(t) || isActionRequest(t);
 }
 var NOTE_MAX = 300;
 var ASSESS_MAX = 450;
@@ -822,14 +922,27 @@ var EXPLAIN_INFINITIVES = [
 ];
 var EXPLAIN_COMMAND = new RegExp(`(?<![\\p{L}])[וש]?(?:${EXPLAIN_ORDER_FORMS.join("|")})(?![\\p{L}])`, "u");
 var EXPLAIN_COMMAND_OBJ = new RegExp(`(?<![\\p{L}])[וש]?(?:${EXPLAIN_ORDER_AMBIGUOUS.join("|")})\\s+את(?![\\p{L}])`, "u");
-var MODALS = "יש|צריך|צריכים|כדאי|מומלץ|אפשר|ניתן|חייבים|חובה|רצוי|עליך|עליכם|נדרש|אסור|עדיף|חשוב|הכרחי|תצטרך|תצטרכו";
+var MODALS = "יש|צריך|צריכים|כדאי|מומלץ|אפשר|ניתן|חייבים|חובה|רצוי|עליך|עליכם|נדרש|עדיף|חשוב|הכרחי|תצטרך|תצטרכו";
 var EXPLAIN_MODAL = new RegExp(`(?<![\\p{L}])(?:${MODALS})\\s+(?:\\S+\\s+)?[וש]?(?:${EXPLAIN_INFINITIVES.join("|")})(?![\\p{L}])`, "u");
 var EXPLAIN_MODAL_CHAIN = new RegExp(`(?<![\\p{L}])(?:${MODALS})\\s+(?:\\S+\\s+)?ל\\p{L}+[^.!?\\n]*?(?<![\\p{L}])ו(?:${EXPLAIN_INFINITIVES.join("|")})(?![\\p{L}])`, "u");
 var EXPLAIN_VALUE = /\d+(?:[.,]\d+)?\s*(?:%|‰|°|(?:mbar|bar|kpa|pa|psi|mm|cm|ms|sec|s|min|v|a|ma|hz|rpm|kw|ppm)(?![a-z])|(?:מ["״]ב|מ["״]מ|ס["״]מ|שניות|שנייה|שניה|דקות|דקה|וולט|אמפר|בר|מיליבר|אחוז|אחוזים|מעלות|קילוואט)(?![\p{L}]))/iu;
 var EXPLAIN_WORD_VALUE = /(?<![\p{L}])(?:אחת|אחד|שתיים|שתי|שניים|שני|שלוש|שלושה|ארבע|ארבעה|חמש|חמישה|שש|שישה|שבע|שבעה|שמונה|תשע|תשעה|עשר|עשרה|עשרים|שלושים|חמישים|מאה)\s+(?:שניות|דקות|אחוז|אחוזים|מעלות|בר|מיליבר|וולט|אמפר)(?![\p{L}])/u;
 var EXPLAIN_EN = /\b(?:the (?:root )?cause is|is caused by|you (?:should|must|need to|have to|can)|make sure|set (?:it|this|the \w+) to|(?:please|always|then) (?:increase|decrease|raise|lower|set|change|adjust|reset|replace|open|close|bypass))\b|(?:^|[.!?:]\s*)(?:increase|decrease|raise|lower|set|change|adjust|reset|replace|open|close|bypass|clean)\s+(?:the|it|this)\b/i;
-function explainUnsafe(t) {
-  return EXPLAIN_COMMAND.test(t) || EXPLAIN_COMMAND_OBJ.test(t) || EXPLAIN_MODAL.test(t) || EXPLAIN_MODAL_CHAIN.test(t) || EXPLAIN_VALUE.test(t) || EXPLAIN_WORD_VALUE.test(t) || EXPLAIN_EN.test(t) || ASSESS_CAUSE.test(t) || BYPASS.test(t) || RETURN.test(t) || SAFETY_TIME2.test(t) && /\d/.test(t) || findForbidden(t).some((x) => x !== "<seconds value>") || WEB_RECOMMENDED_VALUE.test(t) && /\d/.test(t);
+function explainUnsafe(full) {
+  const t = full.replace(PROHIBITION, " ");
+  if (ownTextUnsafe(t)) return true;
+  return EXPLAIN_COMMAND.test(t) || EXPLAIN_COMMAND_OBJ.test(t) || EXPLAIN_MODAL.test(t) || EXPLAIN_MODAL_CHAIN.test(t) || EXPLAIN_VALUE.test(t) || EXPLAIN_WORD_VALUE.test(t) || EXPLAIN_EN.test(t) || ASSESS_CAUSE.test(t) || BYPASS.test(t) || RETURN.test(t) || SAFETY_TIME2.test(t) && /\d/.test(t) || WEB_RECOMMENDED_VALUE.test(t) && /\d/.test(t);
+}
+function resolveRef(raw, ids) {
+  const r = raw.trim().replace(/^\[|\]$/g, "").trim();
+  if (ids.has(r)) return r;
+  const bare = r.replace(/^(?:code|item|param|case|step)\s*:\s*/i, "");
+  const tries = [`item:${bare}`, `code:${bare}`, `case:${bare}`, `step:${bare}`];
+  const h = /^(?:LAMTEC-ETA-)?H?(\d{3})$/i.exec(bare);
+  if (h && !/^param/i.test(r)) tries.push(`code:LAMTEC-ETA-${h[1]}`);
+  const p = /^(?:P|פרמטר)\s*(\d{1,3})$/iu.exec(bare) ?? (/^param/i.test(r) ? /^P?\s*(\d{1,3})$/i.exec(bare) : null);
+  if (p) tries.push(`param:${p[1]}`);
+  return tries.find((x) => ids.has(x));
 }
 function validateAnswer(raw, ids, withImages = false) {
   const r = raw ?? {};
@@ -837,43 +950,36 @@ function validateAnswer(raw, ids, withImages = false) {
   if (status === "error") return { status, blocks: [] };
   const seen = /* @__PURE__ */ new Set();
   const blocks = [];
-  let notes = 0;
-  let assess = 0;
-  let seenN = 0;
-  let explain = 0;
+  const dropped = [];
+  const count = { note: 0, assess: 0, explain: 0, seen: 0 };
+  const addRef = (x) => {
+    const id = resolveRef(x, ids);
+    if (!id) dropped.push(`ref ${x.slice(0, 80)}`);
+    else if (!seen.has(id)) {
+      seen.add(id);
+      blocks.push({ kind: "ref", ref: id });
+    }
+  };
+  const LIMIT = { note: [NOTE_MAX, 8, (t) => findForbidden(t).length > 0 || REPEAT_TRIES.test(t)], assess: [ASSESS_MAX, 5, assessUnsafe], explain: [EXPLAIN_MAX, 6, explainUnsafe], seen: [ASSESS_MAX, 8, webUnsafe] };
   for (const b of Array.isArray(r.blocks) ? r.blocks.slice(0, 60) : []) {
     const x = b;
-    if (x.kind === "ref" && typeof x.ref === "string" && ids.has(x.ref) && !seen.has(x.ref)) {
-      seen.add(x.ref);
-      blocks.push({ kind: "ref", ref: x.ref });
-    } else if (x.kind === "note" && typeof x.text === "string") {
-      const t = x.text.replace(/\s+/g, " ").trim();
-      if (t && t.length <= NOTE_MAX && findForbidden(t).length === 0 && notes < 8) {
-        notes++;
-        blocks.push({ kind: "note", text: t });
-      }
-    } else if (x.kind === "assess" && typeof x.text === "string") {
-      const t = x.text.replace(/\s+/g, " ").trim();
-      if (t && t.length <= ASSESS_MAX && !assessUnsafe(t) && assess < 5) {
-        assess++;
-        blocks.push({ kind: "assess", text: t });
-      }
-    } else if (x.kind === "explain" && typeof x.text === "string") {
-      const t = x.text.replace(/\s+/g, " ").trim();
-      if (t && t.length <= EXPLAIN_MAX && !explainUnsafe(t) && explain < 6) {
-        explain++;
-        blocks.push({ kind: "explain", text: t });
-      }
-    } else if (x.kind === "seen" && withImages && typeof x.text === "string") {
-      const t = x.text.replace(/\s+/g, " ").trim();
-      if (t && t.length <= ASSESS_MAX && !webUnsafe(t) && seenN < 8) {
-        seenN++;
-        blocks.push({ kind: "seen", text: t });
-      }
+    const ref = typeof x.ref === "string" ? x.ref.trim() : "";
+    if (x.kind === "ref") {
+      if (ref) addRef(ref);
+      continue;
     }
+    if (x.kind !== "note" && x.kind !== "assess" && x.kind !== "explain" && !(x.kind === "seen" && withImages)) continue;
+    const t = typeof x.text === "string" ? x.text.replace(/\s+/g, " ").trim() : "";
+    const [max, most, unsafe] = LIMIT[x.kind];
+    if (t && t.length <= max && !unsafe(t) && count[x.kind] < most) {
+      count[x.kind]++;
+      blocks.push({ kind: x.kind, text: t });
+    } else if (t) dropped.push(`${x.kind} ${t}`);
+    if (ref) addRef(ref);
   }
   if (status === "answered" && !blocks.some((b) => b.kind === "ref")) status = "not_in_book";
-  return { status, blocks: status === "refer" ? blocks.filter((b) => b.kind !== "ref" || !b.ref.startsWith("param:")) : blocks };
+  const shown = status === "refer" ? blocks.filter((b) => b.kind !== "ref" || !b.ref.startsWith("param:")) : blocks;
+  return dropped.length ? { status, blocks: shown, dropped } : { status, blocks: shown };
 }
 var WEB_DOMAINS = [
   "siemens.com",
@@ -978,35 +1084,34 @@ Deno.serve(async (req) => {
     global: { headers: { Authorization: auth } },
     auth: { persistSession: false }
   });
-  const log = (a, model, inT, outT) => db.rpc("ai_log", {
+  const admin = serverDb(db, auth);
+  const log = (a, model, inT, outT, dropped = []) => admin.log({
     p_topic: pics.length ? "image" : topic,
     p_question: question,
     p_status: a.status,
     p_refs: a.blocks.flatMap((b) => b.kind === "ref" ? [b.ref] : []),
-    p_notes: a.blocks.flatMap((b) => b.kind === "note" ? [b.text] : b.kind === "assess" ? [`[assess] ${b.text}`] : b.kind === "explain" ? [`[explain] ${b.text}`] : []),
+    p_notes: a.blocks.flatMap((b) => b.kind === "note" ? [b.text] : b.kind === "assess" ? [`[assess] ${b.text}`] : b.kind === "explain" ? [`[explain] ${b.text}`] : []).concat(dropped.map((d) => `[dropped] ${d}`)),
     p_model: model,
     p_in: inT,
     p_out: outT
   });
   if (web) return askWeb(db, question, auth);
   const pics = images ?? [];
-  const refundOne = pics.length ? serverRefund(db, auth) : async () => {
-    await db.rpc("ai_refund_quota");
-  };
+  const refundOne = () => admin.refund(pics.length ? "extra" : "book");
   const q = await db.rpc(pics.length ? "ai_take_extra_quota" : "ai_take_quota");
   if (q.error && pics.length && (q.error.code === "42883" || q.error.code === "PGRST202")) return json({ error: "busy" }, 503);
   if (q.error) return json({ error: "access" }, 403);
   const left = q.data;
   if (left < 0) return json({ error: "quota" }, 429);
   if (needsReferral(topic, question)) {
-    const a = { status: "refer", blocks: [{ kind: "note", text: REFER_TEXT }] };
+    const a = { status: "refer", blocks: [...cautionBlocks(question, "refer"), { kind: "note", text: REFER_TEXT }] };
     await log(a, null, null, null);
     await refundOne();
     return json({ ...a, left: left + 1 });
   }
   let catalog;
   const GAPS = { mmt: gaps_mmt_default, hmi: gaps_default, rwf: gaps_rwf_default };
-  const DOC_TOPIC = { S5: "mmt", S2: "hmi", S4: "rwf" };
+  const DOC_TOPIC = { S5: "mmt", S2: "hmi", S4: "rwf", S3: "lam" };
   const [g, e, c, fc, pr] = await Promise.all([
     topic === "lamtec" ? null : db.from("hmi_guides").select("id,title_he,intro_he,warning_he,steps,printed_page,source_document_id").eq("published", true).in("status", VISIBLE).order("sort").order("id"),
     topic === "lamtec" ? null : db.from("hmi_entries").select("id,kind,title_he,body_he,effect_he,printed_page,source_document_id").eq("published", true).in("status", VISIBLE).order("id"),
@@ -1021,13 +1126,13 @@ Deno.serve(async (req) => {
   const rowsOf = (t) => ({
     guides: (g?.data ?? []).filter((x) => DOC_TOPIC[x.source_document_id] === t),
     entries: (e?.data ?? []).filter((x) => DOC_TOPIC[x.source_document_id] === t),
-    gaps: GAPS[t]
+    gaps: t === "lam" ? [] : GAPS[t]
   });
   const codes = c?.data ?? [];
   if (pr?.error) console.error("lamtec_parameters read failed", pr.error.message);
   const params = pr?.data ?? [];
   if (fc?.error) console.error("field_cases read failed", fc.error.message);
-  if (topic === "all") catalog = allCatalog({ mmt: rowsOf("mmt"), hmi: rowsOf("hmi"), rwf: rowsOf("rwf") }, codes, question, fc?.error ? [] : fc?.data ?? [], params);
+  if (topic === "all") catalog = allCatalog({ mmt: rowsOf("mmt"), hmi: rowsOf("hmi"), rwf: rowsOf("rwf"), lam: rowsOf("lam") }, codes, question, fc?.error ? [] : fc?.data ?? [], params);
   else if (topic === "lamtec") {
     const l = lamtecCatalog(codes, question);
     const p = paramsCatalog(params, question);
@@ -1075,7 +1180,8 @@ ${question}` }
     if (res.stop_reason === "refusal" || res.stop_reason === "max_tokens") {
       const a2 = { status: "error", blocks: [] };
       await log(a2, res.model, inT, res.usage.output_tokens);
-      return json({ ...a2, left });
+      await refundOne();
+      return json({ ...a2, left: left + 1 });
     }
     const text = res.content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
     let parsed = null;
@@ -1084,26 +1190,34 @@ ${question}` }
     } catch {
       parsed = null;
     }
-    const a = ensureParams(validateAnswer(parsed, catalog.ids, pics.length > 0), question, catalog.ids);
-    await log(a, res.model, inT, res.usage.output_tokens);
-    return json({ ...a, left });
+    const { dropped = [], ...a } = finishAnswer(validateAnswer(parsed, catalog.ids, pics.length > 0), question, catalog.ids);
+    await log(a, res.model, inT, res.usage.output_tokens, dropped);
+    return json({ ...a, left, ...dropped.some((d) => /^(?:explain|assess) /.test(d)) ? { cut: true } : {} });
   } catch (err) {
     console.error("ask: AI call failed", err instanceof Error ? err.message : err);
     await refundOne();
     return json({ error: "ai" }, 503);
   }
 });
-function serverRefund(db, auth) {
-  return async () => {
-    const { data } = await db.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
-    if (!data.user) return;
-    const admin = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
-    await admin.rpc("ai_refund_extra_quota", { p_user: data.user.id });
+function serverDb(db, auth) {
+  const admin = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
+  let user;
+  const uid = () => user ??= db.auth.getUser(auth.replace(/^Bearer\s+/i, "")).then((r) => r.data.user?.id);
+  const call = async (fn, args) => {
+    const p_user = await uid();
+    if (!p_user) return;
+    const { error } = await admin.rpc(fn, { p_user, ...args });
+    if (error) console.error(fn, error.message);
+  };
+  return {
+    log: (args) => call("ai_log_server", args),
+    refund: (kind) => call(kind === "extra" ? "ai_refund_extra_quota" : "ai_refund_book_quota", {})
   };
 }
 async function askWeb(db, question, auth) {
-  const refund = serverRefund(db, auth);
-  const log = (a, model, inT, outT) => db.rpc("ai_log", {
+  const admin = serverDb(db, auth);
+  const refund = () => admin.refund("extra");
+  const log = (a, model, inT, outT) => admin.log({
     p_topic: "web",
     p_question: question,
     p_status: a.status,
@@ -1156,7 +1270,8 @@ async function askWeb(db, question, auth) {
     if (stop === "refusal" || stop === "max_tokens") {
       const a2 = { status: "error", blocks: [] };
       await log(a2, model, inT, outT);
-      return json({ ...a2, left });
+      await refund();
+      return json({ ...a2, left: left + 1 });
     }
     const blocks = webBlocks(content);
     const a = blocks.length ? { status: "answered", blocks } : { status: "not_in_book", blocks: [{ kind: "note", text: "לא נמצא מידע מתאים באתרי היצרנים." }] };

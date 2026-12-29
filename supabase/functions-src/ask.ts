@@ -9,7 +9,7 @@ import mmtGaps from '../../src/hmi/gaps-mmt.json';
 import hmiGaps from '../../src/hmi/gaps.json';
 import rwfGaps from '../../src/hmi/gaps-rwf.json';
 import {
-  ensureParams, ANSWER_SCHEMA, MODEL, QUESTION_MAX, REFER_TEXT, allCatalog, bookCatalog, lamtecCatalog, needsReferral, systemPrompt, validateAnswer,
+  finishAnswer, ANSWER_SCHEMA, MODEL, QUESTION_MAX, REFER_TEXT, allCatalog, bookCatalog, lamtecCatalog, needsReferral, systemPrompt, validateAnswer,
   type AskAnswer, type AskTopic, type Catalog, type CodeRow, type CaseRow, type ParamCatalogRow, paramsCatalog, readingHints, type AskImageIn, checkImages, IMAGES_PROMPT, WEB_DOMAINS, WEB_MAX_SEARCHES, webBlocks, webSystemPrompt, type BookEntryRow, type BookGuideRow,
 } from '../../src/ai/core';
 
@@ -44,16 +44,17 @@ Deno.serve(async (req) => {
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
     global: { headers: { Authorization: auth } }, auth: { persistSession: false },
   });
-  const log = (a: AskAnswer, model: string | null, inT: number | null, outT: number | null) => db.rpc('ai_log', {
+  const admin = serverDb(db, auth);
+  const log = (a: AskAnswer, model: string | null, inT: number | null, outT: number | null, dropped: string[] = []) => admin.log({
     p_topic: pics.length ? 'image' : topic, p_question: question, p_status: a.status,
-    p_refs: a.blocks.flatMap((b) => (b.kind === 'ref' ? [b.ref] : [])), p_notes: a.blocks.flatMap((b) => (b.kind === 'note' ? [b.text] : b.kind === 'assess' ? [`[assess] ${b.text}`] : b.kind === 'explain' ? [`[explain] ${b.text}`] : [])),
+    p_refs: a.blocks.flatMap((b) => (b.kind === 'ref' ? [b.ref] : [])), p_notes: a.blocks.flatMap((b) => (b.kind === 'note' ? [b.text] : b.kind === 'assess' ? [`[assess] ${b.text}`] : b.kind === 'explain' ? [`[explain] ${b.text}`] : [])).concat(dropped.map((d) => `[dropped] ${d}`)),
     p_model: model, p_in: inT, p_out: outT,
   });
 
   if (web) return askWeb(db, question, auth);
   const pics = images ?? [];
   // Questions with pictures cost more: they use the extra quota (photos are never stored, not even in the log).
-  const refundOne = pics.length ? serverRefund(db, auth) : async () => { await db.rpc('ai_refund_quota'); };
+  const refundOne = () => admin.refund(pics.length ? 'extra' : 'book');
 
   // Quota first: it also checks the user's access (blocked customer, other device, no site).
   const q = await db.rpc(pics.length ? 'ai_take_extra_quota' : 'ai_take_quota');
@@ -64,7 +65,7 @@ Deno.serve(async (req) => {
 
   // Safety pre-check: reset, bypass, safety time, return to service ... never reach the AI.
   if (needsReferral(topic, question)) {
-    const a: AskAnswer = { status: 'refer', blocks: [{ kind: 'note', text: REFER_TEXT }] };
+    const a: AskAnswer = { status: 'refer', blocks: [...cautionBlocks(question, 'refer'), { kind: 'note', text: REFER_TEXT }] };
     await log(a, null, null, null); await refundOne();
     return json({ ...a, left: left + 1 });
   }
@@ -72,7 +73,7 @@ Deno.serve(async (req) => {
   // Verified content only, read with the user's sign-in.
   let catalog: Catalog;
   const GAPS = { mmt: mmtGaps, hmi: hmiGaps, rwf: rwfGaps } as Record<'mmt' | 'hmi' | 'rwf', string[]>;
-  const DOC_TOPIC: Record<string, 'mmt' | 'hmi' | 'rwf'> = { S5: 'mmt', S2: 'hmi', S4: 'rwf' };
+  const DOC_TOPIC: Record<string, 'mmt' | 'hmi' | 'rwf' | 'lam'> = { S5: 'mmt', S2: 'hmi', S4: 'rwf', S3: 'lam' };
   const [g, e, c, fc, pr] = await Promise.all([
     topic === 'lamtec' ? null : db.from('hmi_guides').select('id,title_he,intro_he,warning_he,steps,printed_page,source_document_id').eq('published', true).in('status', VISIBLE).order('sort').order('id'),
     topic === 'lamtec' ? null : db.from('hmi_entries').select('id,kind,title_he,body_he,effect_he,printed_page,source_document_id').eq('published', true).in('status', VISIBLE).order('id'),
@@ -81,16 +82,16 @@ Deno.serve(async (req) => {
     topic === 'all' || topic === 'lamtec' ? db.from('lamtec_parameters').select('param_no,title_he,text_he,printed_page').eq('published', true).in('status', VISIBLE).order('param_no') : null,
   ]);
   if (g?.error || e?.error || c?.error) { await refundOne(); return json({ error: 'content' }, 502); }
-  const rowsOf = (t: 'mmt' | 'hmi' | 'rwf') => ({
+  const rowsOf = (t: 'mmt' | 'hmi' | 'rwf' | 'lam') => ({
     guides: ((g?.data ?? []) as (BookGuideRow & { source_document_id: string })[]).filter((x) => DOC_TOPIC[x.source_document_id] === t),
     entries: ((e?.data ?? []) as (BookEntryRow & { source_document_id: string })[]).filter((x) => DOC_TOPIC[x.source_document_id] === t),
-    gaps: GAPS[t],
+    gaps: t === 'lam' ? [] : GAPS[t],
   });
   const codes = (c?.data ?? []) as unknown as CodeRow[];
   if (pr?.error) console.error('lamtec_parameters read failed', pr.error.message);
   const params = (pr?.data ?? []) as unknown as ParamCatalogRow[];
   if (fc?.error) console.error('field_cases read failed', fc.error.message);
-  if (topic === 'all') catalog = allCatalog({ mmt: rowsOf('mmt'), hmi: rowsOf('hmi'), rwf: rowsOf('rwf') }, codes, question, fc?.error ? [] : (fc?.data ?? []) as unknown as CaseRow[], params);
+  if (topic === 'all') catalog = allCatalog({ mmt: rowsOf('mmt'), hmi: rowsOf('hmi'), rwf: rowsOf('rwf'), lam: rowsOf('lam') }, codes, question, fc?.error ? [] : (fc?.data ?? []) as unknown as CaseRow[], params);
   else if (topic === 'lamtec') {
     const l = lamtecCatalog(codes, question); const p = paramsCatalog(params, question);
     catalog = { text: `${l.text}\n\n${p.text}`, ids: new Set([...l.ids, ...p.ids]), detail: [l.detail, p.detail, readingHints(question)].filter(Boolean).join('\n\n') };
@@ -123,15 +124,16 @@ Deno.serve(async (req) => {
     const inT = res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + (res.usage.cache_creation_input_tokens ?? 0);
     if (res.stop_reason === 'refusal' || res.stop_reason === 'max_tokens') {
       const a: AskAnswer = { status: 'error', blocks: [] };
-      await log(a, res.model, inT, res.usage.output_tokens);
-      return json({ ...a, left });
+      await log(a, res.model, inT, res.usage.output_tokens); await refundOne();   // no answer = no question counted
+      return json({ ...a, left: left + 1 });
     }
     const text = res.content.filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
     let parsed: unknown = null;
     try { parsed = JSON.parse(text); } catch { parsed = null; }
-    const a = ensureParams(validateAnswer(parsed, catalog.ids, pics.length > 0), question, catalog.ids);
-    await log(a, res.model, inT, res.usage.output_tokens);
-    return json({ ...a, left });
+    const { dropped = [], ...a } = finishAnswer(validateAnswer(parsed, catalog.ids, pics.length > 0), question, catalog.ids);
+    // What the checks took out is kept in the owner's log, and the technician is told that something was.
+    await log(a, res.model, inT, res.usage.output_tokens, dropped);
+    return json({ ...a, left, ...(dropped.some((d) => /^(?:explain|assess) /.test(d)) ? { cut: true } : {}) });
   } catch (err) {
     console.error('ask: AI call failed', err instanceof Error ? err.message : err);
     await refundOne();
@@ -142,21 +144,30 @@ Deno.serve(async (req) => {
 type Db = ReturnType<typeof createClient>;
 type WebRes = { stop_reason: string; content: unknown[]; usage: { input_tokens: number; output_tokens: number; server_tool_use?: { web_search_requests?: number } }; model: string };
 
-/** Stage 3 (Meni, 10.12.2026): search the manufacturer sites only. Own daily quota (searches cost more). Only sentences
- *  that cite a page on an allowed site, and pass the safety filter, reach the technician, each with its links. */
-/** Extra quota is given back only from the server (service role): users cannot give themselves paid questions back. */
-function serverRefund(db: Db, auth: string) {
-  return async () => {
-    const { data } = await db.auth.getUser(auth.replace(/^Bearer\s+/i, ''));
-    if (!data.user) return;
-    const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
-    await admin.rpc('ai_refund_extra_quota', { p_user: data.user.id });
+/** The question log and giving a question back are written only by the server (service role): a signed-in user could
+ *  otherwise give themselves unlimited questions or fill the log (code review 29.12.2026). */
+function serverDb(db: Db, auth: string) {
+  const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+  let user: Promise<string | undefined> | undefined;
+  const uid = () => (user ??= db.auth.getUser(auth.replace(/^Bearer\s+/i, '')).then((r) => r.data.user?.id));
+  const call = async (fn: string, args: Record<string, unknown>) => {
+    const p_user = await uid();
+    if (!p_user) return;
+    const { error } = await admin.rpc(fn as never, { p_user, ...args } as never);
+    if (error) console.error(fn, error.message);
+  };
+  return {
+    log: (args: Record<string, unknown>) => call('ai_log_server', args),
+    refund: (kind: 'book' | 'extra') => call(kind === 'extra' ? 'ai_refund_extra_quota' : 'ai_refund_book_quota', {}),
   };
 }
 
+/** Stage 3 (Meni, 10.12.2026): search the manufacturer sites only. Own daily quota (searches cost more). Only sentences
+ *  that cite a page on an allowed site, and pass the safety filter, reach the technician, each with its links. */
 async function askWeb(db: Db, question: string, auth: string): Promise<Response> {
-  const refund = serverRefund(db, auth);
-  const log = (a: AskAnswer, model: string | null, inT: number | null, outT: number | null) => db.rpc('ai_log', {
+  const admin = serverDb(db, auth);
+  const refund = () => admin.refund('extra');
+  const log = (a: AskAnswer, model: string | null, inT: number | null, outT: number | null) => admin.log({
     p_topic: 'web', p_question: question, p_status: a.status, p_refs: [],
     p_notes: a.blocks.flatMap((b) => (b.kind === 'web' ? [`[web] ${b.text} | ${b.sources.map((x) => x.url).join(' ')}`] : b.kind === 'note' ? [b.text] : [])),
     p_model: model, p_in: inT, p_out: outT,
@@ -194,8 +205,8 @@ async function askWeb(db: Db, question: string, auth: string): Promise<Response>
     }
     if (stop === 'refusal' || stop === 'max_tokens') {
       const a: AskAnswer = { status: 'error', blocks: [] };
-      await log(a, model, inT, outT);
-      return json({ ...a, left });
+      await log(a, model, inT, outT); await refund();
+      return json({ ...a, left: left + 1 });
     }
     // A paused turn that did not finish still has whole cited paragraphs; the unfinished tail has no citation.
     const blocks = webBlocks(content);

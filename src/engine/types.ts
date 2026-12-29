@@ -176,6 +176,8 @@ export interface Decision {
   logicVersion: string;
   contentVersion: string;
   rawInput: string;
+  /** R1 only: what the book says about the code named in the same text, shown under the referral. */
+  behind?: Decision;
   /** Engine message for the user, in Hebrew. */
   messageHe: string;
   readingSuggestion?: string;

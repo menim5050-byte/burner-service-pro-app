@@ -2,12 +2,12 @@
 // pointing at items that are already verified. Every pointed item is rendered HERE from the app's own verified copy
 // (text, book picture, page). Only short connecting notes come from the AI, shown apart and labelled.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { REFER_TEXT, type AskAnswer, type AskBlock, type AskMode } from '../ai/core';
+import { CAUTIONS, FLAME_CAUTION, REFER_TEXT, cautionsFor, type AskAnswer, type AskBlock, type AskMode } from '../ai/core';
 import type { CatalogSnapshot } from '../engine/types';
-import { HMI_BOOK, MMT_BOOK, RWF_BOOK, SHOW_WITH, type BookConfig } from '../hmi/screens';
+import { HMI_BOOK, LAM_BOOK, MMT_BOOK, RWF_BOOK, SHOW_WITH, type BookConfig } from '../hmi/screens';
 import type { HmiCatalog, HmiImage } from '../hmi/types';
 import { Accordion, Btn, Card, Choice, Ltr, SourceChip, Tag, TopBar } from '../ui/parts';
-import { BidiText, Book, BookImage, Detail } from './Hmi';
+import { BidiText, Book, BookImage, Detail, GuideIntro } from './Hmi';
 import { ParamCard } from './Params';
 import { BookChecks } from './Result';
 import { CaseBody, codeLabels, isolateLatin } from './FieldCases';
@@ -17,14 +17,14 @@ type Loader = (from: number, to: number) => Promise<HmiImage[]>;
 
 /** Questions a technician might ask, one from each book. */
 const EXAMPLES = ['איך רואים את פעילות המבער?', 'איזה פרמטר קובע את קצב עליית המבער?', 'איך מכיילים את מד המפלס?', 'מופיע H009 בצג', 'איך עוברים להפעלה ידנית בבקר העומס?', 'איך עושים איפוס 72 שעות?'];
-type BookTopic = 'mmt' | 'hmi' | 'rwf';
-const BOOKS: Record<BookTopic, BookConfig> = { mmt: MMT_BOOK, hmi: HMI_BOOK, rwf: RWF_BOOK };
+type BookTopic = 'mmt' | 'hmi' | 'rwf' | 'lam';
+const BOOKS: Record<BookTopic, BookConfig> = { mmt: MMT_BOOK, hmi: HMI_BOOK, rwf: RWF_BOOK, lam: LAM_BOOK };
 export type AskBooks = Record<BookTopic, HmiCatalog>;
 /** The book module that holds a step or item id. */
 function bookOf(books: AskBooks, ref: string): BookTopic | null {
   const [kind, ...rest] = ref.split(':');
   const id = kind === 'step' ? rest.slice(0, -1).join(':') : rest.join(':');
-  for (const t of ['hmi', 'rwf', 'mmt'] as const) {
+  for (const t of ['hmi', 'rwf', 'mmt', 'lam'] as const) {
     if (kind === 'step' ? books[t].guides?.some((g) => g.id === id) : books[t].items.some((i) => i.id === id)) return t;
   }
   return null;
@@ -39,6 +39,7 @@ const STATUS: Record<AskAnswer['status'], { label: string; tone: 'ok' | 'mute' |
 };
 
 const ERRORS: Record<string, string> = {
+  slow: 'התשובה לא הגיעה בזמן. ייתכן שהקליטה חלשה. נסה שוב, וכל המדריכים והקודים זמינים כרגיל.',
   offline: 'העוזר צריך קליטה. כל המדריכים והקודים זמינים גם בלי קליטה, מהמסכים הרגילים.',
   quota: 'הגעת למספר השאלות היומי. אפשר לשאול שוב מחר, וכל המדריכים והקודים זמינים כרגיל.',
   access: 'אין הרשאה לעוזר מהכניסה הזו. נסה לצאת ולהיכנס שוב.',
@@ -46,16 +47,27 @@ const ERRORS: Record<string, string> = {
   failed: 'משהו השתבש. נסה שוב.',
 };
 
-export function Ask({ ask, catalog, books, loadImages, onBack, onCode, onHome, initialQuestion = '', onSaveCase }: {
+type WebState = { s: 'idle' } | { s: 'busy' } | { s: 'error'; msg: string } | { s: 'ok'; a: AskAnswer };
+/** Question, answer and photos. Kept by the app and not by this screen, so opening a code card or the home screen and
+ *  coming back does not lose a paid answer, also one that arrives in the meantime. `n` = number of the question. */
+export interface AskState {
+  q: string; asked: string; fromSearch: boolean; n: number; pics: AskImage[]; web: WebState;
+  st: { s: 'idle' } | { s: 'busy' } | { s: 'error'; msg: string } | { s: 'ok'; a: AskAnswer; q: string; pics: number };
+}
+export const freshAsk = (q = '', n = 0): AskState => ({ q, asked: '', fromSearch: !!q, n, pics: [], web: { s: 'idle' }, st: { s: 'idle' } });
+
+export function Ask({ ask, catalog, books, loadImages, onBack, onCode, onHome, state, setState, onSaveCase }: {
   ask: (topic: AskMode, question: string, images?: AskImage[]) => Promise<AskAnswer>;
-  catalog: CatalogSnapshot; books: AskBooks; loadImages?: Loader | undefined; onBack: () => void; onCode: (code: string) => void; onHome: () => void; initialQuestion?: string;
+  catalog: CatalogSnapshot; books: AskBooks; loadImages?: Loader | undefined; onBack: () => void; onCode: (code: string) => void; onHome: () => void;
+  state: AskState; setState: (f: (s: AskState) => AskState) => void;
   /** Owner only: opens a new field case with the question as its text. The assistant itself saves nothing. */
   onSaveCase?: ((text: string) => void) | undefined;
 }) {
-  const [q, setQ] = useState(initialQuestion);
-  const [st, setSt] = useState<{ s: 'idle' } | { s: 'busy' } | { s: 'error'; msg: string } | { s: 'ok'; a: AskAnswer; q: string; n: number }>({ s: 'idle' });
+  const { q, st, web, pics } = state;
+  const patch = (p: Partial<AskState>) => setState((x) => ({ ...x, ...p }));
+  const setQ = (v: string) => patch({ q: v });
   // Stage 4: photos / video stills, shrunk on the phone before sending; never stored.
-  const [pics, setPics] = useState<AskImage[]>([]);
+  const setPics = (v: AskImage[]) => patch({ pics: v });
   const [picMsg, setPicMsg] = useState<string>('');
   const fileRef = useRef<HTMLInputElement>(null);
   const addFiles = async (files: FileList | null) => {
@@ -74,15 +86,14 @@ export function Ask({ ask, catalog, books, loadImages, onBack, onCode, onHome, i
     } catch { setPics(next); setPicMsg('לא הצלחתי לקרוא את הקובץ. נסה תמונה, או סרטון קצר יותר.'); }
     if (fileRef.current) fileRef.current.value = '';
   };
-  const [web, setWeb] = useState<{ s: 'idle' } | { s: 'busy' } | { s: 'error'; msg: string } | { s: 'ok'; a: AskAnswer }>({ s: 'idle' });
-  // A web answer that arrives after a new question was sent is dropped (it belongs to the old question).
-  const webReq = useRef(0);
+  // An answer that arrives after a new question was sent is dropped (it belongs to the old question).
   const askWeb = (question: string) => {
-    const id = ++webReq.current;
+    const n = state.n;
+    const setWeb = (v: WebState) => setState((x) => (x.n === n ? { ...x, web: v } : x));
     setWeb({ s: 'busy' });
     ask('web', question)
-      .then((a) => { if (id === webReq.current) setWeb({ s: 'ok', a }); })
-      .catch((e: unknown) => { if (id !== webReq.current) return; const k = e instanceof Error ? e.message : ''; setWeb({ s: 'error', msg: k === 'quota' ? 'הגעת למספר החיפושים ברשת להיום. אפשר לחפש שוב מחר.' : k === 'busy' ? 'החיפוש ברשת עוד לא פעיל בשרת, או לא זמין כרגע. נסה שוב מאוחר יותר.' : ERRORS[k] ?? ERRORS.failed! }); });
+      .then((a) => setWeb({ s: 'ok', a }))
+      .catch((e: unknown) => { const k = e instanceof Error ? e.message : ''; setWeb({ s: 'error', msg: k === 'quota' ? 'הגעת למספר החיפושים ברשת להיום. אפשר לחפש שוב מחר.' : k === 'busy' ? 'החיפוש ברשת עוד לא פעיל בשרת, או לא זמין כרגע. נסה שוב מאוחר יותר.' : ERRORS[k] ?? ERRORS.failed! }); });
   };
   const result = useRef<HTMLDivElement>(null);
   // The answer opens below the form: bring it into view when it arrives.
@@ -90,14 +101,15 @@ export function Ask({ ask, catalog, books, loadImages, onBack, onCode, onHome, i
 
   const send = (question: string) => {
     if (!question.trim()) return;
-    setSt({ s: 'busy' }); webReq.current++; setWeb({ s: 'idle' });
-    const sent = pics; setPics([]); setPicMsg('');
+    const n = state.n + 1; const sent = pics; setPicMsg('');
+    setState((x) => ({ ...x, q: question, asked: question, n, pics: [], web: { s: 'idle' }, st: { s: 'busy' } }));
+    const done = (p: Partial<AskState>) => setState((x) => (x.n === n ? { ...x, ...p } : x));
     ask('all', question.trim(), sent.length ? sent : undefined)
-      .then((a) => setSt({ s: 'ok', a, q: question.trim(), n: sent.length }))
+      .then((a) => done({ st: { s: 'ok', a, q: question.trim(), pics: sent.length } }))
       .catch((e: unknown) => {
         const k = e instanceof Error ? e.message : '';
-        setPics(sent); // keep the pictures so the technician can try again
-        setSt({ s: 'error', msg: sent.length && k === 'quota' ? 'הגעת למספר השאלות עם תמונות להיום (5). אפשר עדיין לשאול בלי תמונה.' : sent.length && k === 'busy' ? 'שאלה עם תמונות לא זמינה כרגע. נסה שוב מאוחר יותר, או שאל בלי תמונה.' : ERRORS[k] ?? ERRORS.failed! });
+        // The pictures stay, so the technician can try again.
+        done({ pics: sent, st: { s: 'error', msg: sent.length && k === 'quota' ? 'הגעת למספר השאלות עם תמונות להיום (5). אפשר עדיין לשאול בלי תמונה.' : sent.length && k === 'busy' ? 'שאלה עם תמונות לא זמינה כרגע. נסה שוב מאוחר יותר, או שאל בלי תמונה.' : ERRORS[k] ?? ERRORS.failed! } });
       });
   };
 
@@ -108,7 +120,7 @@ export function Ask({ ask, catalog, books, loadImages, onBack, onCode, onHome, i
         <Card className="space-y-1">
           <p className="leading-relaxed">כתוב שאלה במילים שלך. העוזר מחפש בעצמו בכל ארבעת הספרים (לוח הדוד, בקר העומס, בקר המבער ומד המפלס), עונה קודם <b>מתוך ספרי היצרן</b> (כל צעד כמו בספר, עם התמונה ומספר העמוד), ואחר כך, בחלקים נפרדים ומסומנים: מקרי שטח שתועדו, והערכת העוזר (מה כדאי לבדוק, לא מהספר).</p>
           <p className="text-sm text-mute">פיילוט · צריך קליטה · עד 20 שאלות ביום</p>
-          {initialQuestion && <p className="text-sm text-accent">זה נראה כמו שאלה, אז העברנו אותה לעוזר. אם זה קוד מהצג, אפשר לחזור ולכתוב רק את הקוד.</p>}
+          {state.fromSearch && <p className="text-sm text-accent">זה נראה כמו שאלה, אז העברנו אותה לעוזר. אם זה קוד מהצג, אפשר לחזור ולכתוב רק את הקוד.</p>}
         </Card>
 
         {(
@@ -117,7 +129,7 @@ export function Ask({ ask, catalog, books, loadImages, onBack, onCode, onHome, i
               className="w-full bg-card border border-line rounded-2xl p-3 outline-none focus:border-accent placeholder:text-slate-500" aria-label="השאלה" />
             <div className="flex flex-wrap gap-2">
               {EXAMPLES.map((ex) => (
-                <button key={ex} type="button" onClick={() => { setQ(ex); send(ex); }} className="min-h-11 px-3 rounded-full border border-line bg-card2 text-sm text-start">
+                <button key={ex} type="button" disabled={st.s === 'busy'} onClick={() => send(ex)} className="min-h-11 px-3 rounded-full border border-line bg-card2 text-sm text-start">
                   <BidiText text={ex} />
                 </button>
               ))}
@@ -142,10 +154,14 @@ export function Ask({ ask, catalog, books, loadImages, onBack, onCode, onHome, i
         )}
 
         <div ref={result} className="scroll-mt-16" />
-        {st.s === 'busy' && <Card><div className="h-5 w-2/3 rounded bg-card2 animate-pulse" /><div className="h-5 w-1/2 rounded bg-card2 animate-pulse mt-3" /><p className="text-sm text-mute mt-3">מחפש בספר. זה לוקח בערך 5 עד 20 שניות.</p></Card>}
+        {/* Emergencies come from the question itself: at once, also with no signal, no questions left or no answer. */}
+        {st.s !== 'idle' && cautionsFor(state.asked).filter((t) => t !== FLAME_CAUTION || (st.s === 'ok' && st.a.status !== 'out_of_scope')).map((t) => (
+          <Card key={t} className={t === FLAME_CAUTION ? 'border-warn/60' : 'border-2 border-warn bg-warn/10'}><p className="text-xs text-mute mb-1">הנחיית בטיחות כללית (לא מהספר)</p><p className="leading-relaxed">{t}</p></Card>
+        ))}
+        {st.s === 'busy' && <Card><div className="h-5 w-2/3 rounded bg-card2 animate-pulse" /><div className="h-5 w-1/2 rounded bg-card2 animate-pulse mt-3" /><p className="text-sm text-mute mt-3">מחפש בספר. זה לוקח בערך 10 עד 40 שניות. אפשר לעבור למסך אחר ולחזור, התשובה תחכה כאן.</p></Card>}
         {st.s === 'error' && <Card className="border-steam/40"><p>{st.msg}</p></Card>}
- {st.s === 'ok' && st.n > 0 && <p className="text-sm text-mute">השאלה נשלחה עם <Ltr>{st.n}</Ltr> תמונות.</p>}
-        {st.s === 'ok' && <AnswerView a={st.a} q={st.q} extra={st.n > 0} catalog={catalog} books={books} loadImages={loadImages} onCode={onCode} onHome={onHome} />}
+        {st.s === 'ok' && st.pics > 0 && <p className="text-sm text-mute">השאלה נשלחה עם <Ltr>{st.pics}</Ltr> תמונות.</p>}
+        {st.s === 'ok' && <AnswerView a={st.a} q={st.q} extra={st.pics > 0} catalog={catalog} books={books} loadImages={loadImages} onCode={onCode} onHome={onHome} />}
         {st.s === 'ok' && onSaveCase && (
           <div data-noread className="space-y-1">
             <Btn kind="soft" className="w-full" onClick={() => onSaveCase(st.q)}>שמור את מה שכתבתי כמקרה שטח</Btn>
@@ -170,7 +186,10 @@ function AnswerView({ a, q, extra = false, catalog, books, loadImages, onCode, o
   a: AskAnswer; q: string; extra?: boolean; catalog: CatalogSnapshot; books: AskBooks; loadImages?: Loader | undefined; onCode: (code: string) => void; onHome: () => void;
 }) {
   const s = STATUS[a.status];
-  const hasNote = a.blocks.some((b) => b.kind === 'note');
+  const isCaution = (b: AskBlock) => b.kind === 'note' && CAUTIONS.includes(b.text);   // shown above the answer, from the question
+  const hasNote = a.blocks.some((b) => b.kind === 'note' && !isCaution(b));
+  // What the function is and what it is for, and the guide's warning: once, before the first of its steps in this answer.
+  const warned = new Set<string>();
   return (
     <div className="space-y-3">
       <div className="flex items-start justify-between gap-2">
@@ -180,12 +199,21 @@ function AnswerView({ a, q, extra = false, catalog, books, loadImages, onCode, o
       {a.status === 'not_in_book' && !hasNote && <Note text="התשובה לא מופיעה בספרים שבאפליקציה. זה נעשה רק לפי נוהל האתר ועל ידי איש מוסמך." />}
       {a.status === 'error' && <Card><p>לא הצלחתי לענות על השאלה הזו. נסה לנסח אחרת, או חפש במסכים הרגילים.</p></Card>}
       {a.status === 'refer' && <Card className="border-accent/50"><p className="font-bold">{REFER_TEXT}</p></Card>}
-      {orderBlocks(a.blocks).map((b, k) => {
+      {orderBlocks(a.blocks.filter((b) => !isCaution(b))).map((b, k) => {
         if (b.kind === 'note' && b.text === REFER_TEXT) return null;
         const t = b.kind === 'ref' ? bookOf(books, b.ref) : null;
         const view = <BlockView key={k} b={b} catalog={catalog} book={t ? books[t] : books.mmt} loadImages={loadImages} onCode={onCode} onHome={onHome} />;
-        return t ? <Book.Provider key={k} value={BOOKS[t]}>{view}</Book.Provider> : view;
+        const gid = t && b.kind === 'ref' && b.ref.startsWith('step:') ? b.ref.split(':').slice(1, -1).join(':') : '';
+        const opening = t && gid && !warned.has(gid) ? books[t].guides?.find((g) => g.id === gid) : undefined;
+        const warning = opening?.warningHe;
+        warned.add(gid);
+        return t ? <Book.Provider key={k} value={BOOKS[t]}>
+          {opening?.introHe && <Card><p className="font-bold mb-2">{opening.titleHe}</p><GuideIntro text={opening.introHe} /></Card>}
+          {warning && <Card className="border-warn/50"><p className="font-bold mb-1">לפני שמתחילים</p><p className="text-sm leading-relaxed"><BidiText text={warning} /></p></Card>}
+          {view}
+        </Book.Provider> : view;
       })}
+      {a.cut && <p className="text-sm text-mute">חלק מההסבר של העוזר הוסר, כי הוא לא עבר את בדיקת הבטיחות של האפליקציה. מה שמוצג מהספר מלא.</p>}
       {(a.status === 'answered' || a.status === 'refer') && (
         <Card className="border-warn/50"><p className="text-sm leading-relaxed">כל עבודה על הדוד, המבער והבקרים נעשית רק על ידי בעל מקצוע מוסמך, לפי נוהל האתר והיצרן.</p></Card>
       )}
@@ -196,8 +224,10 @@ function AnswerView({ a, q, extra = false, catalog, books, loadImages, onCode, o
 
 /** Book first, then documented field cases, then the assistant's own assessment: the three never mix. */
 function orderBlocks(blocks: AskBlock[]): AskBlock[] {
-  const rank = (b: AskBlock) => (b.kind === 'seen' ? -1 : b.kind === 'explain' ? 0.5 : b.kind === 'assess' ? 2 : b.kind === 'ref' && b.ref.startsWith('case:') ? 1 : 0);
-  return blocks.map((b, i) => ({ b, i })).sort((x, y) => rank(x.b) - rank(y.b) || x.i - y.i).map((x) => x.b);
+  const isCase = (b: AskBlock | undefined) => b?.kind === 'ref' && b.ref.startsWith('case:');
+  // A note that introduces a field case ("מקרה שטח דומה:") stays with its case.
+  const rank = (b: AskBlock, i: number) => (b.kind === 'note' && isCase(blocks[i + 1]) ? 1 : b.kind === 'seen' ? -1 : b.kind === 'explain' ? 0.5 : b.kind === 'assess' ? 2 : isCase(b) ? 1 : 0);
+  return blocks.map((b, i) => ({ b, i })).sort((x, y) => rank(x.b, x.i) - rank(y.b, y.i) || x.i - y.i).map((x) => x.b);
 }
 
 function Note({ text }: { text: string }) {
@@ -245,6 +275,11 @@ function Assess({ text }: { text: string }) {
   );
 }
 
+/** The server pointed at an item that this phone does not hold (old copy, or the books did not load): never a silent gap. */
+function NotLoaded({ what }: { what: ReactNode }) {
+  return <Card className="border-steam/40 space-y-2"><p className="text-sm">{what} מופיע בספר, אבל עוד לא נטען בטלפון.</p><Btn kind="soft" className="w-full" onClick={() => window.location.reload()}>טען מחדש</Btn></Card>;
+}
+
 function BlockView({ b, catalog, book, loadImages, onCode, onHome }: {
   b: AskBlock; catalog: CatalogSnapshot; book: HmiCatalog; loadImages?: Loader | undefined; onCode: (code: string) => void; onHome: () => void;
 }) {
@@ -267,7 +302,7 @@ function BlockView({ b, catalog, book, loadImages, onCode, onHome }: {
   if (kind === 'step') {
     const n = Number(rest[rest.length - 1]); const gid = rest.slice(0, -1).join(':');
     const g = book.guides?.find((x) => x.id === gid); const step = g?.steps[n - 1];
-    if (!g || !step) return null;
+    if (!g || !step) return <NotLoaded what="הצעד הזה" />;
     return (
       <Card className={`space-y-3 ${step.field ? 'border-steam/60' : ''}`}>
         <div className="flex items-center justify-between text-sm"><span className="font-bold">{g.titleHe}</span><span className="text-mute">צעד {n} מתוך {g.steps.length}</span></div>
@@ -286,7 +321,7 @@ function BlockView({ b, catalog, book, loadImages, onCode, onHome }: {
   }
   if (kind === 'item') {
     const i = book.items.find((x) => x.id === rest.join(':'));
-    if (!i) return null;
+    if (!i) return <NotLoaded what="הפריט הזה" />;
     return <Detail i={i} cat={book} loadImages={loadImages} onBurner={onHome} />;
   }
   if (kind === 'case') {
@@ -312,7 +347,7 @@ function BlockView({ b, catalog, book, loadImages, onCode, onHome }: {
   }
   if (kind === 'code') {
     const r = catalog.records.find((x) => x.recordId === rest.join(':'));
-    if (!r) return null;
+    if (!r) return <NotLoaded what={<>ההסבר לקוד <Ltr>{rest.join(':').replace(/^LAMTEC-ETA-/, 'H')}</Ltr></>} />;
     return (
       <div className="space-y-2">
         <Card className="space-y-2">

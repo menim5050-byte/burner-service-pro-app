@@ -113,7 +113,7 @@ describe('answer validation', () => {
       { kind: 'note', ref: '', text: 'קודם:' }, { kind: 'ref', ref: 'step:MMT-G-CAL:1', text: '' },
       { kind: 'ref', ref: 'step:MMT-G-CAL:1', text: '' }, { kind: 'ref', ref: 'step:MMT-G-CAL:99', text: '' },
     ] }, ids);
-    expect(a).toEqual({ status: 'answered', blocks: [{ kind: 'note', text: 'קודם:' }, { kind: 'ref', ref: 'step:MMT-G-CAL:1' }] });
+    expect(a).toEqual({ status: 'answered', blocks: [{ kind: 'note', text: 'קודם:' }, { kind: 'ref', ref: 'step:MMT-G-CAL:1' }], dropped: ['ref step:MMT-G-CAL:99'] });
   });
   it('drops notes with forbidden phrases or seconds values', () => {
     const a = validateAnswer({ status: 'answered', blocks: [

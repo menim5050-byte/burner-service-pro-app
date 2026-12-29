@@ -31,10 +31,23 @@ const CHANGE_WORDS = [
   'להעלות', 'להוריד', 'לשנות', 'להגדיל', 'לקצר', 'להאריך', 'לשים', 'change', 'set', 'increase', 'decrease', 'raise',
 ].map(word);
 
-export function isActionRequest(text: string): boolean {
+/** "זמן הבטיחות 3 שניות" as a fact or a question about it, not a value to set. */
+const TIME_FACT = /(?:בטיחות|safety time)\s*(?:הוא|היה|של|=|:)?\s*\d+\s*(?:שניות|שנ['׳]|sec|s)(?![\p{L}])|נורמלי|תקין|לפי הספר|כמה/iu;
+/** What the technician tells about the past or about a failure is not a request: "עשיתי ריסט וזה חזר", "אחרי איפוס",
+ *  "לא מצליח להדליק", "שחרור קיטור מהשסתום". Taken out before the action words are looked for (field review 29.12.2026). */
+const REPORT = new RegExp([
+  '(?:עשיתי|עשינו|עשו|ניסיתי|ניסינו|ביצענו|ביצעתי|היה|נעשה)\\s+(?:כבר\\s+)?(?:ריסט|איפוס|reset|שחרור|התנעה מחדש|restart)',
+  '(?:אחרי|לאחר|למרות|מאז)\\s+(?:ה|כמה\\s+|עוד\\s+)?(?:ריסט|איפוס|reset|שחרור|התנעה מחדש|restart)',
+  '(?:לא|מתקשה|קשה|אי)\\s+(?:אפשר\\s+|ניתן\\s+)?(?:(?:כל\\s+כך\\s+)?(?:מצליח|מצליחה|מצליחים|הצלחתי|הצלחנו|הצליח|הצליחה|הצליחו|מצליחות|רוצה|יכול)\\s+)?(?:לי\\s+|לנו\\s+)?(?:להתניע|להדליק|להפעיל)',
+  'שחרור\\s+(?:של\\s+)?ה?(?:קיטור|אוויר|גז|לחץ)',
+].map((x) => `(?<![\\p{L}])ו?${x}(?![\\p{L}])`).join('|'), 'giu');
+export const withoutReport = (t: string) => t.replace(REPORT, ' - ');
+
+export function isActionRequest(raw: string): boolean {
+  const text = withoutReport(raw);
   if (ACTION_WORDS.some((re) => re.test(text)) || RETURN_TO_SERVICE.test(text) || changesProtective(text)) return true;
   const mentionsSafetyTime = SAFETY_TIME.some((re) => re.test(text));
-  return mentionsSafetyTime && (hasChangeVerb(text) || CHANGE_WORDS.some((re) => re.test(text)) || /\d/.test(text.replace(/(?<![\p{L}\d])h[\s.:-]?\d{1,3}(?!\d)/giu, ' ')));
+  return mentionsSafetyTime && (hasChangeVerb(text) || CHANGE_WORDS.some((re) => re.test(text)) || (/\d/.test(text.replace(/(?<![\p{L}\d])h[\s.:-]?\d{1,3}(?!\d)/giu, ' ')) && !TIME_FACT.test(text)));
 }
 
 /** Phrases the engine must never write (checked on engine text only, not on the user's quoted words). */

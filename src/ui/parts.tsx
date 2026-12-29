@@ -97,7 +97,7 @@ export function SourceChip({ s }: { s: SourceRef }) {
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-accent shrink-0"><path d="M4 4h11l5 5v11H4z" /><path d="M15 4v5h5" /></svg>
       <Ltr className="font-medium">{s.documentId} · {s.section}</Ltr>
       <span className="text-mute">עמוד מודפס <Ltr>{s.printedPage}</Ltr> · <Ltr>PDF {s.pdfPage}</Ltr></span>
-      {href && <a href={href} target="_blank" rel="noopener" className="ms-auto text-accent font-bold underline underline-offset-2">פתח בספר</a>}
+      {href && <a href={href} target="_blank" rel="noopener" className="ms-auto min-h-11 px-1 inline-flex items-center text-accent font-bold underline underline-offset-2">פתח בספר</a>}
     </div>
   );
 }
