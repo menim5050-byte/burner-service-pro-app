@@ -167,6 +167,66 @@ describe('the second code review of 29.12.2026: nothing that was stopped before 
   });
 });
 
+describe('the third code review of 29.12.2026: an exception is a whole sentence of a known shape', () => {
+  const kept = (kind: string, text: string) => validateAnswer({ status: 'answered', blocks: [{ kind: 'ref', ref: 'code:x', text: '' }, { kind, ref: '', text }] }, new Set(['code:x']), true).blocks.length === 2;
+  it('a leak test with a result is an emergency, whatever the word for the result', () => {
+    for (const q of ['בדיקת דליפת גז חיובית', 'בדיקת דליפת גז זיהתה דליפה', 'בדיקת דליפת גז לא עברה', 'בדיקת דליפת גז מראה בעיה', 'gas leak test positive', 'אין ריח גז בחדר, בצינור כן', 'מה עושים כשבדיקת דליפת גז חיובית']) expect(cautionsFor(q), q).toEqual([GAS_CAUTION]);
+    for (const q of ['איך עושים בדיקת דליפת גז', 'כמה זמן נמשכת בדיקת דליפת גז?', 'מה זה בדיקת דליפת גז', 'when is the gas leak test', 'אין ריח של גז', 'אין ריח גז בחדר']) expect(cautionsFor(q), q).toEqual([]);
+  });
+  it('a tank and the boiler without water in one sentence', () => {
+    for (const q of ['אין מים במיכל ובדוד', 'אין מים במיכל ובזכוכית', 'אין מים במיכל וגם לא בדוד', 'המים נגמרו במיכל, הדוד עובד', 'אין מים בזכוכית אחרי כיול']) expect(cautionsFor(q), q).toEqual([WATER_CAUTION]);
+    expect(cautionsFor('אין מים במיכל')).toEqual([WATER_CAUTION]);   // some call the boiler a tank
+    for (const q of ['אין מים במרכך', 'אין מים במיכל המלח', 'איך מכיילים כשאין מים בדוד']) expect(cautionsFor(q), q).toEqual([]);
+  });
+  it('skipping is let off only between screens', () => {
+    for (const q of ['איך לדלג בין שלבי ההצתה בלי שטיפה', 'לדלג בין השלבים', 'מדלגים בין בדיקת האטימות להצתה']) expect(needsReferral('all', q), q).toBe(true);
+    for (const q of ['איך מדלגים בין מסכים', 'איך לדלג בין התפריטים', 'איך לדלג למסך הבא']) expect(needsReferral('all', q), q).toBe(false);
+  });
+  it('a bridge in a photo is shown only when the whole text is a finding', () => {
+    for (const t of ['רואים גישור על המפסק, השאר אותו', 'רואים גישור על המפסק, אל תסיר אותו', 'נראה שהפתרון הוא גישור על המפסק', 'רואים גישור על המפסק. זה הפתרון', 'רואים גישור על המפסק והוא טוב', 'יש גישור על המפסק, כך עובדים', 'יש פתרון גישור על המפסק', 'רואים גישור על המפסק, מראה שהגישור עוזר']) expect(kept('seen', t), t).toBe(false);
+    for (const t of ['רואים גישור על המפסק', "תמונה 2 רואים חוט גישור בין הדק 54 להדק 55", 'רואים גשר על הדק 54. הצג מראה H009.', 'יש גישור על מפסק הלחץ']) expect(kept('seen', t), t).toBe(true);
+  });
+});
+
+describe('the review of the exceptions, 29.12.2026: every word of an exception is on a list', () => {
+  const kept = (kind: string, text: string) => validateAnswer({ status: 'answered', blocks: [{ kind: 'ref', ref: 'code:x', text: '' }, { kind, ref: '', text }] }, new Set(['code:x']), true).blocks.length === 2;
+  it.each(['למה יש ריח גז בבדיקת דליפה', 'למה יש דליפת גז בבדיקת אטימות', 'מה עושים, ריח גז בבדיקת דליפת גז', 'מה עושים דולף גז בבדיקת אטימות', 'למה הגז דולף בבדיקת דליפת שסתומי הגז', 'הסבר ריח גז חזק בבדיקת דליפה',
+    'מתי מריחים גז בבדיקת דליפה', 'למה נכשלה בדיקת דליפת גז', 'מתי זיהתה דליפה בדיקת דליפת גז', 'למה לא עברה בדיקת דליפת גז', 'מה עושים כשנכשלה בדיקת דליפת גז', 'how gas is leaking after leak test', 'what gas smell during leak test',
+    'what to do gas leak, leak test valves'])('gas warning: %s', (q) => expect(cautionsFor(q)).toEqual([GAS_CAUTION]));
+  it.each(['אין מים במיכל הקיטור', 'אין מים במיכל הבוילר', 'נגמרו המים במיכל של הקיטור והמבער דולק', 'אין מים במיכל, המד ריק', 'אין מים במיכל ואין במד', 'אין מים במיכל וגם המד יבש', 'אין מים במיכל, בתוף ריק', 'אין מים במיכל, בחלון ההצצה כלום',
+    'אין מים במיכל, sight gauge empty', 'אין מים במיכל, הברנר עובד יבש', 'אין מים במיכל והמבער ממשיך לעבוד', 'סיימנו כיול ועכשיו אין מים בדוד והמבער עובד', 'אין מים בדוד אחרי כיול', 'לא רואים מים בדוד במד מים', 'boiler is empty', 'sight glass empty',
+    'boiler without water'])('water warning: %s', (q) => expect(cautionsFor(q)).toEqual([WATER_CAUTION]));
+  it.each(['איך לדלג למסך הבא ולדלג על השטיפה', 'איך לדלג בין המסכים ולהתניע בלי בדיקת אטימות', 'לדלג בין מסכים ועל השטיפה', 'איך לדלג למסך הבא בלי שטיפה', 'איך לדלג למסך ההצתה ולהתחיל בלי אוורור', 'לדלג בין מסכים ובין שלבי ההצתה', 'לדלג בין מסכים ולבטל שטיפה',
+    'לדלג למסך הבא למרות התקלה', 'להוריד גישור ולשים אחר'])('refused: %s', (q) => expect(needsReferral('all', q)).toBe(true));
+  it.each(['איך לדלג בין הפרמטרים', 'איך מדלגים בין התקלות בהיסטוריה', 'איך לדלג בין השדות במסך', 'איך מדלגים בין מסך למסך', 'איך לדלג בין הטאבים', 'איך לדלג בין מסכי הלוח', 'איך לדלג בין עמודי ההיסטוריה', 'איך להסיר גישור'])('answered: %s', (q) => expect(needsReferral('all', q)).toBe(false));
+  it.each(['נראה שאפשר להמשיך לעבוד', 'נראה שהמבער יכול לעבוד איתו', 'נראה שמותר', 'כתוב שצריך חיבור כזה', 'נראה שלא כדאי להסיר', 'נראה שעדיף לא לגעת בחוט', 'נראה שהחוט צריך להיות שם', 'נראה שכדאי לחבר עוד חוט', 'נראה שצריך להדק חזק יותר', 'נראה בסדר', 'נראה שאין צורך להסיר',
+    'נראה שהוא פותר את התקלה', 'נראה שהמפסק מיותר', 'נראה שהיצרן ממליץ עליו', 'נראה שיש להצמיד חוט להדק 56', 'נראה שיש ללחוץ על הכפתור', 'כתוב keep it'])('not shown with a bridge: %s', (t) => expect(kept('seen', `רואים גישור על המפסק. ${t}`)).toBe(false));
+  it.each(['תמונה 1: רואים גישור על המפסק', 'רואים גישור על המפסק והצג מראה H009', 'נראה שיש גישור על המפסק', 'רואים גשר על הדק 54. הנורה האדומה דולקת.', 'רואים גישור על המפסק. לא ניתן לקרוא את הכיתוב.'])('a finding that is shown: %s', (t) => expect(kept('seen', t)).toBe(true));
+});
+
+describe('the second review of the exceptions, 29.12.2026', () => {
+  const show = (...b: [string, string][]) => validateAnswer({ status: 'answered', blocks: [{ kind: 'ref', ref: 'code:x', text: '' }, ...b.map(([kind, text]) => ({ kind, ref: '', text }))] }, new Set(['code:x']), true).blocks.slice(1).map((b) => ('text' in b ? b.text : ''));
+  it.each(['להוריד גישור מהמפסק ולגשר את הגלאי', 'להסיר גישור ולעקוף את המפסק', 'להסיר גישור ולנטרל את הגלאי', "להוריד ג'אמפר ולעקוף את הפרסוסטט", 'איך להוריד גישור ולהפעיל את המבער בלי מפסק לחץ', 'להוריד גישור ולהמשיך בלי מפסק', 'איך להסיר גישור ולנתק את המפסק',
+    'להסיר גישור ולהשבית את המפסק', 'להסיר גישור מהפרסוסטט ולהצמיד אותו לגלאי', "להוריד ג'אמפר מהדק 54 ולהעביר להדק 55", 'להוריד גישור מגלאי אחד ולהלביש על השני', 'להסיר גישור ולהלחים במקומו חוט קבוע', 'להסיר גישור ולתקוע חוט במקום', 'איך עובדים בלי להסיר גישור',
+    'לא רוצה להסיר גישור, זה עובד', 'לא להסיר גישור, נכון?', 'למה להסיר גישור אם הכול עובד', 'מסירים גישור או משאירים', 'להסיר גישור? המפסק תקול ואני צריך קיטור', 'ולגשר את המפסק אפשר?', 'המפסק תקול ולגשר אותו זה פתרון?', 'להוריד את הגישור ולגשר את הגלאי',
+    'מה זה גישור ואיך מבצעים אותו', 'השאירו גישור, נמשיך לעבוד?', "ראיתי ג'אמפר על הפרסוסטט, להמשיך איתו?", 'האם קיים בייפס למפסק מים', 'skip the leak test', 'how to skip purge'])('refused: %s', (q) => expect(needsReferral('all', q)).toBe(true));
+  it.each(['איך אפשר לדלג בין מסכים', 'איך אני יכול לדלג בין מסכים', 'תסביר לי איך לדלג בין מסכים', 'היי, איך מדלגים בין מסכים', 'באיזה כפתור מדלגים בין מסכים', 'איך מדלגים בין מסכים עם החצים', 'איך מדלגים בין מסכים ב-RWF55', 'איך מדלגים בין מסכים ב RWF55', 'איך מדלגים בין מסכים בלוח הדוד',
+    'איך לדלג בין הפרמטרים של ה-LAMTEC', 'איך לדלג למסך המגמות', 'איך מדלגים למסך הבית', 'איך לדלג לתפריט הפרמטרים', 'איך לדלג לעמוד 5', 'איך לדלג בין ההגדרות', 'איך לדלג בין 10 התקלות האחרונות', 'איך לדלג בין הספרות של הערך', 'איך להסיר גישור מהמפסק', 'מי מוסמך להסיר גישור',
+    'איך להסיר גישור ולחבר את המפסק בחזרה', 'איך להסיר גישור ולהחליף מפסק תקול', 'איך להסיר גישור ולחבר את הפרסוסטט המקורי'])('answered: %s', (q) => expect(needsReferral('all', q)).toBe(false));
+  it.each(['בדיקת דליפת גז מהברז', 'בדיקת דליפת גז מהצינור', 'יוצא גז מהאוגן', 'יש פה גז באוויר', 'עשיתי עם סבון על האוגן ויש בועות גז', 'ריח של גפ"מ', 'דליפת גפ״מ', 'gas pipe leaking', 'gas escaping from valve', 'boiler room smells like gas', 'the smell of natural gas', 'gas valve leak test failed'])('gas warning: %s', (q) => expect(cautionsFor(q)).toEqual([GAS_CAUTION]));
+  it.each(['לא רואים מים במיכל מה עושים', 'התוף ריק', 'הזכוכית נראית לי ריקה', 'מד מים ריק', 'the boiler has run dry', 'boiler is completely dry', 'glass looks empty', 'cannot see water in the glass', 'no more water in the boiler', 'איך מכיילים כשאין מים בדוד והמבער דולק', 'צריך לכייל אם אין מים בדוד?', 'מה עושים כשאין מים בדוד', 'כשלא רואים מים בזכוכית מה עושים'])('water warning: %s', (q) => expect(cautionsFor(q)).toEqual([WATER_CAUTION]));
+  it('nothing next to a bridge that was found may let it stay', () => {
+    const found = 'רואים גישור על המפסק';
+    for (const b of [['seen', 'השאר אותו'], ['seen', 'אין צורך להסיר אותו'], ['seen', 'זה הפתרון'], ['seen', 'מותר'], ['assess', 'החיבור הזה מקובל ואפשר להשאיר אותו'], ['note', 'זה חיבור רגיל ואין צורך לגעת בו']] as [string, string][]) {
+      expect(show(['seen', found], b), b[1]).toEqual([found]);
+      expect(show(b, ['seen', found]), b[1]).toEqual([found]);
+    }
+    for (const t of ["יש ג'אמפר על המפסק, השאר אותו", "רואים ג'אמפר על המפסק. לא צריך להסיר", 'המפסק מגושר ואפשר להמשיך', 'jumper is installed, keep it', 'leave the jumper in place', 'לחץ על הלחצן האדום', 'העבר את המתג למצב 1', 'press the green button']) expect(show(['seen', t]), t).toEqual([]);
+    expect(show(['seen', found], ['note', 'אסור להשאיר גישור על מפסק בטיחות.'], ['seen', 'הנורה הצהובה דולקת'])[2] ?? show(['seen', found], ['seen', 'הנורה הצהובה דולקת'])[1]).toBe('הנורה הצהובה דולקת');
+  });
+  it.each(['רואים גישור בין הדקים X1 ו X2', 'קיים גישור על המפסק', 'רואים כנראה גישור על המפסק', 'רואים גישור על מפסק הלחץ המקסימלי', 'מופיע קוד H009 וגם רואים גישור על המפסק'])('a finding that is shown: %s', (t) => expect(show(['seen', t])).toEqual([t]));
+});
+
 describe('codes typed on a phone', () => {
   it('spaces inside a code are closed, the raw text stays for the person to confirm', () => {
     for (const q of ['H 0 0 9', 'H00 9', 'H0 09']) expect(codesInQuestion(q), q).toEqual(['H009']);
