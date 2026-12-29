@@ -46,6 +46,7 @@ export function OwnerPasswordForm({ onSaved, label }: { onSaved: () => void; lab
       {tooShort && <p className="text-sm text-mute">לפחות {MIN} תווים.</p>}
       {tooLong && <p className="text-sm text-red-300">עד {MAX} תווים.</p>}
       {differ && <p className="text-sm text-red-300">שתי הסיסמאות לא זהות.</p>}
+      <p className="text-sm text-mute">הסיסמה החדשה מנתקת את הטלפונים האחרים שלך. בכל אחד מהם נכנסים שוב ב"כניסת מנהל" עם הסיסמה החדשה.</p>
       <Btn type="submit" className="w-full" disabled={!ok || busy}>{busy ? 'שומר…' : label}</Btn>
       {err && <p role="alert" className="text-red-300 text-sm">{err}</p>}
     </form>
