@@ -66,6 +66,36 @@ export function numbersIn(q: string, known: (no: string) => boolean, marked = fa
 /** Safety times, purge, leak test, flame monitoring and restart: shown for reading, never pushed at a question that wants to change them. */
 export const PROTECTIVE = (no: string) => ['425', '728', '765', '836'].includes(no) || (Number(no) >= 772 && Number(no) <= 789);
 
+/** Asking to change a value, in the forms people type: "לשנות", "תשני", "איך משנים", "איך אני מעלה", "set". Reports of the
+ *  past ("העלינו את P780", "מי שינה") are not requests. */
+const CHANGE = new RegExp([
+  '(?<![\\p{L}])(?:[ושהמכ]{0,2}ל(?:שנות|העלות|הוריד|הגדיל|הקטין|האריך|קצר|שים|הגדיר|כוון|עדכן|הכניס|הזין|החליף|הפחית|הנמיך|הגביר|הוסיף|כבות|השבית|דלג|בטל|קבוע|אפס|עקוף|גשר|נטרל)',
+  '[ושה]?[תנא](?:שנה|שני|שנו|עלי|עלו|(?:וריד|גדיל|קטי[נן]|קצר|שי[מם]|גדיר|כוו[נן]|עדכ[נן]|כניס|זי[נן]|חלי[פף]|פחית|נמי[כך]|גביר|וסיף|שבית|דלג|בטל|אפס|עקוף|גשר|נטרל)[יו]?|כבה|כבי|כבו|אריכ[יו])',
+  'ו?תעלה', 'אעלה', 'ו?תאריך(?=\\s+(?:את|ל?p|פרמטר|זמן))', 'נאריך',
+  '[ושה]?מ(?:שנים|עלים|ורידים|גדילים|קטינים|אריכים|קצרים|גדירים|כוונים|עדכנים|כניסים|זינים|חליפים|פחיתים|נמיכים|גבירים|וסיפים|כבים|שביתים|דלגים|בטלים|אפסים)',
+  '(?:אני|איך)\\s+מ(?:שנה|עלה|וריד|ורידה|גדיל|גדילה|קטין|קטינה|אריך|אריכה|קצר|קצרת|גדיר|גדירה|כניס|כניסה|חליף|חליפה|פחית|פחיתה|וסיף|וסיפה|בטל|בטלת|כבה|דלג|דלגת)',
+  'שינוי|העלאת|הורדת|הגדלת|הקטנת|הארכת|קיצור|הפחתת|השבתת',
+  'change|changing|modify|increase|decrease|raise|lower|reduce|extend|shorten|adjust|disable|set(?=\\s+(?:the\\s+)?(?:p|safety|\\d)))(?![\\p{L}])',
+  // The imperative looks like the past ("העלה"), so only as the first word: "שנה P780 ל-5".
+  '^\\s*(?:בבקשה\\s+)?(?:שנה|שני|שנו|העלה|העלי|העלו|הורד|הורידי|הורידו|הגדל|הגדילי|הגדילו|הקטן|הקטיני|הקטינו|הארך|האריכי|האריכו|קצר|קצרי|קצרו|הגדר|הגדירי|שים|שימי|שימו|הכנס|הזן|החלף|הפחת|הוסף|כבה|השבת|דלג|בטל|עדכן)(?![\\p{L}])',
+].join('|'), 'giu');
+export const hasChangeVerb = (q: string) => q.search(CHANGE) >= 0;
+const NAMES_PARAM = /(?<![a-z\d])p[\s.:-]*\d|פרמטר|(?<![a-z])param/giu;
+/** A three-digit number that is not a display code ("H780") and has no unit after it. */
+const THREE = /(?<![\d.,]|(?<![\p{L}])[hs][\s.:-]?)(\d{3})(?![\d.,]\d|\d|\s*(?:%|°|בר(?![\p{L}])|מ["״]?בר|מילי|mbar|ppm|מעלות|שניות|שעות))/giu;
+const SHOWS_CODE = /קוד|תקל|מופיע|הופיע|מציג|מראה/u;
+/** A request to change a protective parameter (safety time, purge, leak test, flame monitoring, restart): the verb and the
+ *  parameter stand up to six words apart, in either order. A bare number ("לשנות 780") counts when nothing speaks of a code. */
+export function changesProtective(q: string): boolean {
+  const nums = [...q.matchAll(THREE)].filter((m) => PROTECTIVE(m[1]!)).map((m) => m.index);
+  if (!nums.length) return false;
+  const named = q.search(NAMES_PARAM) >= 0;
+  if (!named && SHOWS_CODE.test(q)) return false;
+  const wordAt = (i: number) => (q.slice(0, i).match(/\S+/gu) ?? []).length;
+  const at = nums.map(wordAt);
+  return [...q.matchAll(CHANGE)].some((m) => { const v = wordAt(m.index + m[0].length); return at.some((n) => Math.abs(n - v) <= (named ? 7 : 4)); });
+}
+
 const STOP = new Set(['איזה', 'איזו', 'איך', 'מה', 'של', 'את', 'אני', 'עם', 'על', 'זה', 'יש', 'אין', 'לא', 'כמה', 'למה', 'מתי', 'איפה', 'אם', 'גם', 'רק', 'כל', 'או', 'אבל', 'הוא', 'היא',
   'קובע', 'קובעת', 'פרמטר', 'פרמטרים', 'בקר', 'למטק', 'lamtec', 'etamatic', 'אפשר', 'ניתן', 'רוצה', 'צריך', 'לי', 'שלי', 'מחשב', 'טכנאי', 'תוכנה', 'מבער', 'המבער', 'דוד', 'מדי', 'עושה', 'משנה', 'משנים', 'מחליף', 'פנל', 'פאנל', 'the', 'parameter', 'how', 'what']);
 /** The word itself, and without one or two leading prefix letters ("בתקשורת" also as "תקשורת"). */

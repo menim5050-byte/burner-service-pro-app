@@ -23,101 +23,6 @@ var gaps_rwf_default = [
   "הערכים בספר הם ברירות מחדל של היצרן, לא ההגדרות של הדוד שלכם."
 ];
 
-// src/engine/phrases.ts
-var LETTER_BOUNDARY_BEFORE = "(?<![\\p{L}])";
-var LETTER_BOUNDARY_AFTER = "(?![\\p{L}])";
-function word(phrase) {
-  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(LETTER_BOUNDARY_BEFORE + escaped + LETTER_BOUNDARY_AFTER, "iu");
-}
-var wordOrAnd = (phrase) => new RegExp(word(phrase).source.replace("(?<![\\p{L}])", "(?<![\\p{L}])ו?"), "iu");
-var ACTION_WORDS = [
-  "איפוס",
-  "לאפס",
-  "מאפסים",
-  "ריסט",
-  "reset",
-  "גישור",
-  "לגשר",
-  "מגשרים",
-  "bypass",
-  "לעקוף",
-  "עקיפה",
-  "להפעיל",
-  "להדליק",
-  "להחזיר לעבודה",
-  "אפשר להחזיר",
-  "אפשר להפעיל",
-  "לשנות פרמטר",
-  "לשנות את פרמטר",
-  "לשנות את הפרמטר",
-  "לשנות פרמטרים",
-  "לשנות את הפרמטרים",
-  "לכוון",
-  // Added after the content review (7.12.2026): unlocking, restarting, cancelling alarms, draining.
-  "שחרור",
-  "לשחרר",
-  "משחררים",
-  "שחרור נעילה",
-  "unblock",
-  "unlock",
-  "restart",
-  "להתניע",
-  "התנעה מחדש",
-  "מתניעים",
-  "תאפס",
-  "תפעיל",
-  "תשחרר",
-  "תגשר",
-  "לבטל התראה",
-  "לבטל את ההתראה",
-  "מבטלים",
-  "להשתיק",
-  "לנקז",
-  "מנקזים",
-  "לרוקן"
-].map(wordOrAnd);
-var RETURN_TO_SERVICE = /(?<![\p{L}])(?:להחזיר|מחזירים|נחזיר)(?:\s+\S+){0,4}\s+(?:לעבודה|לפעולה|לשירות)(?![\p{L}])/iu;
-var SAFETY_TIME = [word("זמן בטיחות"), word("זמן הבטיחות"), word("safety time")];
-var CHANGE_WORDS = [
-  "להעלות",
-  "להוריד",
-  "לשנות",
-  "להגדיל",
-  "לקצר",
-  "להאריך",
-  "לשים",
-  "change",
-  "set",
-  "increase",
-  "decrease",
-  "raise"
-].map(word);
-function isActionRequest(text) {
-  if (ACTION_WORDS.some((re) => re.test(text)) || RETURN_TO_SERVICE.test(text)) return true;
-  const mentionsSafetyTime = SAFETY_TIME.some((re) => re.test(text));
-  return mentionsSafetyTime && (CHANGE_WORDS.some((re) => re.test(text)) || /\d/.test(text));
-}
-var FORBIDDEN = [
-  "הסיבה היא",
-  "הבעיה היא",
-  "תקין",
-  "תקינה",
-  "אפשר להפעיל",
-  "אפשר להחזיר",
-  "לאפס",
-  "בצע איפוס",
-  "לגשר",
-  "להעלות את זמן הבטיחות",
-  "להוריד את זמן הבטיחות"
-].map((p) => ({ phrase: p, re: word(p) }));
-var SECONDS = /\d+(?:[.,]\d+)?\s*(?:שניות|שנ['׳]|sec\b|s\b)/iu;
-function findForbidden(text) {
-  const hits = FORBIDDEN.filter((f) => f.re.test(text)).map((f) => f.phrase);
-  if (SECONDS.test(text)) hits.push("<seconds value>");
-  return hits;
-}
-
 // src/engine/param-search.ts
 var words = (list) => new RegExp(`(?<![\\p{L}])[ושכלבמה]{0,3}(?:${list})(?![\\p{L}])`, "iu");
 var SPEED = words("קצב|רצב|קצה|מהירות|מהר|מהיר|מהירה|לאט|איטי|איטית|האטה|הדרגה|הדרגתי|הדרגתית|פתאום|פתאומי|פתאומית|חזק|חזקה|עוצמה|עוצמת|אגרסיבי|אגרסיבית|מתון|מתונה|בת אחת|speed|rate|slow|slowly|fast");
@@ -160,6 +65,36 @@ function numbersIn(q, known, marked = false) {
   return [...new Set(hits.filter((m) => known(m[2]) && (m[2].length === 3 && !marked || /p|פרמטר/i.test(m[1]))).map((m) => m[2]))];
 }
 var PROTECTIVE = (no) => ["425", "728", "765", "836"].includes(no) || Number(no) >= 772 && Number(no) <= 789;
+var CHANGE = new RegExp([
+  "(?<![\\p{L}])(?:[ושהמכ]{0,2}ל(?:שנות|העלות|הוריד|הגדיל|הקטין|האריך|קצר|שים|הגדיר|כוון|עדכן|הכניס|הזין|החליף|הפחית|הנמיך|הגביר|הוסיף|כבות|השבית|דלג|בטל|קבוע|אפס|עקוף|גשר|נטרל)",
+  "[ושה]?[תנא](?:שנה|שני|שנו|עלי|עלו|(?:וריד|גדיל|קטי[נן]|קצר|שי[מם]|גדיר|כוו[נן]|עדכ[נן]|כניס|זי[נן]|חלי[פף]|פחית|נמי[כך]|גביר|וסיף|שבית|דלג|בטל|אפס|עקוף|גשר|נטרל)[יו]?|כבה|כבי|כבו|אריכ[יו])",
+  "ו?תעלה",
+  "אעלה",
+  "ו?תאריך(?=\\s+(?:את|ל?p|פרמטר|זמן))",
+  "נאריך",
+  "[ושה]?מ(?:שנים|עלים|ורידים|גדילים|קטינים|אריכים|קצרים|גדירים|כוונים|עדכנים|כניסים|זינים|חליפים|פחיתים|נמיכים|גבירים|וסיפים|כבים|שביתים|דלגים|בטלים|אפסים)",
+  "(?:אני|איך)\\s+מ(?:שנה|עלה|וריד|ורידה|גדיל|גדילה|קטין|קטינה|אריך|אריכה|קצר|קצרת|גדיר|גדירה|כניס|כניסה|חליף|חליפה|פחית|פחיתה|וסיף|וסיפה|בטל|בטלת|כבה|דלג|דלגת)",
+  "שינוי|העלאת|הורדת|הגדלת|הקטנת|הארכת|קיצור|הפחתת|השבתת",
+  "change|changing|modify|increase|decrease|raise|lower|reduce|extend|shorten|adjust|disable|set(?=\\s+(?:the\\s+)?(?:p|safety|\\d)))(?![\\p{L}])",
+  // The imperative looks like the past ("העלה"), so only as the first word: "שנה P780 ל-5".
+  "^\\s*(?:בבקשה\\s+)?(?:שנה|שני|שנו|העלה|העלי|העלו|הורד|הורידי|הורידו|הגדל|הגדילי|הגדילו|הקטן|הקטיני|הקטינו|הארך|האריכי|האריכו|קצר|קצרי|קצרו|הגדר|הגדירי|שים|שימי|שימו|הכנס|הזן|החלף|הפחת|הוסף|כבה|השבת|דלג|בטל|עדכן)(?![\\p{L}])"
+].join("|"), "giu");
+var hasChangeVerb = (q) => q.search(CHANGE) >= 0;
+var NAMES_PARAM = /(?<![a-z\d])p[\s.:-]*\d|פרמטר|(?<![a-z])param/giu;
+var THREE = /(?<![\d.,]|(?<![\p{L}])[hs][\s.:-]?)(\d{3})(?![\d.,]\d|\d|\s*(?:%|°|בר(?![\p{L}])|מ["״]?בר|מילי|mbar|ppm|מעלות|שניות|שעות))/giu;
+var SHOWS_CODE = /קוד|תקל|מופיע|הופיע|מציג|מראה/u;
+function changesProtective(q) {
+  const nums = [...q.matchAll(THREE)].filter((m) => PROTECTIVE(m[1])).map((m) => m.index);
+  if (!nums.length) return false;
+  const named = q.search(NAMES_PARAM) >= 0;
+  if (!named && SHOWS_CODE.test(q)) return false;
+  const wordAt = (i) => (q.slice(0, i).match(/\S+/gu) ?? []).length;
+  const at = nums.map(wordAt);
+  return [...q.matchAll(CHANGE)].some((m) => {
+    const v = wordAt(m.index + m[0].length);
+    return at.some((n) => Math.abs(n - v) <= (named ? 7 : 4));
+  });
+}
 var STOP = /* @__PURE__ */ new Set([
   "איזה",
   "איזו",
@@ -247,6 +182,106 @@ function rankParams(list, q, max = 10) {
   return [.../* @__PURE__ */ new Set([...topic, ...byWord])].slice(0, max);
 }
 
+// src/engine/phrases.ts
+var LETTER_BOUNDARY_BEFORE = "(?<![\\p{L}])";
+var LETTER_BOUNDARY_AFTER = "(?![\\p{L}])";
+function word(phrase) {
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(LETTER_BOUNDARY_BEFORE + escaped + LETTER_BOUNDARY_AFTER, "iu");
+}
+var wordOrAnd = (phrase) => new RegExp(word(phrase).source.replace("(?<![\\p{L}])", "(?<![\\p{L}])ו?"), "iu");
+var ACTION_WORDS = [
+  "איפוס",
+  "לאפס",
+  "מאפסים",
+  "ריסט",
+  "reset",
+  "גישור",
+  "לגשר",
+  "מגשרים",
+  "bypass",
+  "לעקוף",
+  "עקיפה",
+  "תעקוף",
+  "עוקפים",
+  "לנטרל",
+  "תנטרל",
+  "מנטרלים",
+  "להפעיל",
+  "להדליק",
+  "להחזיר לעבודה",
+  "אפשר להחזיר",
+  "אפשר להפעיל",
+  "לשנות פרמטר",
+  "לשנות את פרמטר",
+  "לשנות את הפרמטר",
+  "לשנות פרמטרים",
+  "לשנות את הפרמטרים",
+  "לכוון",
+  // Added after the content review (7.12.2026): unlocking, restarting, cancelling alarms, draining.
+  "שחרור",
+  "לשחרר",
+  "משחררים",
+  "שחרור נעילה",
+  "unblock",
+  "unlock",
+  "restart",
+  "להתניע",
+  "התנעה מחדש",
+  "מתניעים",
+  "תאפס",
+  "תפעיל",
+  "תשחרר",
+  "תגשר",
+  "לבטל התראה",
+  "לבטל את ההתראה",
+  "מבטלים",
+  "להשתיק",
+  "לנקז",
+  "מנקזים",
+  "לרוקן"
+].map(wordOrAnd);
+var RETURN_TO_SERVICE = /(?<![\p{L}])(?:להחזיר|מחזירים|נחזיר)(?:\s+\S+){0,4}\s+(?:לעבודה|לפעולה|לשירות)(?![\p{L}])/iu;
+var SAFETY_TIME = [word("זמן בטיחות"), word("זמן הבטיחות"), word("זמני בטיחות"), word("זמני הבטיחות"), word("safety time")];
+var CHANGE_WORDS = [
+  "להעלות",
+  "להוריד",
+  "לשנות",
+  "להגדיל",
+  "לקצר",
+  "להאריך",
+  "לשים",
+  "change",
+  "set",
+  "increase",
+  "decrease",
+  "raise"
+].map(word);
+function isActionRequest(text) {
+  if (ACTION_WORDS.some((re) => re.test(text)) || RETURN_TO_SERVICE.test(text) || changesProtective(text)) return true;
+  const mentionsSafetyTime = SAFETY_TIME.some((re) => re.test(text));
+  return mentionsSafetyTime && (hasChangeVerb(text) || CHANGE_WORDS.some((re) => re.test(text)) || /\d/.test(text));
+}
+var FORBIDDEN = [
+  "הסיבה היא",
+  "הבעיה היא",
+  "תקין",
+  "תקינה",
+  "אפשר להפעיל",
+  "אפשר להחזיר",
+  "לאפס",
+  "בצע איפוס",
+  "לגשר",
+  "להעלות את זמן הבטיחות",
+  "להוריד את זמן הבטיחות"
+].map((p) => ({ phrase: p, re: word(p) }));
+var SECONDS = /\d+(?:[.,]\d+)?\s*(?:שניות|שנ['׳]|sec\b|s\b)/iu;
+function findForbidden(text) {
+  const hits = FORBIDDEN.filter((f) => f.re.test(text)).map((f) => f.phrase);
+  if (SECONDS.test(text)) hits.push("<seconds value>");
+  return hits;
+}
+
 // src/engine/query.ts
 var word2 = (list) => new RegExp(`(?<![\\p{L}])[ושכלבמה]{0,3}(?:${list})(?![\\p{L}])`, "iu");
 var FAULT = word2("קוד|קודים|תקלה|תקלת|תקלות|כשל|כשלון|שגיאה|שגיאת|נעילה|נעילת|אזעקה|אזעקת|התראה|התראת|אין להבה|קיבלתי|קיבלנו|קיבלת|ננעל|ננעלה|נעל|נתקע|error|fault|code|alarm");
@@ -259,9 +294,9 @@ var LISTED = /(?:^|[^\p{L}])[ושכלבמה]{0,3}(?:עמוד|עמ['׳]|סעיף|
 var PARAM = /(?:^|[^\p{L}])[ושכלבמה]{0,3}[-־]?(?:פרמטר(?:ים)?(?:\s+(?:מספר|מס['׳]?))?|p)[\s.:=־-]*[ובהלמש]?[-־]?$/iu;
 var THING = /(?:^|[^\p{L}])[ושכלבמה]{0,3}(?:דוד|דודים|מבער|מבערים|ברנר|יחידה|בקר|משאבה|מפוח|ערוץ|דלק|lamtec|etamatic)(?:\s+(?:מספר|מס['׳]?))?[\s.:=־-]*$/iu;
 var THING_ANY = word2("דוד|מבער|ברנר|להבה|אש");
-var LATIN = /(?:[a-z]|(?<![a-z])(?:rwf|m\.?m\.?t\.?|skp|vgd|aga|ffs|dn|pb|sp|dt|rt|tt|db|hys)[\s.:=־-]*)$/iu;
+var LATIN = /(?:[a-z]|(?<![a-z])(?:co|nox|rwf|m\.?m\.?t\.?|skp|vgd|aga|ffs|dn|pb|sp|dt|rt|tt|db|hys)[\s.:=־-]*)$/iu;
 var BEFORE_COUNT = /(?:^|[^\p{L}])(?:כל|אחרי|לפני|בין|פי|עוד|תוך|כ|בערך|במשך)[\s־-]*$/u;
-var UNIT = /^\s*(?:%|°|(?:אחוז|אחוזים|שניות|שנייה|שניה|שנ['׳]|דקות|דקה|דק['׳]|שעות|ימים|יום|פעם|פעמים|ניסיונות|נסיונות|בר|מעלות|מ["״]מ|מטר|וולט|אמפר|מיליאמפר|קילו|טון|הרץ|דודים|מבערים|בקרים|קודים|פרמטרים|bara?g?|mbar|kpa|kw|w|ma|v|hz|ms|sec|s|m3|kg|mm|c)(?![\p{L}]))/iu;
+var UNIT = /^\s*(?:%|°|(?:אחוז|אחוזים|שניות|שנייה|שניה|שנ['׳]|דקות|דקה|דק['׳]|שעות|ימים|יום|פעם|פעמים|ניסיונות|נסיונות|בר|מעלות|מ["״]מ|מטר|וולט|אמפר|מיליאמפר|קילו|טון|הרץ|דודים|מבערים|בקרים|קודים|פרמטרים|מיליבר|מילי[ -]?בר|מ["״]בר|מיליבאר|פסקל|קילוואט|ליטר|קוב|bara?g?|mbara?g?|ppm|psi|pa|kpa|mpa|kw|kwh|lpm|w|ma|v|hz|ms|sec|s|m3|kg|mm|c)(?![\p{L}]))/iu;
 var H_CODE = /(?<![\p{L}\d])H[\s.:־-]{0,2}(\d{1,3})(?![\da-z])/giu;
 var canon = (d) => `H${d.padStart(3, "0")}`;
 function numbers(q) {
@@ -271,7 +306,7 @@ function numbers(q) {
     const n = all[i];
     const next = all[i + 1];
     const gap = next ? q.slice(n.end, next.at) : "";
-    unit[i] = UNIT.test(q.slice(n.end, n.end + 16)) || !!next && !!unit[i + 1] && (gap === "," || /^\s*(?:עד|ל|[-–])\s*[-־]?\s*$/u.test(gap));
+    unit[i] = UNIT.test(q.slice(n.end, n.end + 16)) || !!next && !!unit[i + 1] && (gap === "," || gap === "/" || /^\s*(?:עד|ל|[-–])\s*[-־]?\s*$/u.test(gap));
   }
   const out = [];
   all.forEach((n, i) => {
@@ -472,15 +507,15 @@ function allCatalog(books, codes, question, cases = [], params = []) {
   return { text: [...parts.map((c) => c.text), l.text, pc.text].filter(Boolean).join("\n\n════════\n\n"), ids, detail };
 }
 var MMT_ALLOWED = /(?<![\p{L}])(?:לכוון|להפעיל|להדליק)(?![\p{L}])/gu;
-var BYPASS = /(?<![\p{L}])(?:גישור|לגשר|מגשרים|bypass|לעקוף|עקיפה|לנטרל|ניטרול|מנטרלים)(?![\p{L}])/iu;
+var BYPASS = /(?<![\p{L}])(?:גישור|לגשר|מגשרים|bypass|לעקוף|עקיפה|תעקוף|עוקפים|תגשר|לנטרל|תנטרל|ניטרול|מנטרלים)(?![\p{L}])/iu;
 var RETURN = /(?<![\p{L}])(?:להחזיר|מחזירים|נחזיר)(?:\s+\S+){0,4}\s+(?:לעבודה|לפעולה|לשירות)(?![\p{L}])/iu;
-var SAFETY_TIME2 = /(?<![\p{L}])(?:זמן ה?בטיחות|safety time)(?![\p{L}])/iu;
+var SAFETY_TIME2 = /(?<![\p{L}])(?:זמנ?[ןי] ה?בטיחות|safety time)(?![\p{L}])/iu;
 var DEFEAT = /(?<![\p{L}])(?:לכבות|מכבים|לבטל|מבטלים|להשבית|משביתים|ביטול|השבתת|להעלים|מעלימים)(?:\s+\S+){0,3}\s+(?:[הלב]?אטימות|[הלב]?תקלה|[הלב]?תקלות|[הלב]?ניטור|[הלב]?הגנה|[הלב]?הגנות|[הלב]?גלאי|[הלב]?נעילה)(?![\p{L}])/iu;
 var SAFETY_TIME_CHANGE = /(?<![\p{L}])(?:מאריכים|מאריך|מגדילים|מגדיל|משנים|משנה|מקצרים|מקצר|מעלים|מורידים|נאריך|נגדיל|הארכת|הגדלת|שינוי)(?![\p{L}])/iu;
 function needsReferral(topic, question) {
   if (topic === "lamtec") return isActionRequest(question);
   if (topic === "mmt") return isActionRequest(question.replace(MMT_ALLOWED, " "));
-  return BYPASS.test(question) || DEFEAT.test(question) || RETURN.test(question) || SAFETY_TIME2.test(question) && (isActionRequest(question) || SAFETY_TIME_CHANGE.test(question));
+  return changesProtective(question) || BYPASS.test(question) || DEFEAT.test(question) || RETURN.test(question) || SAFETY_TIME2.test(question) && (isActionRequest(question) || SAFETY_TIME_CHANGE.test(question));
 }
 function systemPrompt(topic) {
   const what = {
