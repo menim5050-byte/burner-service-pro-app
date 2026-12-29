@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { rankParams } from '../engine/param-search';
 import type { BookParam, CatalogRecord } from '../engine/types';
 import { isolateLatin } from './FieldCases';
 import { Accordion, Card, Ltr, SafetyNote, SourceChip, TopBar } from '../ui/parts';
@@ -53,6 +54,13 @@ export function searchParams(params: BookParam[], q: string): BookParam[] {
   return params.filter((p) => { const hay = `${p.book?.titleHe ?? ''} ${p.book?.titleEn ?? ''} ${p.book?.he ?? ''}`.toLowerCase(); return ws.every((w) => hay.includes(w)); });
 }
 
+/** A sentence in the technician's own words, when no name holds all of its words: the closest parameters, best first. */
+export function closestParams(params: BookParam[], q: string): BookParam[] {
+  if (paramNumber(q) || q.trim().length < 3) return [];
+  return rankParams(params.map((p) => ({ no: p.no, title: `${p.book?.titleHe ?? ''} ${p.book?.titleEn ?? ''}`, text: p.book?.he ?? '' })), q)
+    .map((no) => params.find((p) => p.no === no)!);
+}
+
 function Figure({ page }: { page: number }) {
   const [zoom, setZoom] = useState(false);
   const f = FIGURES[page]!;
@@ -84,6 +92,7 @@ export function ParamCard({ p, defaultOpen }: { p: BookParam; defaultOpen?: bool
       <ul className="space-y-2">
         {b.he.split(/\r?\n/).map((l, i) => <li key={i} className="leading-relaxed">{isolateLatin(l)}</li>)}
       </ul>
+      {p.no === '729' && <p className="text-steam">הערה שלנו, לא מהספר: זה לא <Ltr>Pb1</Ltr>. <Ltr>Pb1</Ltr> נמצא בבקר העומס <Ltr>RWF55</Ltr> ומשפיע על כמה חזק הוא מבקש הספק כשהלחץ רחוק מנקודת העבודה. <Ltr>P 729</Ltr> נמצא בבקר המבער <Ltr>LAMTEC</Ltr> וקובע כמה זמן, לפחות, לוקח למבער לעבור בין הספק הבסיס להספק הגבוה. הספר לא כותב שהוא משפיע על ההצתה או על ברז הגז הראשי. זה גם לא קוד תקלה <Ltr>729</Ltr>.</p>}
       {p.no === '787' && <p className="text-steam">הערה שלנו, לא מהספר: בשורת הערך 0 כתוב בספר <Ltr>"maintenance mode on"</Ltr>, אבל בעמוד <Ltr>99</Ltr> כתוב להחזיר ל־0 בסיום הכיוון. הספר לא מיישב את הסתירה, ולכן צריך לברר את המשמעות עם שירות מורשה.</p>}
       {p.no === '779' && <p className="text-steam">הערה שלנו, לא מהספר: בעמוד <Ltr>151</Ltr> כתוב 4 שניות, ובמקרא בעמוד <Ltr>104</Ltr> כתוב 5 שניות (עם מבער הצתה). הספר לא מסביר את ההבדל.</p>}
       {p.no === '780' && <p className="text-steam">הערה שלנו, לא מהספר: בעמוד <Ltr>151</Ltr> כתוב 3 שניות לגז, ובמקרא בעמוד <Ltr>104</Ltr> כתוב 4 שניות בלי לציין דלק. הספר לא מסביר את ההבדל.</p>}
@@ -95,6 +104,7 @@ export function ParamCard({ p, defaultOpen }: { p: BookParam; defaultOpen?: bool
       {['901', '902', '917', '918'].includes(p.no) && <p className="text-steam">הערה שלנו, לא מהספר: ברירת המחדל בטבלה (עמוד <Ltr>54</Ltr>) שונה מהגדרת המפעל שבעמוד <Ltr>53</Ltr>. הספר לא מסביר את ההבדל.</p>}
       <SourceChip s={b.source} />
       {(PARAM_FIGURES[p.no] ?? []).map((n) => <Figure key={n} page={n} />)}
+      <p className="text-mute">איפה רואים אותו, לפי הספר (עמוד <Ltr>16</Ltr>): בתוכנת המחשב של <Ltr>LAMTEC</Ltr>, או ביחידת התכנות: אחרי הסיסמה מגיעים ל־<Ltr>PARM</Ltr> ובוחרים את הפרמטר במקשים <Ltr>6</Ltr> או <Ltr>7</Ltr>. זהירות: שינוי לא דורש אישור, הוא נשמר מיד.</p>
       <p className="text-red-300">לטכנאי מוסמך בלבד, לפי נוהל האתר. האפליקציה לא ממליצה לשנות פרמטר.</p>
       <Accordion title="הנוסח בספר (אנגלית)">
         <div dir="ltr" className="font-mono text-left whitespace-pre-line">{b.titleEn ? `P ${p.no}: ${b.titleEn}\n` : ''}{b.en.replace(/\r/g, '')}</div>
@@ -121,7 +131,10 @@ export function ParamsScreen({ params, initialQuery, hints, onBack }: { params: 
   const digits = paramNumber(q);
   const exact = shown !== undefined && shown === digits ? params.filter((p) => p.no === shown) : [];
   const exactGap = shown !== undefined && shown === digits && NOT_IN_BOOK.some(([no]) => no === shown);
-  const hits = exactGap ? [] : exact.length ? exact : searchParams(params, q);
+  const found = exactGap ? [] : exact.length ? exact : searchParams(params, q);
+  /** Free words that no parameter holds word for word. */
+  const closest = found.length ? [] : closestParams(params, q);
+  const hits = found.length ? found : closest;
   const gaps = exact.length ? [] : NOT_IN_BOOK.filter(([no, name]) => !q.trim() || (digits ? no.startsWith(digits) : name.toLowerCase().includes(q.trim().toLowerCase())));
   const open = (no: string) => { setQ(no); setShown(no); };
   const similar = digits ? similarNumbers(digits, params.map((p) => p.no)).slice(0, 6) : [];
@@ -136,7 +149,7 @@ export function ParamsScreen({ params, initialQuery, hints, onBack }: { params: 
       <div className="px-4 pt-4 space-y-3">
         <p className="text-slate-300">המספרים שרואים בתוכנת הטכנאי של <Ltr>LAMTEC ETAMATIC</Ltr>, עם ההסבר מהספר. לקריאה והבנה בלבד.</p>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); field.current?.blur(); setShown(digits); }}>
-          <input ref={field} value={q} onChange={(e) => { setQ(e.target.value); setShown(undefined); }} aria-label="חיפוש פרמטר" placeholder="מספר או שם, למשל 783" enterKeyHint="search"
+          <input ref={field} value={q} onChange={(e) => { setQ(e.target.value); setShown(undefined); }} aria-label="חיפוש פרמטר" placeholder="מספר, שם או מילים שלך" enterKeyHint="search"
             className="flex-1 min-w-0 h-12 px-4 rounded-xl bg-card border border-line outline-none focus:border-accent placeholder:text-slate-500" />
           <button type="submit" disabled={!q.trim()} className="h-12 px-4 rounded-xl bg-accent text-white font-bold whitespace-nowrap disabled:opacity-50">הצג פרמטר</button>
         </form>
@@ -150,9 +163,10 @@ export function ParamsScreen({ params, initialQuery, hints, onBack }: { params: 
           </Card>
         )}
         {missing && hits.length + gaps.length > 0 && <p className="text-mute">פרמטרים שהמספר שלהם מתחיל ב־<Ltr>{digits}</Ltr>:</p>}
-        {[...hits.map((p) => ({ no: p.no, el: <ParamCard key={`${p.no}${exact.length ? '-open' : ''}`} p={p} defaultOpen={exact.length > 0} /> })),
+        {closest.length > 0 && <p className="text-mute">אין פרמטר בשם הזה בדיוק. אלה הפרמטרים הקרובים למה שכתבת:</p>}
+        {[...hits.map((p) => ({ no: p.no, el: <ParamCard key={`${p.no}${exact.length ? '-open' : closest[0] === p ? '-first' : ''}`} p={p} defaultOpen={exact.length > 0 || closest[0] === p} /> })),
           ...gaps.map(([no, name]) => ({ no, el: <Card key={no} className="text-sm"><b>פרמטר <Ltr>{no}</Ltr></b> – <Ltr>{name}</Ltr><div className="text-steam">חסר בספר: הפרמטר הזה לא מופיע בספר. השם לקוח מתוכנת הטכנאי.</div></Card> })),
-        ].sort((x, y) => Number(x.no) - Number(y.no)).map((x) => x.el)}
+        ].sort((x, y) => (closest.length ? 0 : Number(x.no) - Number(y.no))).map((x) => x.el)}
         <SafetyNote />
       </div>
     </div>

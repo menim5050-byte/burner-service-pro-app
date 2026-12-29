@@ -132,3 +132,12 @@
 - Read: all open Hebrew text, warnings and labels ("לא מהספר"), and the book page as "מקור: ספר LAMTEC, עמוד N" (the name of the book). Not read: closed windows, the book's original English/Italian next to a translation, buttons, picture help lines, the customer list, USB tables.
 - src/speech: text.ts (signs a voice cannot say; H009 digit by digit), blocks.ts (text in reading order), Reader.tsx (player). Reading stops when the text is replaced (next step, other screen).
 - Checked: tests/speech.test.ts, mocked browser test case 12 with a fake voice. Open: how the real Hebrew voices sound on Meni's Android and on an iPhone; a device without a Hebrew voice gets install steps.
+
+## 2026-12-29 – Burner rise rate: the assistant and the search now find P 729
+- Why it was missed: the assistant's catalog held only the LAMTEC fault codes, so on 28.12 it answered that the rise rate is not in the books. The parameters screen matched only the book's exact words.
+- The assistant now gets all 120 LAMTEC parameters (`param:<no>`, shown as the same verified card). `ensureParams` (server) adds the P 729 card to every question about how fast the burner rises, opens or drops, whatever the model picked.
+- `src/engine/param-search.ts`: everyday words, a number inside a sentence, field subjects. Shared by the screen and the server.
+- Safety: a "refer" answer never carries a parameter; switching off the leak test, a fault or flame monitoring is refused before the AI.
+- P 729 card: our own labelled note on Pb1 (RWF55) against P 729 (LAMTEC). Every parameter card says where the book says it is reached (p. 16).
+- Checked: separate book check, two code reviews, dry run of 16 free questions with a stand-in model, all tests, mocked browser test at 390px.
+- Open: the book's restart counts per code (p. 76 on) are not in the assistant's catalog.

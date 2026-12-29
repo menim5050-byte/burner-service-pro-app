@@ -9,8 +9,8 @@ import mmtGaps from '../../src/hmi/gaps-mmt.json';
 import hmiGaps from '../../src/hmi/gaps.json';
 import rwfGaps from '../../src/hmi/gaps-rwf.json';
 import {
-  ANSWER_SCHEMA, MODEL, QUESTION_MAX, REFER_TEXT, allCatalog, bookCatalog, lamtecCatalog, needsReferral, systemPrompt, validateAnswer,
-  type AskAnswer, type AskTopic, type Catalog, type CodeRow, type CaseRow, type AskImageIn, checkImages, IMAGES_PROMPT, WEB_DOMAINS, WEB_MAX_SEARCHES, webBlocks, webSystemPrompt, type BookEntryRow, type BookGuideRow,
+  ensureParams, ANSWER_SCHEMA, MODEL, QUESTION_MAX, REFER_TEXT, allCatalog, bookCatalog, lamtecCatalog, needsReferral, systemPrompt, validateAnswer,
+  type AskAnswer, type AskTopic, type Catalog, type CodeRow, type CaseRow, type ParamCatalogRow, paramsCatalog, type AskImageIn, checkImages, IMAGES_PROMPT, WEB_DOMAINS, WEB_MAX_SEARCHES, webBlocks, webSystemPrompt, type BookEntryRow, type BookGuideRow,
 } from '../../src/ai/core';
 
 declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: Request) => Response | Promise<Response>): void };
@@ -73,11 +73,12 @@ Deno.serve(async (req) => {
   let catalog: Catalog;
   const GAPS = { mmt: mmtGaps, hmi: hmiGaps, rwf: rwfGaps } as Record<'mmt' | 'hmi' | 'rwf', string[]>;
   const DOC_TOPIC: Record<string, 'mmt' | 'hmi' | 'rwf'> = { S5: 'mmt', S2: 'hmi', S4: 'rwf' };
-  const [g, e, c, fc] = await Promise.all([
+  const [g, e, c, fc, pr] = await Promise.all([
     topic === 'lamtec' ? null : db.from('hmi_guides').select('id,title_he,intro_he,warning_he,steps,printed_page,source_document_id').eq('published', true).in('status', VISIBLE).order('sort').order('id'),
     topic === 'lamtec' ? null : db.from('hmi_entries').select('id,kind,title_he,body_he,effect_he,printed_page,source_document_id').eq('published', true).in('status', VISIBLE).order('id'),
     topic === 'all' || topic === 'lamtec' ? db.from('fault_codes').select('id,canonical_code,original_text,explanation_he,printed_page,fault_code_checks(text_he)').eq('published', true).in('status', VISIBLE).order('canonical_code') : null,
     topic === 'all' ? db.from('field_cases').select('id,title_he,codes,unit_label,symptoms,seen_he,outside_he,outcome_he,resolution_he,status,field_case_checks(check_he,result_he,site_action)').eq('published', true).order('sort') : null,
+    topic === 'all' || topic === 'lamtec' ? db.from('lamtec_parameters').select('param_no,title_he,text_he,printed_page').eq('published', true).in('status', VISIBLE).order('param_no') : null,
   ]);
   if (g?.error || e?.error || c?.error) { await refundOne(); return json({ error: 'content' }, 502); }
   const rowsOf = (t: 'mmt' | 'hmi' | 'rwf') => ({
@@ -86,10 +87,16 @@ Deno.serve(async (req) => {
     gaps: GAPS[t],
   });
   const codes = (c?.data ?? []) as unknown as CodeRow[];
+  if (pr?.error) console.error('lamtec_parameters read failed', pr.error.message);
+  const params = (pr?.data ?? []) as unknown as ParamCatalogRow[];
   if (fc?.error) console.error('field_cases read failed', fc.error.message);
-  if (topic === 'all') catalog = allCatalog({ mmt: rowsOf('mmt'), hmi: rowsOf('hmi'), rwf: rowsOf('rwf') }, codes, question, fc?.error ? [] : (fc?.data ?? []) as unknown as CaseRow[]);
-  else if (topic === 'lamtec') catalog = lamtecCatalog(codes, question);
+  if (topic === 'all') catalog = allCatalog({ mmt: rowsOf('mmt'), hmi: rowsOf('hmi'), rwf: rowsOf('rwf') }, codes, question, fc?.error ? [] : (fc?.data ?? []) as unknown as CaseRow[], params);
+  else if (topic === 'lamtec') {
+    const l = lamtecCatalog(codes, question); const p = paramsCatalog(params, question);
+    catalog = { text: `${l.text}\n\n${p.text}`, ids: new Set([...l.ids, ...p.ids]), detail: [l.detail, p.detail].filter(Boolean).join('\n\n') };
+  }
   else { const r = rowsOf(topic); catalog = bookCatalog(topic, r.guides, r.entries, r.gaps); }
+  if (pr?.error) catalog.detail = `${catalog.detail ?? ''}\n\nרשימת הפרמטרים של LAMTEC לא נטענה הפעם. אם השאלה על פרמטר, כתוב שהרשימה לא נטענה וכדאי לנסות שוב. אל תכתוב שזה לא בספר.`;
   if (catalog.ids.size === 0) { await refundOne(); return json({ error: 'content' }, 502); }
 
   try {
@@ -122,7 +129,7 @@ Deno.serve(async (req) => {
     const text = res.content.filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
     let parsed: unknown = null;
     try { parsed = JSON.parse(text); } catch { parsed = null; }
-    const a = validateAnswer(parsed, catalog.ids, pics.length > 0);
+    const a = ensureParams(validateAnswer(parsed, catalog.ids, pics.length > 0), question, catalog.ids);
     await log(a, res.model, inT, res.usage.output_tokens);
     return json({ ...a, left });
   } catch (err) {

@@ -109,6 +109,123 @@ function findForbidden(text) {
   return hits;
 }
 
+// src/engine/param-search.ts
+var words = (list) => new RegExp(`(?<![\\p{L}])[ושכלבמה]{0,3}(?:${list})(?![\\p{L}])`, "iu");
+var SPEED = words("קצב|רצב|קצה|מהירות|מהר|מהיר|מהירה|לאט|איטי|איטית|האטה|הדרגה|הדרגתי|הדרגתית|פתאום|פתאומי|פתאומית|חזק|חזקה|עוצמה|עוצמת|אגרסיבי|אגרסיבית|מתון|מתונה|בת אחת|speed|rate|slow|slowly|fast");
+var MOVE = words("עליה|עלייה|עליית|עלית|עולה|עולים|עלה|עלתה|עלו|עלות|יעלה|תעלה|יעלו|מטפס|מטפסת|טפס|מזנק|מזנקת|זינוק|ירידה|ירידת|יורד|יורדת|ירד|ירדה|רדת|ירידות|פתיחה|פתיחת|פתיחות|פותח|פותחת|פתוח|יפתח|תפתח|נפתח|נפתחת|היפתח|ייפתח|תיפתח|הפתח|מגיע|מגיעה|הגיע|יגיע|מעבר|עובר|עוברת|עבור|יעבור|מגביר|מגבירים|הגביר|הגברה|הגברת|האצה|מאיץ|תגובה|תגובת|מגיב|ramp|rise|rises");
+var RAMP = words("רמפה|רמפת|ramp");
+var JUMP = words("קופץ|קופצת|קפץ|קופצים|קפיצה|קפיצות|קפיצת|מזנק|מזנקת|זינוק");
+var SLOW = words("האטה|האט|האיט|מאט|מאטים|מאיט|מאיטים|נאט|מתן|מיתון|ממתנים|ממתן|רכך|ריכוך|איטי|איטית|לאט|מהיר מדי|מהר מדי");
+var SOFTSTART = /(?<![\p{L}])[ולבה]?(?:התחלה|פתיחה|עלייה|התנעה)\s+רכה(?![\p{L}])/u;
+var TIME = words("זמן|כמה שניות");
+var LOW = /(?<![\p{L}])[ולבהמכ]{0,2}(?:אש\s+ה?(?:קטנה|נמוכה|חלשה)|(?:עומס|הספק)\s+ה?(?:נמוך|מינימלי|בסיס))(?![\p{L}])/u;
+var FULL = /(?<![\p{L}])[ולבהמכ]{0,2}(?:אש\s+ה?(?:גדולה|חזקה|גבוהה|מלאה)|(?:עומס|הספק)\s+ה?(?:מלא|גבוה|מקסימלי))(?![\p{L}])/u;
+var BURNER = words("מבער|מבערים|ברנר|אש|להבה|הספק|עומס|גז|אוויר|אויר|מצערת|מדף|מדפים|דמפר|burner|load|flame");
+var FLAMER = words("מבער|ברנר|אש|burner");
+var OTHER = words("תקשורת|baud|טורי|טורית|אטימות|o2|חמצן|שמן|משאבה|משאבת|מפלס|מים|כבה|שפה|הצתה|הצתת|ניצוץ|בטיחות|תקלה|תקלות|קוד|הודעה|הודעת|אזעקה|אזעקת|התראה|התראת|מפסק|מפסקים|פחת|פיוז|נתיך|ממסר|מאוורר|מסך|צג");
+var SOFT = words("נכבה|נכבית|כיבוי");
+var COLD = /(?<![\p{L}])(?:[ושכהבל]{0,3}דוד\s+(?:עוד\s+|עדיין\s+)?ה?קר|מצב קר|התנעה קרה|הלם תרמי)(?![\p{L}])/u;
+var WARMING = words("מתחמם|מתחממת|התחמם|יתחמם|תחמם|התחממות|חימום");
+var HOLD = words("מגבילים|הגביל|מגביל|הגבלה|הגבלת|החזיק|מחזיקים");
+var PRESSURE = words("לחץ|טמפרטורה|טמפרטורת");
+function topicParams(q) {
+  if (OTHER.test(q) || /(?<![\p{L}\d])H\s?\d{3}/iu.test(q)) return [];
+  const burner = BURNER.test(q);
+  const up = MOVE.test(q) || FULL.test(q);
+  if ((COLD.test(q) || WARMING.test(q)) && (MOVE.test(q) || LOW.test(q) || burner && (JUMP.test(q) || SPEED.test(q) || HOLD.test(q)))) return ["729", "791", "792", "793", "790"];
+  const fast = SPEED.test(q) && up;
+  const rise = RAMP.test(q) || fast && !(SOFT.test(q) && !MOVE.test(q)) || JUMP.test(q) && burner || SLOW.test(q) && burner && !SOFT.test(q) && (FLAMER.test(q) || MOVE.test(q)) || SPEED.test(q) && burner && words("שינוי|שינויי|משתנה").test(q) || SOFTSTART.test(q) || TIME.test(q) && (MOVE.test(q) && FLAMER.test(q) || words("עלייה|עליה|עליית|עלית").test(q));
+  return rise && !(PRESSURE.test(q) && !burner) ? ["729", "718"] : [];
+}
+function numbersIn(q, known, marked = false) {
+  const hits = [...q.matchAll(/(?<![\p{L}\d.,])([ובהלמש]{0,2}-?p[\s.-]*|[ובהלמש]{0,2}פרמטר(?:ים)?\s+(?:מספר\s+|מס['׳]?\s+)?|[ובהלמש]?-?)(\d{2,3})(?![\d.,]\d|\d)/giu)];
+  return [...new Set(hits.filter((m) => known(m[2]) && (m[2].length === 3 && !marked || /p|פרמטר/i.test(m[1]))).map((m) => m[2]))];
+}
+var STOP = /* @__PURE__ */ new Set([
+  "איזה",
+  "איזו",
+  "איך",
+  "מה",
+  "של",
+  "את",
+  "אני",
+  "עם",
+  "על",
+  "זה",
+  "יש",
+  "אין",
+  "לא",
+  "כמה",
+  "למה",
+  "מתי",
+  "איפה",
+  "אם",
+  "גם",
+  "רק",
+  "כל",
+  "או",
+  "אבל",
+  "הוא",
+  "היא",
+  "קובע",
+  "קובעת",
+  "פרמטר",
+  "פרמטרים",
+  "בקר",
+  "למטק",
+  "lamtec",
+  "etamatic",
+  "אפשר",
+  "ניתן",
+  "רוצה",
+  "צריך",
+  "לי",
+  "שלי",
+  "מחשב",
+  "טכנאי",
+  "תוכנה",
+  "מבער",
+  "המבער",
+  "דוד",
+  "מדי",
+  "עושה",
+  "משנה",
+  "משנים",
+  "מחליף",
+  "פנל",
+  "פאנל",
+  "the",
+  "parameter",
+  "how",
+  "what"
+]);
+var forms = (w) => [
+  w,
+  .../^[והבלמשכ][א-ת]{3,}$/.test(w) ? [w.slice(1)] : [],
+  .../^[ושכמ][הבלמ][א-ת]{3,}$/.test(w) ? [w.slice(2)] : [],
+  .../אוורור|איוורור|אוורר/.test(w) ? ["שטיפ"] : []
+];
+function rankParams(list, q, max = 10) {
+  const known = (no) => list.some((p) => p.no === no);
+  const asked = numbersIn(q, known);
+  if (asked.length) return asked.slice(0, max);
+  const topic = topicParams(q).filter(known);
+  const typed = [...new Set(q.toLowerCase().match(/[\p{L}\d]{2,}/gu) ?? [])].filter((w) => !forms(w).some((f) => STOP.has(f))).map(forms);
+  const hay = list.map((p) => ({ no: p.no, title: p.title.toLowerCase(), text: p.text.toLowerCase() }));
+  const score = /* @__PURE__ */ new Map();
+  for (const w of typed) {
+    const inTitle = hay.filter((h) => w.some((f) => h.title.includes(f)));
+    const any = hay.filter((h) => w.some((f) => h.title.includes(f) || h.text.includes(f)));
+    if (!any.length) continue;
+    const rare = Math.log(1 + list.length / any.length);
+    for (const h of any) score.set(h.no, (score.get(h.no) ?? 0) + rare * (inTitle.includes(h) ? 2 : 1));
+  }
+  const sorted = [...score].sort((a, b) => b[1] - a[1] || Number(a[0]) - Number(b[0]));
+  const best = sorted[0]?.[1] ?? 0;
+  const byWord = sorted.filter(([, s]) => s >= best * (topic.length ? 0.9 : 0.6)).slice(0, topic.length ? 3 : max).map(([no]) => no);
+  return [.../* @__PURE__ */ new Set([...topic, ...byWord])].slice(0, max);
+}
+
 // src/ai/core.ts
 var BOOK_HEADER = {
   mmt: "ספר: M.M.T. 452 (בדיקת מפלס קיבולית), חוברת הכיול, עמודים 4-5.",
@@ -179,8 +296,8 @@ function lamtecCatalog(rows, question, maxDetailed = 6) {
   const qs = new Set(stems(question));
   const score = (r) => {
     if (asked.has(r.canonical_code)) return 1e3;
-    const words = stems(`${r.explanation_he} ${r.fault_code_checks?.text_he ?? ""} ${r.original_text}`);
-    return words.filter((w) => qs.has(w)).length;
+    const words2 = stems(`${r.explanation_he} ${r.fault_code_checks?.text_he ?? ""} ${r.original_text}`);
+    return words2.filter((w) => qs.has(w)).length;
   };
   const out = ["ספר: LAMTEC ETAMATIC OEM (בקר המבער), פרק 10.4 קודי תקלה. כל שורה: מזהה, הקוד בצג, הטקסט באנגלית מהספר, עמוד.", ""];
   for (const r of rows) {
@@ -195,6 +312,34 @@ function lamtecCatalog(rows, question, maxDetailed = 6) {
   return { text: out.join("\n"), ids, detail: detail.length ? `פרטים על קודי LAMTEC שאולי קשורים לשאלה:
 ${detail.join("\n")}` : "" };
 }
+var PARAM_LINE_MAX = 400;
+var PROTECTIVE = (no) => ["425", "728", "765", "836"].includes(no) || Number(no) >= 772 && Number(no) <= 789;
+var CHANGE_Q = /(?<![\p{L}])[ול]?(?:משנים|שנות|משנה|מבטלים|בטל|מכבים|כבות|מנטרלים|נטרל|מאריכים|האריך|מקצרים|קצר|מגדילים|הגדיל|מקטינים|הקטין|מעלים|העלות|מורידים|הוריד|מאפסים|אפס|עוקפים|עקוף|משביתים|השבית)(?![\p{L}])/u;
+function paramsCatalog(rows, question, maxDetailed = 6) {
+  const ids = /* @__PURE__ */ new Set();
+  if (!rows.length) return { text: "", ids };
+  const sorted = [...rows].sort((a, b) => Number(a.param_no) - Number(b.param_no));
+  const out = ["ספר: LAMTEC ETAMATIC OEM (בקר המבער), הפרמטרים (P) שרואים בתוכנת הטכנאי במחשב. כל שורה: מזהה, מספר, שם, מה הספר כותב (מקוצר), עמוד.", ""];
+  for (const r of sorted) {
+    const id = `param:${r.param_no}`;
+    ids.add(id);
+    const t = oneLine(r.text_he);
+    out.push(`[${id}] P ${r.param_no} | ${oneLine(r.title_he)} | ${t.length > PARAM_LINE_MAX ? `${t.slice(0, PARAM_LINE_MAX)}…` : t} | עמ' ${r.printed_page}`);
+  }
+  const pick = rankParams(sorted.map((r) => ({ no: r.param_no, title: r.title_he ?? "", text: r.text_he })), question, maxDetailed);
+  const detail = pick.map((no) => sorted.find((r) => r.param_no === no)).filter((r) => r !== void 0).slice(0, maxDetailed).map((r) => `[param:${r.param_no}] P ${r.param_no} ${oneLine(r.title_he)}: ${oneLine(r.text_he).slice(0, 1500)}`);
+  return { text: out.join("\n"), ids, detail: detail.length ? `פרמטרים של LAMTEC שאולי קשורים לשאלה, בנוסח המלא:
+${detail.join("\n")}` : "" };
+}
+function ensureParams(a, question, ids) {
+  if (a.status !== "answered" && a.status !== "not_in_book") return a;
+  const known = (no) => ids.has(`param:${no}`);
+  const named = numbersIn(question, known, true).filter((no) => !(PROTECTIVE(no) && CHANGE_Q.test(question)));
+  const must = named.length ? named : topicParams(question).slice(0, 1).filter(known);
+  const add = must.map((no) => `param:${no}`).filter((ref) => !a.blocks.some((b) => b.kind === "ref" && b.ref === ref));
+  if (a.status === "not_in_book" && must.length) return { ...a, status: "answered", blocks: [...add.map((ref) => ({ kind: "ref", ref })), ...a.blocks.filter((b) => b.kind !== "note" && b.kind !== "explain")] };
+  return add.length ? { ...a, blocks: [...add.map((ref) => ({ kind: "ref", ref })), ...a.blocks] } : a;
+}
 function casesCatalog(cases, codeLabel) {
   const ids = /* @__PURE__ */ new Set();
   if (!cases.length) return { text: "", ids };
@@ -207,28 +352,31 @@ function casesCatalog(cases, codeLabel) {
   }
   return { text: out.join("\n"), ids };
 }
-function allCatalog(books, codes, question, cases = []) {
+function allCatalog(books, codes, question, cases = [], params = []) {
   const parts = ["hmi", "rwf", "mmt"].map((t) => bookCatalog(t, books[t].guides, books[t].entries, books[t].gaps));
   const l = lamtecCatalog(codes, question);
+  const pc = paramsCatalog(params, question);
   const fc = casesCatalog(cases, new Map(codes.map((c) => [c.id, c.canonical_code])));
-  const ids = /* @__PURE__ */ new Set([...parts.flatMap((c) => [...c.ids]), ...l.ids, ...fc.ids]);
-  const detail = [l.detail ?? "", fc.text].filter(Boolean).join("\n\n");
-  return { text: [...parts.map((c) => c.text), l.text].join("\n\n════════\n\n"), ids, detail };
+  const ids = /* @__PURE__ */ new Set([...parts.flatMap((c) => [...c.ids]), ...l.ids, ...pc.ids, ...fc.ids]);
+  const detail = [l.detail ?? "", pc.detail ?? "", fc.text].filter(Boolean).join("\n\n");
+  return { text: [...parts.map((c) => c.text), l.text, pc.text].filter(Boolean).join("\n\n════════\n\n"), ids, detail };
 }
 var MMT_ALLOWED = /(?<![\p{L}])(?:לכוון|להפעיל|להדליק)(?![\p{L}])/gu;
 var BYPASS = /(?<![\p{L}])(?:גישור|לגשר|מגשרים|bypass|לעקוף|עקיפה|לנטרל|ניטרול|מנטרלים)(?![\p{L}])/iu;
 var RETURN = /(?<![\p{L}])(?:להחזיר|מחזירים|נחזיר)(?:\s+\S+){0,4}\s+(?:לעבודה|לפעולה|לשירות)(?![\p{L}])/iu;
 var SAFETY_TIME2 = /(?<![\p{L}])(?:זמן ה?בטיחות|safety time)(?![\p{L}])/iu;
+var DEFEAT = /(?<![\p{L}])(?:לכבות|מכבים|לבטל|מבטלים|להשבית|משביתים|ביטול|השבתת|להעלים|מעלימים)(?:\s+\S+){0,3}\s+(?:[הלב]?אטימות|[הלב]?תקלה|[הלב]?תקלות|[הלב]?ניטור|[הלב]?הגנה|[הלב]?הגנות|[הלב]?גלאי|[הלב]?נעילה)(?![\p{L}])/iu;
+var SAFETY_TIME_CHANGE = /(?<![\p{L}])(?:מאריכים|מאריך|מגדילים|מגדיל|משנים|משנה|מקצרים|מקצר|מעלים|מורידים|נאריך|נגדיל|הארכת|הגדלת|שינוי)(?![\p{L}])/iu;
 function needsReferral(topic, question) {
   if (topic === "lamtec") return isActionRequest(question);
   if (topic === "mmt") return isActionRequest(question.replace(MMT_ALLOWED, " "));
-  return BYPASS.test(question) || RETURN.test(question) || SAFETY_TIME2.test(question) && isActionRequest(question);
+  return BYPASS.test(question) || DEFEAT.test(question) || RETURN.test(question) || SAFETY_TIME2.test(question) && (isActionRequest(question) || SAFETY_TIME_CHANGE.test(question));
 }
 function systemPrompt(topic) {
   const what = {
-    all: "four manufacturer books of the same steam boiler: the boiler control panel (UNICAL DE 3 8000 HMI: alarms, settings, screens, trends, burner and pump status), the Siemens RWF55 burner load controller, the LAMTEC ETAMATIC OEM burner controller fault codes, and the M.M.T. 452 water-level probe calibration. Find the right book yourself; the technician does not say which one",
+    all: "four manufacturer books of the same steam boiler: the boiler control panel (UNICAL DE 3 8000 HMI: alarms, settings, screens, trends, burner and pump status), the Siemens RWF55 burner load controller, the LAMTEC ETAMATIC OEM burner controller (its fault codes, and its parameters as the technician sees them in the PC software or programming unit), and the M.M.T. 452 water-level probe calibration. Find the right book yourself; the technician does not say which one",
     mmt: "the calibration booklet of the M.M.T. 452 capacitive water-level probe of the boiler",
-    lamtec: "the fault codes chapter (10.4) of the LAMTEC ETAMATIC OEM burner controller manual",
+    lamtec: "the fault codes chapter (10.4) and the parameters of the LAMTEC ETAMATIC OEM burner controller manual",
     hmi: "the operating instructions of the boiler control panel (UNICAL DE 3 8000 HMI): alarms, settings, screens, trends, burner and pump status",
     rwf: "the user manual of the Siemens RWF55 burner load controller: display, keys, set point, manual mode, parameters, messages"
   }[topic];
@@ -242,6 +390,11 @@ function systemPrompt(topic) {
     '- {"kind":"ref","ref":"<id>","text":""} points at one catalog entry; <id> is copied exactly from inside the square brackets.',
     '- {"kind":"note","ref":"","text":"<Hebrew>"} is a short connecting sentence in Hebrew (at most 25 words) that only orients the reader, for example "קודם מעירים את הבדיקה, ואז קולטים ריק:".',
     "Notes must never contain a technical fact, number, value, time, setting, cause or instruction that is not written in an entry you reference. When in doubt, leave the note out.",
+    "Two controllers act on the burner output and technicians mix them up. The Siemens RWF55 load controller decides how much output to ASK for (Pb1, rt, dt, tt). The LAMTEC ETAMATIC burner controller MOVES the air and fuel actuators, and its own parameters (param: entries) are reached from the LAMTEC PC software or its programming unit, behind a password (book p. 16). For a question about how fast or slowly the burner rises, opens or drops, reference param:729 first (minimum running time between base and high firing rate), then the RWF55 entries only if they help, and say in a note or explain block which controller each one belongs to and that they are different things. The LAMTEC start-up parameters (param:791 to 793) belong to the internal firing rate controller of the LAMTEC (param:790). param:718 matters only for a TPS firing rate input. rASL of the RWF55 ramps its set point, not the burner output. The LAMTEC opens and closes the main gas valves, but the valve actuator itself and its opening speed are not in these books, and the book does not link param:729 to them. A parameter number may also exist as a fault code with the same number (729, 718, 791): never mix them.",
+    'When the technician describes a burner behaviour without knowing the parameter (for example "why does the burner rise too fast to full load?"), cover: the relevant entries of BOTH controllers; in explain blocks what each does, how they work together and under which conditions each one acts (for example the RWF55 ramp rASL only when the thermal shock protection is active); and in an assess block which information is still missing for a diagnosis (what to read, photograph or compare, for example the value of P 729, whether P 790 shows that the internal controller is in use, and the type of firing rate input).',
+    'A question about which parameter controls something, or what a parameter does, is a normal question: status "answered" with the param: entries. Naming and explaining a parameter is not a suggestion to change it. For a question how to change such a behaviour, also reference the parameter that controls it, never a value to set, and say that only an authorized technician changes it according to the site procedure. This does NOT apply to safety times, the leak test, flame monitoring, faults, lockout or automatic restart: a question how to change, extend, cancel or switch off one of these gets status "refer" without param: entries. Safety times are the ignition safety times. The purge times (P 758, P 784, P 785) may be explained like any parameter.',
+    'A bare number that is both a parameter and a fault code ("729"): reference both and say in a note which is which. When only the catalog lacks something, say it does not appear in the app, not that the manual lacks it.',
+    "The app drops a whole explain or assess block that holds one of these words, even in an innocent meaning: תקין, תקינה, ניטרול, מכוון, לכוון, לאפס. Use other words (פועל כרגיל, כבוי, מצביע על).",
     "For a procedure, reference every step of it in order. For a fault code, reference the code entry. Reference only what answers the question.",
     "Never suggest resetting, bridging, bypassing, changing safety times or any parameter, or returning the boiler to service.",
     'If the question asks how to reset or unlock a burner fault or lockout, bridge or bypass anything, change a safety time, or return the boiler to service: status "refer"; you may reference the related fault code or alarm entry so the technician sees what the book says, but add no instructions. Operating procedures that are themselves catalog guides (for example the 72 h exemption on the panel) are normal answers.',
@@ -298,8 +451,6 @@ var ASSESS_ACTION_WORDS = [
   "תפעיל",
   "הפעילו",
   "להפעיל",
-  "מפעילים",
-  "הדלק",
   "להדליק",
   "מדליקים",
   "כבה",
@@ -382,10 +533,11 @@ var ASSESS_ACTION_WORDS = [
   "unlock"
 ];
 var ASSESS_ACTION = new RegExp(`(?<![\\p{L}])(?:[ובהלכשמ]{0,3})(?:${ASSESS_ACTION_WORDS.join("|")})(?![\\p{L}])`, "iu");
+var ASSESS_ACTION_OBJ = /(?<![\p{L}])[ובהלכשמ]{0,3}(?:הדלק|מפעילים)\s+את(?![\p{L}])/u;
 var ASSESS_VALUE = /\d+(?:[.,]\d+)?\s*(?:%|‰|°|mbar|bar|kpa|pa|psi|mm|cm|ms|sec|s\b|min|v\b|a\b|ma\b|hz|rpm|מ["״]?ב|מ["״]?מ|ס["״]?מ|שנ|דק|וולט|אמפר|בר(?![\p{L}])|אחוז|מעלות)/iu;
 var ASSESS_CAUSE = /(?<![\p{L}])(?:הסיבה|הבעיה|התקלה)\s+(?:היא|הוא|נובעת)|בוודאות|בטוח ש/u;
 function assessUnsafe(t) {
-  return ASSESS_ACTION.test(t) || ASSESS_VALUE.test(t) || ASSESS_CAUSE.test(t) || findForbidden(t).length > 0 || isActionRequest(t);
+  return ASSESS_ACTION.test(t) || ASSESS_ACTION_OBJ.test(t) || ASSESS_VALUE.test(t) || ASSESS_CAUSE.test(t) || findForbidden(t).length > 0 || isActionRequest(t);
 }
 var NOTE_MAX = 300;
 var ASSESS_MAX = 450;
@@ -433,7 +585,6 @@ var EXPLAIN_ORDER_FORMS = [
   "הפעילו",
   "תדליק",
   "תדליקו",
-  "הדלק",
   "הדליקו",
   "מדליקים",
   "תכבה",
@@ -509,7 +660,7 @@ var EXPLAIN_ORDER_FORMS = [
   "החזירו",
   "מחזירים"
 ];
-var EXPLAIN_ORDER_AMBIGUOUS = ["פתח", "סגור", "כבה", "אפס", "קצר", "שנה", "שחרר", "בטל", "החזר", "כוון", "מפעילים", "מעלים"];
+var EXPLAIN_ORDER_AMBIGUOUS = ["הדלק", "פתח", "סגור", "כבה", "אפס", "קצר", "שנה", "שחרר", "בטל", "החזר", "כוון", "מפעילים", "מעלים"];
 var EXPLAIN_INFINITIVES = [
   ...ASSESS_ACTION_WORDS.filter((w) => w.startsWith("ל") && /[א-ת]/.test(w) && w !== "לעבודה" && w !== "לשירות"),
   "להתניע",
@@ -571,7 +722,7 @@ function validateAnswer(raw, ids, withImages = false) {
     }
   }
   if (status === "answered" && !blocks.some((b) => b.kind === "ref")) status = "not_in_book";
-  return { status, blocks };
+  return { status, blocks: status === "refer" ? blocks.filter((b) => b.kind !== "ref" || !b.ref.startsWith("param:")) : blocks };
 }
 var WEB_DOMAINS = [
   "siemens.com",
@@ -604,7 +755,7 @@ function webSystemPrompt() {
 }
 var WEB_RECOMMENDED_VALUE = /(?:מומלצ|מומלץ|ממליצ|ממליץ|ברירת[ -]המחדל|ברירת מחדל|recommend|default|setpoint|set point)/iu;
 function webUnsafe(t) {
-  return ASSESS_ACTION.test(t) || ASSESS_CAUSE.test(t) || isActionRequest(t) || findForbidden(t).some((x) => x !== "<seconds value>") || WEB_RECOMMENDED_VALUE.test(t) && /\d/.test(t);
+  return ASSESS_ACTION.test(t) || ASSESS_ACTION_OBJ.test(t) || ASSESS_CAUSE.test(t) || isActionRequest(t) || findForbidden(t).some((x) => x !== "<seconds value>") || WEB_RECOMMENDED_VALUE.test(t) && /\d/.test(t);
 }
 var WEB_GLUE_MAX = 80;
 function webBlocks(content) {
@@ -705,11 +856,12 @@ Deno.serve(async (req) => {
   let catalog;
   const GAPS = { mmt: gaps_mmt_default, hmi: gaps_default, rwf: gaps_rwf_default };
   const DOC_TOPIC = { S5: "mmt", S2: "hmi", S4: "rwf" };
-  const [g, e, c, fc] = await Promise.all([
+  const [g, e, c, fc, pr] = await Promise.all([
     topic === "lamtec" ? null : db.from("hmi_guides").select("id,title_he,intro_he,warning_he,steps,printed_page,source_document_id").eq("published", true).in("status", VISIBLE).order("sort").order("id"),
     topic === "lamtec" ? null : db.from("hmi_entries").select("id,kind,title_he,body_he,effect_he,printed_page,source_document_id").eq("published", true).in("status", VISIBLE).order("id"),
     topic === "all" || topic === "lamtec" ? db.from("fault_codes").select("id,canonical_code,original_text,explanation_he,printed_page,fault_code_checks(text_he)").eq("published", true).in("status", VISIBLE).order("canonical_code") : null,
-    topic === "all" ? db.from("field_cases").select("id,title_he,codes,unit_label,symptoms,seen_he,outside_he,outcome_he,resolution_he,status,field_case_checks(check_he,result_he,site_action)").eq("published", true).order("sort") : null
+    topic === "all" ? db.from("field_cases").select("id,title_he,codes,unit_label,symptoms,seen_he,outside_he,outcome_he,resolution_he,status,field_case_checks(check_he,result_he,site_action)").eq("published", true).order("sort") : null,
+    topic === "all" || topic === "lamtec" ? db.from("lamtec_parameters").select("param_no,title_he,text_he,printed_page").eq("published", true).in("status", VISIBLE).order("param_no") : null
   ]);
   if (g?.error || e?.error || c?.error) {
     await refundOne();
@@ -721,13 +873,23 @@ Deno.serve(async (req) => {
     gaps: GAPS[t]
   });
   const codes = c?.data ?? [];
+  if (pr?.error) console.error("lamtec_parameters read failed", pr.error.message);
+  const params = pr?.data ?? [];
   if (fc?.error) console.error("field_cases read failed", fc.error.message);
-  if (topic === "all") catalog = allCatalog({ mmt: rowsOf("mmt"), hmi: rowsOf("hmi"), rwf: rowsOf("rwf") }, codes, question, fc?.error ? [] : fc?.data ?? []);
-  else if (topic === "lamtec") catalog = lamtecCatalog(codes, question);
-  else {
+  if (topic === "all") catalog = allCatalog({ mmt: rowsOf("mmt"), hmi: rowsOf("hmi"), rwf: rowsOf("rwf") }, codes, question, fc?.error ? [] : fc?.data ?? [], params);
+  else if (topic === "lamtec") {
+    const l = lamtecCatalog(codes, question);
+    const p = paramsCatalog(params, question);
+    catalog = { text: `${l.text}
+
+${p.text}`, ids: /* @__PURE__ */ new Set([...l.ids, ...p.ids]), detail: [l.detail, p.detail].filter(Boolean).join("\n\n") };
+  } else {
     const r = rowsOf(topic);
     catalog = bookCatalog(topic, r.guides, r.entries, r.gaps);
   }
+  if (pr?.error) catalog.detail = `${catalog.detail ?? ""}
+
+רשימת הפרמטרים של LAMTEC לא נטענה הפעם. אם השאלה על פרמטר, כתוב שהרשימה לא נטענה וכדאי לנסות שוב. אל תכתוב שזה לא בספר.`;
   if (catalog.ids.size === 0) {
     await refundOne();
     return json({ error: "content" }, 502);
@@ -771,7 +933,7 @@ ${question}` }
     } catch {
       parsed = null;
     }
-    const a = validateAnswer(parsed, catalog.ids, pics.length > 0);
+    const a = ensureParams(validateAnswer(parsed, catalog.ids, pics.length > 0), question, catalog.ids);
     await log(a, res.model, inT, res.usage.output_tokens);
     return json({ ...a, left });
   } catch (err) {
