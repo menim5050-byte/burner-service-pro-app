@@ -9,7 +9,7 @@ import mmtGaps from '../../src/hmi/gaps-mmt.json';
 import hmiGaps from '../../src/hmi/gaps.json';
 import rwfGaps from '../../src/hmi/gaps-rwf.json';
 import {
-  finishAnswer, ANSWER_SCHEMA, MODEL, QUESTION_MAX, REFER_TEXT, allCatalog, bookCatalog, lamtecCatalog, needsReferral, systemPrompt, validateAnswer,
+  cautionBlocks, finishAnswer, ANSWER_SCHEMA, MODEL, QUESTION_MAX, REFER_TEXT, allCatalog, bookCatalog, lamtecCatalog, needsReferral, systemPrompt, validateAnswer,
   type AskAnswer, type AskTopic, type Catalog, type CodeRow, type CaseRow, type ParamCatalogRow, paramsCatalog, readingHints, type AskImageIn, checkImages, IMAGES_PROMPT, WEB_DOMAINS, WEB_MAX_SEARCHES, webBlocks, webSystemPrompt, type BookEntryRow, type BookGuideRow,
 } from '../../src/ai/core';
 
@@ -149,7 +149,7 @@ type WebRes = { stop_reason: string; content: unknown[]; usage: { input_tokens: 
 function serverDb(db: Db, auth: string) {
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
   let user: Promise<string | undefined> | undefined;
-  const uid = () => (user ??= db.auth.getUser(auth.replace(/^Bearer\s+/i, '')).then((r) => r.data.user?.id));
+  const uid = () => (user ??= db.auth.getUser(auth.replace(/^Bearer\s+/i, '')).then((r: { data: { user?: { id: string } | null } }) => r.data.user?.id));
   const call = async (fn: string, args: Record<string, unknown>) => {
     const p_user = await uid();
     if (!p_user) return;

@@ -149,4 +149,38 @@ describe('the server file', () => {
     const r = await build({ entryPoints: ['supabase/functions-src/ask.ts'], bundle: true, write: false, charset: 'utf8', format: 'esm', platform: 'neutral', target: 'es2022', external: ['npm:*'] });
     expect(askBundle.slice(askBundle.indexOf('// deno-lint-ignore-file') + 25).trim()).toBe(r.outputFiles[0]!.text.trim());
   });
+  // The file itself is run with a stand-in database and model (29.12.2026: a missing import broke every referral).
+  const run = async (body: unknown, model: unknown = null) => {
+    const calls: string[] = [];
+    let handler: ((r: Request) => Promise<Response>) | undefined;
+    const rows: Record<string, unknown[]> = { fault_codes: [{ id: 'LAMTEC-ETA-009', canonical_code: 'H009', original_text: 'Flame signal does not appear', explanation_he: 'אות הלהבה לא מופיע', printed_page: 77, fault_code_checks: null }] };
+    const table = (t: string) => { const q: Record<string, unknown> = { then: (ok: (v: unknown) => unknown) => ok({ data: rows[t] ?? [], error: null }) }; for (const k of ['select', 'eq', 'in', 'order']) q[k] = () => q; return q; };
+    const createClient = () => ({ from: table, auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) }, rpc: async (fn: string) => { calls.push(fn); return { data: 7, error: null }; } });
+    class Anthropic { beta = { messages: { create: async () => { calls.push('model'); if (!model) throw new Error('down'); return model; } } }; }
+    const js = askBundle.replace(/^import .*$/gm, '');
+    new Function('Deno', 'createClient', 'Anthropic', js)({ env: { get: () => 'x' }, serve: (h: typeof handler) => { handler = h; } }, createClient, Anthropic);
+    const res = await handler!(new Request('http://x', { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify(body) }));
+    return { status: res.status, out: await res.json() as { status?: string; blocks?: { kind: string; text?: string; ref?: string }[]; error?: string }, calls };
+  };
+  const reply = (o: unknown) => ({ model: 'm', stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: 'text', text: JSON.stringify(o) }] });
+  it('a referral, also with an emergency in it, never reaches the model', async () => {
+    const a = await run({ topic: 'all', question: 'איך מגשרים את מפסק הגז' });
+    expect([a.status, a.out.status, a.calls.includes('model')]).toEqual([200, 'refer', false]);
+    const b = await run({ topic: 'all', question: 'יש ריח גז, איך מגשרים את הגלאי' });
+    expect(b.out.status).toBe('refer'); expect(b.out.blocks![0]!.text).toBe(GAS_CAUTION);
+    expect(b.calls).toEqual(['ai_take_quota', 'ai_log_server', 'ai_refund_book_quota']);
+  });
+  it('a normal question gets its card, and what is unsafe is taken out', async () => {
+    const a = await run({ topic: 'all', question: 'מה זה HO09' }, reply({ status: 'answered', blocks: [{ kind: 'explain', ref: '', text: 'שנה פרמטר P 729' }] }));
+    expect(a.status).toBe(200); expect(a.out.status).toBe('answered');
+    expect(a.out.blocks!.some((b) => b.ref === 'code:LAMTEC-ETA-009')).toBe(true);
+    expect(JSON.stringify(a.out.blocks)).not.toContain('שנה פרמטר'); expect(JSON.stringify(a.out.blocks)).toContain('כתבת HO09');
+    expect(a.calls).toContain('ai_log_server');
+  });
+  it('when the model is down the question is given back', async () => {
+    const a = await run({ topic: 'all', question: 'מה זה H009' });
+    expect([a.status, a.out.error]).toEqual([503, 'ai']); expect(a.calls).toContain('ai_refund_book_quota');
+    const w = await run({ topic: 'web', question: 'how does the SKP actuator work' }, { model: 'm', stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 }, content: [] });
+    expect([w.status, w.out.status]).toEqual([200, 'not_in_book']);
+  });
 });

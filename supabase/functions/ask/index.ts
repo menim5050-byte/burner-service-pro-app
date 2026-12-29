@@ -576,7 +576,7 @@ function cautionsFor(q) {
   if (!out.length && flameTrouble(q)) out.push(FLAME_CAUTION);
   return out;
 }
-var cautionBlocks2 = (q, status) => cautionsFor(q).filter((t) => t !== FLAME_CAUTION || status !== "out_of_scope" && status !== "error").map((text) => ({ kind: "note", text }));
+var cautionBlocks = (q, status) => cautionsFor(q).filter((t) => t !== FLAME_CAUTION || status !== "out_of_scope" && status !== "error").map((text) => ({ kind: "note", text }));
 function finishAnswer(answer, question, ids) {
   let a = ensureParams(answer, question, ids);
   if (a.status === "answered" || a.status === "not_in_book") {
@@ -594,7 +594,7 @@ function finishAnswer(answer, question, ids) {
   const blocks = a.blocks.filter((b, i) => !(b.kind === "note" && b.text.endsWith(":") && a.blocks[i + 1]?.kind !== "ref"));
   const read = a.status === "answered" || a.status === "not_in_book" ? typoCodes(question).filter((x) => ids.has("code:LAMTEC-ETA-" + x.code.slice(1))) : [];
   blocks.unshift(...read.map((x) => ({ kind: "note", text: `כתבת ${x.typed}. קראתי את זה כ־${x.code}, וזה לא ודאי. לפני שמשתמשים בכרטיס מוודאים שזה בדיוק מה שכתוב בצג.` })));
-  blocks.unshift(...cautionBlocks2(question, a.status));
+  blocks.unshift(...cautionBlocks(question, a.status));
   return { ...a, blocks };
 }
 var MMT_ALLOWED = /(?<![\p{L}])(?:לכוון|להפעיל|להדליק)(?![\p{L}])/gu;
