@@ -49,6 +49,7 @@ function readCache<T>(uid: string, what: 'units' | 'catalog' | 'hmi'): T | null 
   try { const raw = localStorage.getItem(cacheKey(uid, what)); return raw ? (JSON.parse(raw) as T) : null; } catch { return null; }
 }
 function writeCache(uid: string, what: 'units' | 'catalog' | 'hmi', v: unknown) {
+  if (savedSession()?.user.id !== uid) return;   // an answer that arrives after signing out must not leave a copy behind
   try { localStorage.setItem(cacheKey(uid, what), JSON.stringify(v)); } catch { /* full storage: run without cache */ }
 }
 export function clearCaches(): void {
@@ -72,15 +73,29 @@ export async function signInPassword(email: string, password: string): Promise<v
 
 /** An old sign-in with no signal cannot be closed through the client (it first tries to renew it and gives up), so after a few
  *  seconds the copy on this phone is deleted here. Otherwise a shared phone would open the same account again. */
-async function closeSignIn(scope: 'global' | 'local'): Promise<void> {
-  await Promise.race([db().auth.signOut({ scope }).catch(() => undefined), new Promise((r) => { setTimeout(r, 4_000); })]);
-  try { for (const k of Object.keys(localStorage)) if (/^sb-.+-auth-token/.test(k)) localStorage.removeItem(k); } catch { /* no storage */ }
+async function closeSignIn(): Promise<void> {
+  const keys = () => { try { return Object.keys(localStorage).filter((k) => /^sb-.+-auth-token/.test(k)); } catch { return []; } };
+  const id = (k: string) => { const raw = localStorage.getItem(k) ?? ''; try { return signInId((JSON.parse(raw) as Session).access_token) ?? raw; } catch { return raw; } };
+  const old = new Map(keys().map((k) => [k, id(k)]));
+  closing++;
+  const done = db().auth.signOut({ scope: 'local' }).catch(() => undefined).finally(() => { closing--; });
+  await Promise.race([done, new Promise((r) => { setTimeout(r, 4_000); })]);
+  // Only the sign-in that was open when leaving began: someone may have signed in again meanwhile (code-doctor 29.12).
+  for (const k of keys()) if (old.has(k) && old.get(k) === id(k)) localStorage.removeItem(k);
 }
-export async function signOut(): Promise<void> { clearCaches(); await closeSignIn('global'); }
-/** Closes the sign-in on this phone first and only then tells the server, so it works with no internet (trial end, Meni 18.12). */
+/** Which sign-in a token belongs to (stays the same when the token is renewed). */
+export function signInId(token: string | undefined): string | null {
+  try { return (JSON.parse(atob(token!.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/'))) as { session_id?: string }).session_id ?? null; } catch { return null; }
+}
+let closing = 0;
+/** True while this phone itself is leaving. A sign-out seen at any other time came from the server (password changed, blocked, released). */
+export const isLeavingHere = () => closing > 0;
+/** Closes the sign-in on THIS phone only. Never on all phones (Meni 29.12.2026: he uses two phones, and leaving one closed the
+ *  other; a refused second phone of a customer also closed the customer's own phone). A password change still ends the others.
+ *  Works with no internet too (trial end, Meni 18.12). */
 export async function signOutHere(): Promise<void> {
   clearCaches();
-  await closeSignIn('local');
+  await closeSignIn();
 }
 
 /** Owner "forgot password" (Meni 18.12): Supabase e-mails a one-time link back to this page.

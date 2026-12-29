@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import App, { type AppEnv } from './App';
 import { openedFromRecovery, openedWithLinkError, supabase } from './data/client';
-import { askAssistant, claimDevice, isAppOwner, panelFiles, loadCatalog, loadEvents, loadHmi, loadUnits, clearLinkFromUrl, clearTrialOver, isTrialEmail, markTrialOver, myTrialEnd, readLinkFromUrl, savedTrialEnd, saveEvent, savedSession, saveTrialEnd, sessionEnded, signInCustomer, signOut, signOutHere, trialGate, trialOverMarked, type DeviceState, type TrialOver, type TrialEndLookup } from './data/api';
+import { askAssistant, claimDevice, clearCaches, isLeavingHere, signInId, isAppOwner, panelFiles, loadCatalog, loadEvents, loadHmi, loadUnits, clearLinkFromUrl, clearTrialOver, isTrialEmail, markTrialOver, myTrialEnd, readLinkFromUrl, savedTrialEnd, saveEvent, savedSession, saveTrialEnd, sessionEnded, signInCustomer, signOutHere, trialGate, trialOverMarked, type DeviceState, type TrialOver, type TrialEndLookup } from './data/api';
 import { AdminFieldCases } from './screens/AdminFieldCases';
 import { AdminCustomers } from './screens/AdminCustomers';
 import { loadHmiImages } from './hmi/images';
@@ -47,6 +47,8 @@ function TrialBar({ end, onEnd }: { end: Date; onEnd: () => void }) {
   );
 }
 
+const CLOSED_REMOTELY = 'הכניסה בטלפון הזה נסגרה. זה קורה אחרי החלפת סיסמה, חסימה, שחרור מכשיר או יציאה בחלון אחר. היכנס שוב עם הסיסמה העדכנית.';
+
 export default function Live() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [device, setDevice] = useState<{ uid: string; s: DeviceState; trialEnd: Date | null } | null>(null);
@@ -64,7 +66,11 @@ export default function Live() {
     void signOutHere();
   };
   /** Signs out also with no signal: the screen returns to the sign-in even if the server was not reached. */
-  const leave = async () => { await signOut(); setSession(null); };
+  const leave = async () => {
+    const old = signInId(session?.access_token);
+    await signOutHere();
+    setSession((cur) => (cur && old && signInId(cur.access_token) !== old ? cur : null));   // a new sign-in made meanwhile stays
+  };
   // A trial link (#trial=...) or a personal link (#join=...) signs in by itself, after closing any other account on this phone.
   const [linkEntry, setLinkEntry] = useState(() => readLinkFromUrl());
   // After a trial ends, the "about" window stays on this phone, also after a reload (Meni 18.12). A new trial link starts fresh.
@@ -73,7 +79,10 @@ export default function Live() {
   useEffect(() => {
     if (!supabase) return;
     let alive = true;
-    const { data } = supabase.auth.onAuthStateChange((e, s) => { if (!alive) return; if (e === 'PASSWORD_RECOVERY') setRecovery(true); if (e === 'SIGNED_IN' && s?.user.id !== closedUid.current) { closedUid.current = null; setClosed(''); } setSession(s ?? (e === 'INITIAL_SESSION' ? savedSession() : null)); });
+    const { data } = supabase.auth.onAuthStateChange((e, s) => { if (!alive) return; if (e === 'PASSWORD_RECOVERY') setRecovery(true);
+      // Closed by the server, not on this phone: say why and remove the copy kept for work with no signal (29.12.2026).
+      if (e === 'SIGNED_OUT' && !isLeavingHere()) { clearCaches(); setNotice(CLOSED_REMOTELY); }
+      if (e === 'SIGNED_IN' && s?.user.id !== closedUid.current) { closedUid.current = null; setClosed(''); } setSession(s ?? (e === 'INITIAL_SESSION' ? savedSession() : null)); });
     if (linkEntry) { clearLinkFromUrl(); clearTrialOver(); }   // the user name and password are in state now; keep them out of the address bar
     (async () => {
       if (linkEntry) {
@@ -203,7 +212,7 @@ function SignedIn({ session, onEnded, onLeave }: { session: Session; onEnded: (w
   useEffect(() => { isAppOwner().then(setOwner).catch(() => setOwner(false)); }, [uid]);
   // A password change by the owner ends the shared account's sessions: check on start, every 5 minutes and when the app comes back to the screen.
   useEffect(() => {
-    const check = () => { sessionEnded().then((ended) => { if (ended) { onEnded('הכניסה נסגרה: הסיסמה הוחלפה, הגישה נחסמה או שהמכשיר שוחרר. היכנס שוב עם הפרטים שקיבלת.'); out(); } }).catch(() => undefined); };
+    const check = () => { sessionEnded().then((ended) => { if (ended) { onEnded(CLOSED_REMOTELY); out(); } }).catch(() => undefined); };
     check();
     const t = window.setInterval(check, 5 * 60 * 1000);
     const vis = () => { if (document.visibilityState === 'visible') check(); };
