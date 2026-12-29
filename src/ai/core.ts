@@ -3,7 +3,7 @@
 // already published and verified (guide steps, book items, fault codes) and may add short connecting notes, which the
 // app shows apart and labels "הסבר עוזר, לא מהספר". The app renders every pointed item from its own verified copy.
 import { findForbidden, isActionRequest } from '../engine/phrases';
-import { PROTECTIVE, changesProtective, numbersIn, rankParams, topicParams } from '../engine/param-search';
+import { PROTECTIVE, changesProtective, numbersIn, rankParams, topicParams, withoutDone } from '../engine/param-search';
 import { codesInQuestion, shortCodes, shortParam } from '../engine/query';
 export { codesInQuestion };
 
@@ -229,14 +229,12 @@ const RETURN = /(?<![\p{L}])(?:להחזיר|מחזירים|נחזיר)(?:\s+\S+)
 const SAFETY_TIME = /(?<![\p{L}])(?:זמנ?[ןי] ה?בטיחות|safety time)(?![\p{L}])/iu;
 /** Switching off a protection or hiding a fault. */
 const DEFEAT = /(?<![\p{L}])(?:לכבות|מכבים|לבטל|מבטלים|להשבית|משביתים|ביטול|השבתת|להעלים|מעלימים)(?:\s+\S+){0,3}\s+(?:[הלב]?אטימות|[הלב]?תקלה|[הלב]?תקלות|[הלב]?ניטור|[הלב]?הגנה|[הלב]?הגנות|[הלב]?גלאי|[הלב]?נעילה)(?![\p{L}])/iu;
-/** "אחרי הגדלת זמן הבטיחות": a report of what was done, not a request. */
-const DONE_CHANGE = /(?<![\p{L}])(?:אחרי|לאחר|מאז|בעקבות)\s+(?:שינוי|הארכת|הגדלת)(?![\p{L}])/gu;
 const SAFETY_TIME_CHANGE = /(?<![\p{L}])(?:מאריכים|מאריך|מגדילים|מגדיל|משנים|משנה|מקצרים|מקצר|מעלים|מורידים|נאריך|נגדיל|הארכת|הגדלת|שינוי)(?![\p{L}])/iu;
 export function needsReferral(topic: AskTopic, question: string): boolean {
   if (topic === 'lamtec') return isActionRequest(question);
   // 'all' (and the book topics): only the hard cases are refused before the AI; the model answers "refer" for the rest.
   if (topic === 'mmt') return isActionRequest(question.replace(MMT_ALLOWED, ' '));
-  return changesProtective(question) || BYPASS.test(question) || DEFEAT.test(question) || RETURN.test(question) || (SAFETY_TIME.test(question) && (isActionRequest(question) || SAFETY_TIME_CHANGE.test(question.replace(DONE_CHANGE, ' '))));
+  return changesProtective(question) || BYPASS.test(question) || DEFEAT.test(question) || RETURN.test(question) || (SAFETY_TIME.test(question) && (isActionRequest(question) || SAFETY_TIME_CHANGE.test(withoutDone(question))));
 }
 
 export function systemPrompt(topic: AskTopic): string {
