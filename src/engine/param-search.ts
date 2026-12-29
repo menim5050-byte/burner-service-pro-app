@@ -70,8 +70,8 @@ export const PROTECTIVE = (no: string) => ['425', '728', '765', '836'].includes(
  *  past ("העלינו את P780", "מי שינה") are not requests. */
 const NOUNS = 'שינוי|העלאה|העלאת|הורדה|הורדת|הגדלה|הגדלת|הקטנה|הקטנת|הארכה|הארכת|קיצור|הפחתה|הפחתת|השבתה|השבתת';
 /** Wording that says the change was already made, or asks about its effect: "אחרי שינוי P780 הופיע H009". Only this is taken
- *  out; a fault code in the text proves nothing ("שינוי P780 ל-5 בגלל H009" is a request). */
-const DONE = new RegExp(`(?<![\\p{L}])(?:[וש]?(?:אחרי|לאחר|מאז|בעקבות)|[ושה]?(?:עשה|עשו|עשינו|עשיתי|ביצע|ביצעו|ביצענו|היה|היתה|הייתה|נעשה|נעשתה|בוצע|בוצעה)|ה?השפעת|ה?(?:השפעה|משמעות|תוצאה)\\s+של)\\s+ה?(?:${NOUNS})(?![\\p{L}])|after\\s+changing`, 'giu');
+ *  out ('עשה' and 'נעשה' alone are also requests); a fault code in the text proves nothing ("שינוי P780 ל-5 בגלל H009" is a request). */
+const DONE = new RegExp(`(?<![\\p{L}])(?:[וש]?(?:אחרי|לאחר|מאז|בעקבות)|(?:הטכנאי|מישהו)\\s+עשה|[ושה]?(?:עשינו|עשיתי|ביצע|ביצעו|ביצענו|נעשתה|בוצע|בוצעה)|ה?השפעת|ה?(?:השפעה|משמעות|תוצאה)\\s+של)\\s+ה?(?:${NOUNS})(?![\\p{L}])|after\\s+changing`, 'giu');
 export const withoutDone = (q: string) => q.replace(DONE, ' - ');
 const CHANGE = new RegExp([
   '(?<![\\p{L}])(?:[ושהמכ]{0,2}ל(?:שנות|העלות|הוריד|הגדיל|הקטין|האריך|קצר|שים|הגדיר|כוון|עדכן|הכניס|הזין|החליף|הפחית|הנמיך|הגביר|הוסיף|כבות|השבית|דלג|בטל|קבוע|אפס|עקוף|גשר|נטרל)',
