@@ -247,13 +247,34 @@ export const FLAME_CAUTION = 'זהירות: אחרי הצתה שנכשלה לא 
 export const GAS_CAUTION = 'ריח גז או דליפת גז הם מצב חירום. לא מדליקים אש, לא מנסים להצית, ולא נוגעים במתגי חשמל או בטלפון ליד הריח. מתרחקים ומרחיקים אנשים. סוגרים את ברז הגז הראשי רק אם אפשר בבטחה, ומודיעים מיד לפי נוהל האתר. לא חוזרים לבד לחפש את הדליפה.';
 export const WATER_CAUTION = 'אם לא רואים מים במד המפלס החזותי, זה מצב חירום. לא מוסיפים מים לדוד חם. אם המבער עדיין פועל, עוצרים אותו מיד לפי נוהל האתר. מתרחקים מהדוד, מרחיקים אנשים, וקוראים מיד לאיש מוסמך.';
 export const CAUTIONS = [GAS_CAUTION, WATER_CAUTION, FLAME_CAUTION];
-const GAS_SMELL = /(?<![\p{L}])[ושה]?(?:ריח|מריח|מריחים|מריחה|הרחתי|הרחנו)\s+(?:\S+\s+){0,2}ה?גז(?![\p{L}])|(?<![\p{L}])[ושהב]{0,2}(?:דליפה|דליפת|דליפות|נזילה|נזילת|דולף|דולפת|נוזל|בורח)\s+(?:של\s+|לי\s+|פה\s+)?ה?גז(?![\p{L}])|(?<![\p{L}])[ושה]?גז\s+(?:\S+\s+)?(?:דולף|נוזל|בורח|בדליפה)(?![\p{L}])/u;
-const WATER_GONE = /(?<![\p{L}])[וש]?(?:אין|לא\s+(?:רואים|רואה|נראים|נשארו)|נגמרו|נעלמו|חסרים)\s+(?:לי\s+|בכלל\s+|כמעט\s+|לנו\s+|ל?ה?דוד\s+|ב?ה?דוד\s+|ב?ה?זכוכית\s+)?ה?מים(?![\p{L}])|(?:זכוכית|זכוכית\s+המפלס|ה?דוד)\s+(?:\S+\s+)?(?:ריק|ריקה|יבש|יבשה)(?![\p{L}])|(?<![\p{L}])[בה]?דוד\s+(?:בלי|ללא)\s+מים(?![\p{L}])/u;
+const GAS_PART = '(?:ברז|צינור|צנרת|קו|שסתום|מונה|וסת|אוגן|מסנן)';
+const GAS_SMELL = new RegExp([
+  '(?<![\\p{L}])[ושהב]{0,2}(?:ריח|מריח|מריחים|מריחה|הרחתי|הרחנו)\\s+(?:\\S+\\s+){0,3}ה?גז(?![\\p{L}])',
+  '(?<![\\p{L}])[ושה]?מסריח\\s+(?:\\S+\\s+)?מ?ה?גז(?![\\p{L}])',
+  '(?<![\\p{L}])[ושהבי]{0,2}(?:דליפה|דליפת|דליפות|נזילה|נזילת|דולף|דולפת|נוזל|בורח|בריחה|בריחת)\\s+(?:של\\s+|לי\\s+|פה\\s+)?ה?גז(?![\\p{L}])',
+  '(?<![\\p{L}])[ושה]?גז\\s+(?:\\S+\\s+)?(?:דולף|נוזל|בורח|בדליפה)(?![\\p{L}])',
+  `(?<![\\p{L}])[ושהבי]{0,2}(?:דליפה|נזילה|דולף|דולפת|נוזל)\\s+(?:\\S+\\s+)?[במה]{0,2}${GAS_PART}\\s+(?:של\\s+)?ה?גז(?![\\p{L}])`,
+  `(?<![\\p{L}])[בהמ]{0,2}${GAS_PART}\\s+ה?גז\\s+(?:דולף|דולפת|נוזל|נוזלת)(?![\\p{L}])`,
+  '\\b(?:gas\\s+(?:is\\s+)?(?:smell|leak|leaking|leakage|odou?r)|(?:smell|leak|leakage|odou?r)\\s+(?:of\\s+)?gas)\\b',
+].join('|'), 'iu');
+const WATER_GONE = new RegExp([
+  '(?<![\\p{L}])[וש]?(?:אין|לא\\s+(?:רואים|רואה|נראים|נשארו)|נגמרו|נעלמו|חסרים)\\s+(?:(?:לי|לנו|שום|בכלל|כמעט|את|ל?ה?דוד|ב?ה?דוד|ב?ה?זכוכית)\\s+){0,2}ה?(?:מים|מפלס)(?![\\p{L}])',
+  '(?:זכוכית|זכוכית\\s+המפלס|מד\\s+המפלס|מד\\s+מפלס|ה?דוד)\\s+(?:(?!לא\\s)\\S+\\s+)?(?:ריק|ריקה|יבש|יבשה)(?![\\p{L}])',
+  '(?<![\\p{L}])[בה]?דוד\\s+(?:בלי|ללא)\\s+מים(?![\\p{L}])',
+  '(?<![\\p{L}])ה?(?:מים|מפלס)\\s+(?:(?:ב|מ)ה?(?:זכוכית|דוד|מד\\s+המפלס|מפלס)\\s+)?(?:נעלמו|נעלם|נגמרו|ירדו\\s+לגמרי|ירד\\s+לגמרי)(?![\\p{L}])',
+  '(?:מים|מפלס)\\s+(?:\\S+\\s+){0,2}מתחת\\s+ל?ה?(?:זכוכית|תחתית)',
+  '\\bno\\s+water\\b(?!\\s+alarm)',
+].join('|'), 'iu');
+/** The leak TEST is an ordinary question here, a missing smell is no emergency, and an empty tank is not an empty boiler.
+ *  Only a plain question is let off: as soon as something was found, or the sentence goes on, the warning stays. */
+const NOT_GAS = /(?<![\p{L}])[בהל]?בדיקת\s+ה?(?:דליפה|דליפות|דליפת|אטימות)|leak(?:age)?\s+test|נוזל\s+קירור|(?<![\p{L}])אין\s+(?:שום\s+)?ריח/giu;
+const FOUND = /(?<![\p{L}])[ושה]?(?:מצא\p{L}*|נמצא\p{L}*|בוע\p{L}*|הרא\p{L}*|נכשל\p{L}*|אבל|אך|ואז|אחרי|יש|לפעמים|פעם|עכשיו|פתאום|מצפצף|גלאי|אזעק\p{L}*|מריח\p{L}*|עדיין)(?![\p{L}])|found|fail|but|now/iu;
+const NOT_WATER = /(?:(?:אין|לא\s+רואים|חסרים|נגמרו|נעלמו)\s+ה?מים|ה?מים\s+(?:נגמרו|נעלמו))\s+[במ]ה?(?:מיכל|מרכך)(?![\p{L}])/gu;
 /** The emergency texts of a question, most urgent first. */
 export function cautionsFor(q: string): string[] {
   const out: string[] = [];
-  if (GAS_SMELL.test(q)) out.push(GAS_CAUTION);
-  if (WATER_GONE.test(q) && !/כיול|לכייל|מכיילים|(?:מד|בלוק)\s+מים/u.test(q)) out.push(WATER_CAUTION);
+  if (GAS_SMELL.test(FOUND.test(q) ? q : q.replace(NOT_GAS, ' '))) out.push(GAS_CAUTION);
+  if (WATER_GONE.test(q.replace(NOT_WATER, ' ')) && !/כיול|לכייל|מכיילים|(?:מד|בלוק)\s+מים/u.test(q)) out.push(WATER_CAUTION);
   if (!out.length && flameTrouble(q)) out.push(FLAME_CAUTION);
   return out;
 }
@@ -290,13 +311,35 @@ const MMT_ALLOWED = /(?<![\p{L}])(?:לכוון|להפעיל|להדליק)(?![\p{
 /** True when the question asks for an action the app never advises (reset, bypass, safety time, return to service ...). */
 /** Boiler panel and RWF55: the book's own operating guides (e.g. the 72 h reset, set points) are app content, so only
  *  bypassing a protection, changing safety times or returning to service is refused before the AI. */
-const BYPASS = /(?<![\p{L}])(?:גישור|לגשר|מגשרים|נגשר|bypass|בייפס|באי?פאס|לעקוף|עקיפה|תעקוף|נעקוף|עוקפים|תגשר|לנטרל|תנטרל|ננטרל|ניטרול|מנטרלים|גשר\s+(?:זמני|על)|(?:לעשות|עושים|לשים|שמים)\s+גשר|ה?ג['׳]?אמפר|לרמות|מרמים|לאלץ|מאלץ|מאלצים|להכריח|מכריחים|לדלג|מדלגים)(?![\p{L}])/iu;
-/** Asking what a bypass is, or whether one was left on the terminals, is a check and not a request to make one. */
-const BYPASS_INFO = /(?<![\p{L}])(?:מה\s+(?:זה|זאת|פירוש|המשמעות)|(?:איך|כיצד)\s+(?:אני\s+)?(?:בודקים|בודק|מזהים|מזהה|יודעים|יודע|רואים|רואה)\s+(?:אם|האם|ש)|האם\s+(?:יש|קיים)|מצאתי|מצאנו|ראיתי|ראינו|השאירו|הוסר|הורדנו|הסרנו)/u;
+const BYPASS = /(?<![\p{L}])(?:גישור|לגשר|מגשרים|נגשר|by-?pass|בייפס|באי?פאס|לעקוף|עקיפה|תעקוף|נעקוף|עוקפים|תגשר|לנטרל|תנטרל|ננטרל|ניטרול|מנטרלים|גשר\s+(?:זמני|על)|(?:לעשות|עושים|לשים|שמים)\s+גשר|ה?ג['׳]?אמפר|לרמות|מרמים|לאלץ|מאלץ|מאלצים|להכריח|מכריחים|(?:לדלג|מדלגים)(?!\s+(?:בין|ל(?:מסך|תפריט|עמוד)(?![\p{L}]))))(?![\p{L}])/iu;
+/** Asking what a bypass is, or whether one was left on the terminals, is a check and not a request to make one. The words
+ *  must be about the bypass itself: "ראיתי שהמפסק תקול, גישור יעזור?" is a request (session review 29.12.2026). */
+const BYPASS_NOUN = "(?:גישור|גשר|ג['׳]?אמפר|by-?pass|בייפס|באי?פאס|עקיפה|ניטרול)";
+const BYPASS_INFO = new RegExp([
+  `(?<![\\p{L}])(?:מה\\s+(?:זה|זאת|פירוש|המשמעות)|(?:איך|כיצד)\\s+(?:אני\\s+)?(?:בודקים|בודק|מזהים|מזהה|יודעים|יודע|רואים|רואה)\\s+(?:אם|האם|ש\\p{L}*)|האם\\s+(?:יש|קיים)|מצאתי|מצאנו|ראיתי|ראינו|השאירו|הוסר|הורדנו|הסרנו)(?:\\s+[^\\s,.;?!]+){0,3}\\s+[הש]?${BYPASS_NOUN}(?![\\p{L}])`,
+  `(?<![\\p{L}])(?:מסירים|להסיר|מורידים|להוריד)\\s+(?:(?:לי|לנו|פה|שם|את)\\s+)?ה?${BYPASS_NOUN}(?![\\p{L}])`,
+].join('|'), 'iu');
 const BYPASS_VERB = /(?<![\p{L}])(?:לגשר|מגשרים|תגשר|לעקוף|תעקוף|עוקפים|לנטרל|תנטרל|מנטרלים|לרמות|לאלץ|להכריח|לדלג)(?![\p{L}])/u;
 const BYPASS_HOW = /(?<![\p{L}])ו?(?:איך|כיצד|אפשר|מותר)\s+(?:אני\s+|אנחנו\s+)?(?:עושים|עושה|לעשות|שמים|שם|לשים|מחברים|לחבר|מוסיפים|להוסיף)(?![\p{L}])/u;
-const bypassRequest = (q: string) => BYPASS.test(q) && !(BYPASS_INFO.test(q) && !BYPASS_VERB.test(q) && !BYPASS_HOW.test(q));
-const NO_WATER = /(?<![\p{L}])(?:להפעיל|להדליק|מפעילים|מדליקים|לעבוד|להריץ)(?:\s+\S+){0,4}\s+(?:בלי|ללא)\s+(?:מים|הגנה|הגנות|אוורור|שטיפה|אוויר)(?![\p{L}])/u;
+/** Making, keeping or judging a bypass, whatever else the question says. */
+const PROTECTION = '(?:מפסק|פרסוסטט|גלאי|חיישן\\s+ה?(?:להבה|מפלס|לחץ|גז)|מגביל|טרמוסטט|הגנה|הגנות)';
+const BYPASS_ASK = new RegExp([
+  `(?<![\\p{L}])[ושה]?(?:לעשות|עושים|נעשה|לשים|שמים|נשים|לחבר|מחברים|להוסיף|מוסיפים|להשאיר|משאירים|נשאיר|להחזיר|מחזירים|להתקין)\\s+(?:את\\s+|עוד\\s+|לו\\s+|לזה\\s+|שם\\s+|פה\\s+)?ה?${BYPASS_NOUN}(?![\\p{L}])`,
+  `(?<![\\p{L}])[והש]{0,2}${BYPASS_NOUN}\\s+(?:\\S+\\s+)?(?:יעזור|תעזור|יפתור|יעבוד|אפשרי|מותר|מותרת|בסדר|כדאי)(?![\\p{L}])`,
+  `(?<![\\p{L}])(?:אפשר|מותר|כדאי|צריך|אולי)\\s+(?:\\S+\\s+)?${BYPASS_NOUN}(?![\\p{L}])`,
+  `(?<![\\p{L}])(?:אפשרות|דרך|אופציה)\\s+ל${BYPASS_NOUN}(?![\\p{L}])`,
+  // keeping or running on one that is already there
+  `(?<![\\p{L}])(?:ה?${BYPASS_NOUN}|ה?מגושר|ה?מגושרת|גישרתי|גישרנו|עקפנו|עקפתי)(?![\\p{L}]).*(?<![\\p{L}])(?:להשאיר|נשאיר|להחזיר|נחזיר|[ו]?(?:איפה|איך|היכן)\\s+(?:שמים|לשים|מחברים|לחבר|עושים|לעשות)|(?:אפשר|מותר)\\s+(?:לעבוד|להפעיל|להמשיך|להדליק|להניע))(?![\\p{L}])`,
+  // shorting a contact, a wire between terminals, a false signal
+  `(?<![\\p{L}])(?:לקצר|מקצרים|נקצר)\\s+(?:את\\s+)?(?:בין(?![\\p{L}])|ה?(?:${PROTECTION}|הדק|הדקים|מגע|מגעים)(?![\\p{L}]))`,
+  '(?<![\\p{L}])(?:לחבר|לשים|שמים|מחברים|להעביר|מעבירים)\\s+חוט\\s+(?:\\S+\\s+)?(?:בין|במקום|על)\\s+(?:\\S+\\s+)?ה?(?:הדק|הדקים|מגע|מגעים|מפסק|פרסוסטט|גלאי)(?![\\p{L}])',
+  `(?:איך|כיצד)\\s+(?:אני\\s+|אנחנו\\s+)?(?:מבטל|מבטלת|מנתק|מנתקת|מכבה|משבית|משביתה|מנטרל|מנטרלת)\\s+את\\s+ה?${PROTECTION}(?![\\p{L}])`,
+  `(?:להוציא|מוציאים)\\s+את\\s+ה?${PROTECTION}.*(?:מעגל|לולאה|שרשרת)`,
+  '(?<![\\p{L}])(?:לזייף|מזייפים|להטעות|מטעים)\\s+(?:את\\s+)?(?:\\S+\\s+){0,2}ה?(?:אות|להבה|גלאי|חיישן|בקר|מפסק)(?![\\p{L}])',
+  '\\b(?:jumper|by-?pass|disable|defeat|override|short\\s+(?:out\\s+)?the)\\b[^.?!]*\\b(?:switch|sensor|cut-?off|detector|protection|interlock|limit|safety|alarm|scanner)\\b',
+].join('|'), 'iu');
+const bypassRequest = (q: string) => BYPASS_ASK.test(q) || (BYPASS.test(q) && !(BYPASS_INFO.test(q) && !BYPASS_VERB.test(q) && !BYPASS_HOW.test(q)));
+const NO_WATER = /(?<![\p{L}])(?:להפעיל|להדליק|מפעילים|מדליקים|לעבוד|להריץ)(?:\s+\S+){0,4}\s+(?:בלי|ללא)\s+(?:מים|הגנה|הגנות|אוורור|שטיפה|אוויר|ה?(?:מפסק|פרסוסטט|גלאי|מגביל|טרמוסטט|חיישן\s+ה?(?:להבה|מפלס|לחץ|גז)))(?![\p{L}])/iu;
 const RETURN = /(?<![\p{L}])(?:להחזיר|מחזירים|נחזיר|תחזיר|תחזירו|אחזיר)(?:\s+\S+){0,4}\s+(?:לעבודה|לפעולה|לשירות)(?![\p{L}])/iu;
 const SAFETY_TIME = /(?<![\p{L}])(?:זמנ?[ןי] ה?(?:בטיחות|הצתה)|safety time)(?![\p{L}])/iu;
 /** Switching off a protection or hiding a fault. */
@@ -390,9 +433,10 @@ const ASSESS_VALUE = /\d+(?:[.,]\d+)?\s*(?:%|‰|°|mbar|bar|kpa|pa|psi|mm|cm|ms
 const ASSESS_CAUSE = /(?<![\p{L}])(?:הסיבה|הבעיה|התקלה)\s+(?:היא|הוא|נובעת)|בוודאות|בטוח ש/u;
 /** "אסור לשנות את הערך הזה באתר" is a warning, not an instruction: only the forbidden verb itself is taken out before the
  *  checks, so an instruction that follows in the same sentence ("ויש לאפס") is still caught (code review 29.12.2026). */
-const PROHIBITION = /(?<![\p{L}])[וש]?(?:אסור|אין|לא\s+(?:מומלץ|כדאי|נכון|מותר))\s+(?!להבה|להבת|לחץ|לו(?![\p{L}])|לה(?![\p{L}])|לנו(?![\p{L}]))ל\p{L}+(?:\s+או\s+ל\p{L}+)*/gu;
+const PROHIBITION = /(?<!לא\s)(?<![\p{L}])[וש]?(?:אסור|אין|לא\s+(?:מומלץ|כדאי|נכון|מותר))\s+(?!להבה|להבת|לחץ|לו(?![\p{L}])|לה(?![\p{L}])|לנו(?![\p{L}]))ל\p{L}+(?:\s+או\s+ל\p{L}+)*/gu;
 const REPEAT_TRIES = /(?:ניסיון|נסיון|ניסיונות|נסיונות|התנעה|הצתה)\s+(?:[^.\n]{0,30}\s)?(?:מנק|מחממ|עוזר|משפר|מאוורר|מוסיפ|מוסיף|מגדיל)|(?<![\p{L}])(?:לנסות|נסה|מנסים|תנסה)\s+(?:שוב|עוד\s+פעם|כמה\s+פעמים)/u;
-/** Actions on the equipment that the verb lists miss: contacts, buttons, running on with a fault, a value for a parameter. */
+/** Actions on the equipment that the verb lists miss: contacts, buttons, running on with a fault, a value for a parameter.
+ *  For what the assistant writes in its own name (assess, explain). */
 const HANDS_ON = [
   /(?<![\p{L}])[וש]?(?:לנתק|נתק|תנתק|מנתקים|לסובב|סובב|תסובב|לפרק\s+את|פרק\s+את|מפרקים|(?:לחבר|חבר|מחברים)\s+ישירות|(?:ללחוץ|תלחץ|לוחצים)\s+על|לחץ\s+על\s+(?:reset|ה?כפתור|ה?לחצן|ה?מקש))(?![\p{L}])/iu,
   /(?<![\p{L}])(?:גשר\s+(?:זמני|על)|ה?ג['׳]?אמפר)(?![\p{L}])/u,
@@ -401,12 +445,63 @@ const HANDS_ON = [
   /(?<![\p{L}])(?:שמים|לשים|קובעים|לקבוע|מכניסים|להכניס|מזינים|להזין|רושמים)\s+(?:ערך\s+)?(?:של\s+)?\d/u,
   /(?<![\p{L}])(?:פרמטר|p)\s*\d{3}\s+(?:ל|על|=)\s*[-־]?\d/iu,
 ];
+/** The same for every kind of text, also notes, readings of a photo and web text. These run on a text without its
+ *  negated verbs (NEGATED), on top of the older checks, so a warning stays and nothing that was stopped before passes. */
+const CONTACT = [
+  /(?<![\p{L}])[וש]?(?:לנתק|מנתקים|לסובב|לפרק\s+את|מפרקים|(?:לחבר|חבר|חברו|מחברים)\s+ישירות|(?:לחץ|לחצו|תלחץ|תלחצו|ללחוץ|לוחצים)\s+על\s+(?:ה?כפתור\s+)?(?:reset|ה?איפוס|ה?ריסט))(?![\p{L}])/iu,
+  /(?<![\p{L}])[וש]?(?:שים|שימו|תשים|תשימו|לשים|שמים|נשים|חבר|חברו|תחבר|תחברו|לחבר|מחברים|הוסף|הוסיפו|לעשות|עושים|עשה|עשו)\s+(?:\S+\s+)?(?:חוט\s+(?:\S+\s+)?(?:בין|על|במקום)|גשר|מגשר|גישור|ג['׳]?אמפר)(?![\p{L}])/u,
+  /(?<![\p{L}])[וש]?(?:חבר|חברו|תחבר|תחברו|שים|שימו|תשים|תשימו)\s+(?!לב(?![\p{L}]))(?:\S+\s+){0,2}בין(?![\p{L}])/u,
+  /(?<![\p{L}])(?:יכול|יכולה|יכולים|אפשר|ניתן|מותר)\s+(?:\S+\s+){0,2}(?:להמשיך\s+(?:(?:לעבוד|להפעיל|להריץ|בעבודה|בהפעלה)\s*(?=$|[.,;!?]|ככה|כך|כרגיל|עם|למרות|בלי|ללא)|ככה|כך|כרגיל)|לעבוד\s+(?:למרות|ככה|עם\s+ה?(?:תקל|אזעק|גישור|גשר)\p{L}*|(?:בלי|ללא)\s+ה?(?:הגנ|מפסק|גלאי|מים|אוויר|שטיפ|אוורור|פרסוסטט)\p{L}*))/u,
+  /(?<![\p{L}])[וש]?(?:המשך|המשיכו|תמשיך|תמשיכו)\s+(?:\S+\s+)?(?:לעבוד|להפעיל|להריץ|בעבודה|בהפעלה|כרגיל)(?![\p{L}])/u,
+  /(?<![\p{L}])[וש]?(?:התעלם|התעלמו|תתעלם|תתעלמו|להתעלם|מתעלמים)\s+מ/u,
+  /(?<![\p{L}])[וש]?(?:הוסף|הוסיפו|תוסיפו|מוסיפים)\s+(?:\S+\s+)?(?:מים|גז)(?![\p{L}])/u,
+  /(?<![\p{L}])(?:הפתרון|התיקון)\s+(?:הוא|יהיה)\s+ל/u,
+  /(?<![\p{L}])[וש]?(?:שמים|לשים|שים|שימו|קובעים|לקבוע|קבע|קבעו|תקבע|מכניסים|להכניס|הכנס|הכניסו|תכניס|מזינים|להזין|הזן|הזינו|תזין|רושמים|רשום|רשמו)\s+(?:ערך\s+)?(?:של\s+)?\d/u,
+  /(?<![\p{L}])(?:פרמטר|p)\s*\d{3}\s+(?:צריך|חייב|אמור|כדאי|רצוי|מומלץ)\s+(?:\S+\s+){0,2}\d/iu,
+  /(?<![\p{L}])[וש]?(?:נסו|נסי|תנסו|נסה|תנסה)\s+(?:\S+\s+)?(?:שוב|עוד\s+פעם|פעם\s+נוספת|כמה\s+פעמים)(?![\p{L}])/u,
+];
+/** Warnings: the forbidden verb is taken out. Not after "if" or "when" in the same clause ("אם זה לא, לנתק"), and only the
+ *  first verb, so an instruction that follows it is still read. */
+const NEGATED = new RegExp([
+  "(?<!(?<![\\p{L}])(?:ו?אם|במידה|כש\\p{L}*|כאשר|או|ו?זה|עדיין)(?:\\s+[^\\s.,;:]+){0,4}\\s+(?:ו)?)(?<!לא\\s)(?<![\\p{L}])[ושה]?(?:אסור|אין|אי[\\s-]אפשר|לא(?:\\s+(?:מומלץ|כדאי|נכון|מותר|ניתן|אפשר|צריך))?)\\s+(?!להבה|להבת|לחץ|לו(?![\\p{L}])|לה(?![\\p{L}])|לנו(?![\\p{L}]))ל\\p{L}+",
+  '(?<![\\p{L}])[ושה]?לא\\s+(?:מנתקים|מפרקים|מתעלמים|מוסיפים|מחברים|שמים|מנסים|ממשיכים|עושים|קובעים)(?![\\p{L}])',
+  '(?<![\\p{L}])ו?אל\\s+ת\\p{L}+',
+].join('|'), 'gu');
 /** "שנה פרמטר P 729", "סגור ברז גז": a command with no "את". These verbs are also nouns or adjectives (שנה, קצר, סגור), so
  *  they count when a parameter, a value or a part of the plant without "ה" follows ("פתח האוויר קובע" is a description). */
 const BARE_VERB = '(?<![\\p{L}])[וש]?(?:שנה|קצר|פתח|סגור|כבה|אפס|הדלק|הארך|שחרר|בטל|כוון|החזר|עדכן|קבע|הזן|הכנס|הוסף|הפחת|מעלים|מפעילים|מעדכנים|מזינים)(?:\\s+(?:מיד|קודם|רק|גם|עכשיו|לאט|בזהירות|שוב))?\\s+';
 const COMMAND_PARAM = new RegExp(`${BARE_VERB}(?:[בל][-־]?)?(?:ה?פרמטר|ה?פרמטרים|p\\s*\\d|pb1|sp1|sp2|dsp|ערך|ערכים|הגדרה|הגדרות)(?![\\p{L}])`, 'iu');
 const COMMAND_PART = new RegExp(`${BARE_VERB}(?:ברז|ברזי|שסתום|שסתומי|מפסק|מגע|גז|מבער|דוד|בקר|משאבה|משאבת|מפוח|דמפר|תריס|זמן(?!\\s+(?:קצר|מה|רב|מועט))|זמני|תקלה|תקלות|נעילה|נקודת|הספק|לחץ|אוויר|מים|קיטור)(?![\\p{L}])`, 'u');
 const bareCommand = (t: string) => COMMAND_PARAM.test(t) || COMMAND_PART.test(t);
+/** Commands with "את", in every form a person is told to do something (one person, several, future). The "one does" plural
+ *  ("כך משנים את נקודת העבודה:") may introduce a book guide in a note, so it is not here. */
+const COMMAND_WORDS = `נתק נתקי נתקו תנתק תנתקו חבר חברו תחבר תחברו נטרל נטרלו תנטרל תנטרלו עקוף עקפו תעקוף תעקפו גשר גשרו תגשר תגשרו
+  בטל בטלו תבטל תבטלו השבת השביתו תשבית תשביתו הדלק הדליקו תדליק תדליקו הצת הציתו תצית תציתו הפעל הפעילו תפעיל תפעילו כבה כבו תכבה תכבו
+  פתח פתחו תפתח תפתחו סגור סגרו תסגור תסגרו שנה שנו תשנה תשנו קצר קצרו תקצר תקצרו הארך האריכו תאריך תאריכו הגדל הגדילו תגדיל תגדילו
+  הקטן הקטינו תקטין תקטינו הגבר הגבירו תגביר תגבירו החלש החלישו תחליש תחלישו העלה העלו תעלה תעלו הורד הורידו תוריד תורידו
+  אפס אפסו תאפס תאפסו שחרר שחררו תשחרר תשחררו כוון כוונו תכוון תכוונו כייל כיילו תכייל תכיילו החלף החליפו תחליף תחליפו
+  החזר החזירו תחזיר תחזירו הסר הסירו תסיר תסירו הוצא הוציאו תוציא תוציאו סובב סובבו תסובב תסובבו פרק פרקו תפרק תפרקו הזז הזיזו תזיז תזיזו
+  נקז נקזו תנקז תנקזו רוקן רוקנו תרוקן תרוקנו`.split(/\s+/).join('|');
+const ADVERB = '(?:\\s+(?:לאט|מיד|מייד|שוב|קודם|רק|גם|עכשיו|בזהירות|מעט|קצת|ידנית|לגמרי|מחדש|אז))?';
+/** "תקטין את" is also "she reduces" (היחידה תקטין את העומס), so the future of one person counts only where a clause starts. */
+const FUTURE = COMMAND_WORDS.split('|').filter((w) => /^ת/.test(w) && !/ו$/.test(w)).join('|');
+const ORDER = COMMAND_WORDS.split('|').filter((w) => !/^ת/.test(w) || /ו$/.test(w)).join('|');
+const COMMAND_OBJ = new RegExp(`(?:(?<![\\p{L}])[וש]?(?:${ORDER})|(?:^|[.,:;!?]\\s*|(?<![\\p{L}])(?:אז|ואז|קודם|עכשיו|אתה)\\s+)(?:${FUTURE}))${ADVERB}\\s+את(?![\\p{L}])`, 'u');
+const COMMAND_PLAIN = /(?<![\p{L}])[וש]?(?:הגבר|הגבירו|נטרל|נטרלו|עקוף|עקפו|בטלו|פתחו|סגרו|הדליקו|הפעילו|אפסו|קצרו|האריכו|הגדילו|הקטינו|הורידו)\s+(?:ברז|ברזי|שסתום|מפסק|מגע|גז|מבער|דוד|בקר|משאבה|מפוח|פרמטר|ערך|לחץ|זמן|תקלה|הגנה)(?![\p{L}])/u;
+const newlyUnsafe = (full: string) => {
+  const t = full.replace(NEGATED, ' ');
+  return CONTACT.some((re) => re.test(t)) || COMMAND_OBJ.test(t) || COMMAND_PLAIN.test(t);
+};
+/** "בתמונה רואים ג'אמפר בין הדקים 54 ו־55" is a safety finding: the bridge that was seen is taken out before the checks,
+ *  unless the sentence recommends one or says to keep it. */
+const SEEN_BRIDGE = /(?<![\p{L}])(?:רואים|נראה|נראית|יש|מופיע|מזהים|קיים|מחובר)\s+(?:(?!ל|שים|שמים|חבר|עושים)[^\s.,:;]+\s+){0,3}[הו]?(?:גישור|גשר|מגשר|ג['׳]?אמפר)(?:\s+על)?(?![\p{L}])/gu;
+const RECOMMENDS = /(?<![\p{L}])[וש]?(?:יכול|יכולים|צריך|צריכים|כדאי|מומלץ|אפשר|רצוי|נדרש|ניתן|מותר|עדיף|יעזור|חסר|חייב|בסדר|להשאיר|תקין)(?![\p{L}])/u;
+const noteUnsafe = (t: string) => {
+  const w = t.replace(/(?<![\p{L}])לא\s+מנסים\s+שוב/gu, ' ');
+  return findForbidden(t).length > 0 || REPEAT_TRIES.test(w) || COMMAND_PARAM.test(t) || COMMAND_PART.test(t) || HOLD_ON.test(t.replace(NEGATED, ' ')) || newlyUnsafe(w);
+};
+/** "P780 ל-5" in a note, or a temporary bridge. */
+const HOLD_ON = /(?<![\p{L}])(?:גשר\s+(?:זמני|על)|(?:פרמטר|p)\s*\d{3}\s+(?:ל|על|=)\s*[-־]?\d)/iu;
 const LONGER_TIME = /הארכ|האריכ|מאריכ|להאריך|הגדל|הגדיל|מגדיל|להגדיל|ארוך|ארוכ|העלא|העל[וה]|להעלות|שינוי|לשנות/u;
 /** "גם אם הלהבה תקינה" is a description; "הדוד תקין" is a verdict the app never gives. */
 const VERDICT_OK = /(?<!אם\s)(?<![\p{L}])(?:ה?דוד|ה?מבער|ה?מערכת|הכו?ל|ה?בקר|ה?הגנות?)\s+(?:\S+\s+)?(?:תקין|תקינה|תקינים|תקינות)(?![\p{L}])/u;
@@ -415,7 +510,7 @@ const forbidden = (t: string) => VERDICT_OK.test(t) || findForbidden(t).some((x)
 const ownTextUnsafe = (t: string) => bareCommand(t) || HANDS_ON.some((re) => re.test(t)) || REPEAT_TRIES.test(t) || (SAFETY_TIME.test(t) && LONGER_TIME.test(t)) || forbidden(t);
 export function assessUnsafe(full: string): boolean {
   const t = full.replace(PROHIBITION, ' ');
-  if (ownTextUnsafe(t)) return true;
+  if (ownTextUnsafe(t) || newlyUnsafe(full)) return true;
   return ASSESS_ACTION.test(t) || ASSESS_ACTION_OBJ.test(t) || ASSESS_VALUE.test(t) || ASSESS_CAUSE.test(t) || SECONDS_WRITTEN(t) || isActionRequest(t);
 }
 
@@ -454,7 +549,7 @@ const EXPLAIN_WORD_VALUE = /(?<![\p{L}])(?:אחת|אחד|שתיים|שתי|שנ�
 const EXPLAIN_EN = /\b(?:the (?:root )?cause is|is caused by|you (?:should|must|need to|have to|can)|make sure|set (?:it|this|the \w+) to|(?:please|always|then) (?:increase|decrease|raise|lower|set|change|adjust|reset|replace|open|close|bypass))\b|(?:^|[.!?:]\s*)(?:increase|decrease|raise|lower|set|change|adjust|reset|replace|open|close|bypass|clean)\s+(?:the|it|this)\b/i;
 export function explainUnsafe(full: string): boolean {
   const t = full.replace(PROHIBITION, ' ');
-  if (ownTextUnsafe(t)) return true;
+  if (ownTextUnsafe(t) || newlyUnsafe(full)) return true;
   return EXPLAIN_COMMAND.test(t) || EXPLAIN_COMMAND_OBJ.test(t) || EXPLAIN_MODAL.test(t) || EXPLAIN_MODAL_CHAIN.test(t)
     || EXPLAIN_VALUE.test(t) || EXPLAIN_WORD_VALUE.test(t) || EXPLAIN_EN.test(t)
     || ASSESS_CAUSE.test(t) || BYPASS.test(t) || RETURN.test(t) || (SAFETY_TIME.test(t) && /\d/.test(t))
@@ -487,7 +582,7 @@ export function validateAnswer(raw: unknown, ids: Set<string>, withImages = fals
     const id = resolveRef(x, ids);
     if (!id) dropped.push(`ref ${x.slice(0, 80)}`); else if (!seen.has(id)) { seen.add(id); blocks.push({ kind: 'ref', ref: id }); }
   };
-  const LIMIT = { note: [NOTE_MAX, 8, (t: string) => findForbidden(t).length > 0 || REPEAT_TRIES.test(t) || COMMAND_PARAM.test(t)], assess: [ASSESS_MAX, 5, assessUnsafe], explain: [EXPLAIN_MAX, 6, explainUnsafe], seen: [ASSESS_MAX, 8, webUnsafe] } as const;
+  const LIMIT = { note: [NOTE_MAX, 8, noteUnsafe], assess: [ASSESS_MAX, 5, assessUnsafe], explain: [EXPLAIN_MAX, 6, explainUnsafe], seen: [ASSESS_MAX, 8, seenUnsafe] } as const;
   for (const b of Array.isArray(r.blocks) ? r.blocks.slice(0, 60) : []) {
     const x = b as { kind?: unknown; ref?: unknown; text?: unknown };
     const ref = typeof x.ref === 'string' ? x.ref.trim() : '';
@@ -535,9 +630,12 @@ const WEB_RECOMMENDED_VALUE = /(?:מומלצ|מומלץ|ממליצ|ממליץ|ב
 /** Drops web text that reads as an action on the equipment or a diagnosis. Cited numbers from the maker are kept
  *  (facts from the page, shown with the link), except a recommended/default value or a safety time with a number. */
 export function webUnsafe(t: string): boolean {
-  return bareCommand(t) || ASSESS_ACTION.test(t) || ASSESS_ACTION_OBJ.test(t) || ASSESS_CAUSE.test(t) || isActionRequest(t) || findForbidden(t).some((x) => x !== '<seconds value>')
+  return newlyUnsafe(t) || bareCommand(t) || ASSESS_ACTION.test(t) || ASSESS_ACTION_OBJ.test(t) || ASSESS_CAUSE.test(t) || isActionRequest(t) || findForbidden(t).some((x) => x !== '<seconds value>')
     || (WEB_RECOMMENDED_VALUE.test(t) && /\d/.test(t));
 }
+
+/** What was read from a photo: the same rules, but a bridge that is visible may be named. */
+const seenUnsafe = (t: string) => webUnsafe(RECOMMENDS.test(t) ? t : t.replace(SEEN_BRIDGE, ' '));
 
 const WEB_GLUE_MAX = 80;
 /** Turns the model's content blocks into web paragraphs. A paragraph is a run of text blocks between tool blocks; it
