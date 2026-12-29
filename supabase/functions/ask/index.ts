@@ -383,6 +383,12 @@ function shortCodes(raw) {
   const q = tidy(raw);
   return [...q.matchAll(H_CODE)].filter((m) => m[1].length < 3).map((m) => ({ typed: m[0].toUpperCase(), code: canon(m[1]) })).filter((x, i, all) => all.findIndex((y) => y.code === x.code) === i);
 }
+function typoCodes(raw) {
+  return [...raw.matchAll(/(?<![\p{L}\d])(?:H[ .:־-]{0,2}(?=[\d ]{0,3}O)[\dO] ?[\dO] ?\d|H0+\d{3}|U\d{3}(?!\s*v))(?![\da-z])/giu)].flatMap((m) => {
+    const code = codesInQuestion(m[0])[0];
+    return code ? [{ typed: m[0].toUpperCase(), code }] : [];
+  }).filter((x, i, all) => all.findIndex((y) => y.code === x.code) === i);
+}
 function shortParam(q) {
   return /(?<![\p{L}\d])[ובהלמש]{0,2}[-־]?(?:p|פרמטר\s+)[\s.-]*1(?![\d.,]\d|\d)/iu.test(q) ? "1" : void 0;
 }
@@ -515,6 +521,7 @@ function ensureParams(a, question, ids) {
 }
 function readingHints(question) {
   const out = shortCodes(question).map((x) => `- הטכנאי כתב "${x.typed}". זה לא קוד מלא. ${x.code} הוא רק קריאה אפשרית שצריך לאשר מול הצג, לא עובדה.`);
+  for (const x of typoCodes(question)) out.push(`- הטכנאי כתב "${x.typed}". הקריאה ${x.code} היא הצעה שצריך לאשר מול הצג, לא עובדה.`);
   const p1 = shortParam(question);
   if (p1) out.push(`- הטכנאי כתב "P${p1}". אין פרמטר כזה של LAMTEC באפליקציה. אולי Pb1 או SP1 בבקר RWF55. בקש את השם המדויק ואת הבקר.`);
   return out.length ? `קריאת הקלט:
@@ -585,6 +592,8 @@ function finishAnswer(answer, question, ids) {
     }
   }
   const blocks = a.blocks.filter((b, i) => !(b.kind === "note" && b.text.endsWith(":") && a.blocks[i + 1]?.kind !== "ref"));
+  const read = a.status === "answered" || a.status === "not_in_book" ? typoCodes(question).filter((x) => ids.has("code:LAMTEC-ETA-" + x.code.slice(1))) : [];
+  blocks.unshift(...read.map((x) => ({ kind: "note", text: `כתבת ${x.typed}. קראתי את זה כ־${x.code}, וזה לא ודאי. לפני שמשתמשים בכרטיס מוודאים שזה בדיוק מה שכתוב בצג.` })));
   blocks.unshift(...cautionBlocks2(question, a.status));
   return { ...a, blocks };
 }
@@ -780,11 +789,15 @@ var HANDS_ON = [
   /(?<![\p{L}])(?:שמים|לשים|קובעים|לקבוע|מכניסים|להכניס|מזינים|להזין|רושמים)\s+(?:ערך\s+)?(?:של\s+)?\d/u,
   /(?<![\p{L}])(?:פרמטר|p)\s*\d{3}\s+(?:ל|על|=)\s*[-־]?\d/iu
 ];
+var BARE_VERB = "(?<![\\p{L}])[וש]?(?:שנה|קצר|פתח|סגור|כבה|אפס|הדלק|הארך|שחרר|בטל|כוון|החזר|עדכן|קבע|הזן|הכנס|הוסף|הפחת|מעלים|מפעילים|מעדכנים|מזינים)(?:\\s+(?:מיד|קודם|רק|גם|עכשיו|לאט|בזהירות|שוב))?\\s+";
+var COMMAND_PARAM = new RegExp(`${BARE_VERB}(?:[בל][-־]?)?(?:ה?פרמטר|ה?פרמטרים|p\\s*\\d|pb1|sp1|sp2|dsp|ערך|ערכים|הגדרה|הגדרות)(?![\\p{L}])`, "iu");
+var COMMAND_PART = new RegExp(`${BARE_VERB}(?:ברז|ברזי|שסתום|שסתומי|מפסק|מגע|גז|מבער|דוד|בקר|משאבה|משאבת|מפוח|דמפר|תריס|זמן(?!\\s+(?:קצר|מה|רב|מועט))|זמני|תקלה|תקלות|נעילה|נקודת|הספק|לחץ|אוויר|מים|קיטור)(?![\\p{L}])`, "u");
+var bareCommand = (t) => COMMAND_PARAM.test(t) || COMMAND_PART.test(t);
 var LONGER_TIME = /הארכ|האריכ|מאריכ|להאריך|הגדל|הגדיל|מגדיל|להגדיל|ארוך|ארוכ|העלא|העל[וה]|להעלות|שינוי|לשנות/u;
 var VERDICT_OK = /(?<!אם\s)(?<![\p{L}])(?:ה?דוד|ה?מבער|ה?מערכת|הכו?ל|ה?בקר|ה?הגנות?)\s+(?:\S+\s+)?(?:תקין|תקינה|תקינים|תקינות)(?![\p{L}])/u;
 var SECONDS_WRITTEN = (t) => findForbidden(t).includes("<seconds value>");
 var forbidden = (t) => VERDICT_OK.test(t) || findForbidden(t).some((x) => x !== "תקין" && x !== "תקינה" && x !== "<seconds value>");
-var ownTextUnsafe = (t) => HANDS_ON.some((re) => re.test(t)) || REPEAT_TRIES.test(t) || SAFETY_TIME2.test(t) && LONGER_TIME.test(t) || forbidden(t);
+var ownTextUnsafe = (t) => bareCommand(t) || HANDS_ON.some((re) => re.test(t)) || REPEAT_TRIES.test(t) || SAFETY_TIME2.test(t) && LONGER_TIME.test(t) || forbidden(t);
 function assessUnsafe(full) {
   const t = full.replace(PROHIBITION, " ");
   if (ownTextUnsafe(t)) return true;
@@ -960,7 +973,7 @@ function validateAnswer(raw, ids, withImages = false) {
       blocks.push({ kind: "ref", ref: id });
     }
   };
-  const LIMIT = { note: [NOTE_MAX, 8, (t) => findForbidden(t).length > 0 || REPEAT_TRIES.test(t)], assess: [ASSESS_MAX, 5, assessUnsafe], explain: [EXPLAIN_MAX, 6, explainUnsafe], seen: [ASSESS_MAX, 8, webUnsafe] };
+  const LIMIT = { note: [NOTE_MAX, 8, (t) => findForbidden(t).length > 0 || REPEAT_TRIES.test(t) || COMMAND_PARAM.test(t)], assess: [ASSESS_MAX, 5, assessUnsafe], explain: [EXPLAIN_MAX, 6, explainUnsafe], seen: [ASSESS_MAX, 8, webUnsafe] };
   for (const b of Array.isArray(r.blocks) ? r.blocks.slice(0, 60) : []) {
     const x = b;
     const ref = typeof x.ref === "string" ? x.ref.trim() : "";
@@ -1012,7 +1025,7 @@ function webSystemPrompt() {
 }
 var WEB_RECOMMENDED_VALUE = /(?:מומלצ|מומלץ|ממליצ|ממליץ|ברירת[ -]המחדל|ברירת מחדל|recommend|default|setpoint|set point)/iu;
 function webUnsafe(t) {
-  return ASSESS_ACTION.test(t) || ASSESS_ACTION_OBJ.test(t) || ASSESS_CAUSE.test(t) || isActionRequest(t) || findForbidden(t).some((x) => x !== "<seconds value>") || WEB_RECOMMENDED_VALUE.test(t) && /\d/.test(t);
+  return bareCommand(t) || ASSESS_ACTION.test(t) || ASSESS_ACTION_OBJ.test(t) || ASSESS_CAUSE.test(t) || isActionRequest(t) || findForbidden(t).some((x) => x !== "<seconds value>") || WEB_RECOMMENDED_VALUE.test(t) && /\d/.test(t);
 }
 var WEB_GLUE_MAX = 80;
 function webBlocks(content) {

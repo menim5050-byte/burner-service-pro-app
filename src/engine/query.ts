@@ -126,6 +126,13 @@ export function shortCodes(raw: string): { typed: string; code: string }[] {
     .filter((x, i, all) => all.findIndex((y) => y.code === x.code) === i);
 }
 
+/** "HO09", "H0009", "U106": a full code only after a letter or a zero was changed. The reading is a suggestion, never a fact. */
+export function typoCodes(raw: string): { typed: string; code: string }[] {
+  return [...raw.matchAll(/(?<![\p{L}\d])(?:H[ .:־-]{0,2}(?=[\d ]{0,3}O)[\dO] ?[\dO] ?\d|H0+\d{3}|U\d{3}(?!\s*v))(?![\da-z])/giu)]
+    .flatMap((m) => { const code = codesInQuestion(m[0])[0]; return code ? [{ typed: m[0].toUpperCase(), code }] : []; })
+    .filter((x, i, all) => all.findIndex((y) => y.code === x.code) === i);
+}
+
 /** "P1" / "פרמטר 1": the LAMTEC book has no such parameter; on the RWF55 it may be Pb1 or SP1. (P2 is named by the book.) */
 export function shortParam(q: string): '1' | undefined {
   return /(?<![\p{L}\d])[ובהלמש]{0,2}[-־]?(?:p|פרמטר\s+)[\s.-]*1(?![\d.,]\d|\d)/iu.test(q) ? '1' : undefined;

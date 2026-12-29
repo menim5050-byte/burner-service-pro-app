@@ -4,7 +4,7 @@
 // app shows apart and labels "הסבר עוזר, לא מהספר". The app renders every pointed item from its own verified copy.
 import { findForbidden, isActionRequest } from '../engine/phrases';
 import { PROTECTIVE, changesProtective, hasChangeVerb, numbersIn, rankParams, topicParams, withoutDone } from '../engine/param-search';
-import { codesInQuestion, shortCodes, shortParam } from '../engine/query';
+import { codesInQuestion, shortCodes, shortParam, typoCodes } from '../engine/query';
 export { codesInQuestion };
 
 /** 'all' = one entry point (Meni, 8.12.2026): the assistant looks in all four books itself. */
@@ -191,6 +191,7 @@ export function ensureParams(a: AskAnswer, question: string, ids: Set<string>): 
 /** What is unclear in the typed text, told to the model with the question. */
 export function readingHints(question: string): string {
   const out = shortCodes(question).map((x) => `- הטכנאי כתב "${x.typed}". זה לא קוד מלא. ${x.code} הוא רק קריאה אפשרית שצריך לאשר מול הצג, לא עובדה.`);
+  for (const x of typoCodes(question)) out.push(`- הטכנאי כתב "${x.typed}". הקריאה ${x.code} היא הצעה שצריך לאשר מול הצג, לא עובדה.`);
   const p1 = shortParam(question);
   if (p1) out.push(`- הטכנאי כתב "P${p1}". אין פרמטר כזה של LAMTEC באפליקציה. אולי Pb1 או SP1 בבקר RWF55. בקש את השם המדויק ואת הבקר.`);
   return out.length ? `קריאת הקלט:\n${out.join('\n')}` : '';
@@ -277,6 +278,9 @@ export function finishAnswer(answer: AskAnswer, question: string, ids: Set<strin
     }
   }
   const blocks = a.blocks.filter((b, i) => !(b.kind === 'note' && b.text.endsWith(':') && a.blocks[i + 1]?.kind !== 'ref'));
+  // A corrected reading (HO09 → H009) is said before its card.
+  const read = a.status === 'answered' || a.status === 'not_in_book' ? typoCodes(question).filter((x) => ids.has('code:LAMTEC-ETA-' + x.code.slice(1))) : [];
+  blocks.unshift(...read.map((x): AskBlock => ({ kind: 'note', text: `כתבת ${x.typed}. קראתי את זה כ־${x.code}, וזה לא ודאי. לפני שמשתמשים בכרטיס מוודאים שזה בדיוק מה שכתוב בצג.` })));
   blocks.unshift(...cautionBlocks(question, a.status));
   return { ...a, blocks };
 }
@@ -397,12 +401,18 @@ const HANDS_ON = [
   /(?<![\p{L}])(?:שמים|לשים|קובעים|לקבוע|מכניסים|להכניס|מזינים|להזין|רושמים)\s+(?:ערך\s+)?(?:של\s+)?\d/u,
   /(?<![\p{L}])(?:פרמטר|p)\s*\d{3}\s+(?:ל|על|=)\s*[-־]?\d/iu,
 ];
+/** "שנה פרמטר P 729", "סגור ברז גז": a command with no "את". These verbs are also nouns or adjectives (שנה, קצר, סגור), so
+ *  they count when a parameter, a value or a part of the plant without "ה" follows ("פתח האוויר קובע" is a description). */
+const BARE_VERB = '(?<![\\p{L}])[וש]?(?:שנה|קצר|פתח|סגור|כבה|אפס|הדלק|הארך|שחרר|בטל|כוון|החזר|עדכן|קבע|הזן|הכנס|הוסף|הפחת|מעלים|מפעילים|מעדכנים|מזינים)(?:\\s+(?:מיד|קודם|רק|גם|עכשיו|לאט|בזהירות|שוב))?\\s+';
+const COMMAND_PARAM = new RegExp(`${BARE_VERB}(?:[בל][-־]?)?(?:ה?פרמטר|ה?פרמטרים|p\\s*\\d|pb1|sp1|sp2|dsp|ערך|ערכים|הגדרה|הגדרות)(?![\\p{L}])`, 'iu');
+const COMMAND_PART = new RegExp(`${BARE_VERB}(?:ברז|ברזי|שסתום|שסתומי|מפסק|מגע|גז|מבער|דוד|בקר|משאבה|משאבת|מפוח|דמפר|תריס|זמן(?!\\s+(?:קצר|מה|רב|מועט))|זמני|תקלה|תקלות|נעילה|נקודת|הספק|לחץ|אוויר|מים|קיטור)(?![\\p{L}])`, 'u');
+const bareCommand = (t: string) => COMMAND_PARAM.test(t) || COMMAND_PART.test(t);
 const LONGER_TIME = /הארכ|האריכ|מאריכ|להאריך|הגדל|הגדיל|מגדיל|להגדיל|ארוך|ארוכ|העלא|העל[וה]|להעלות|שינוי|לשנות/u;
 /** "גם אם הלהבה תקינה" is a description; "הדוד תקין" is a verdict the app never gives. */
 const VERDICT_OK = /(?<!אם\s)(?<![\p{L}])(?:ה?דוד|ה?מבער|ה?מערכת|הכו?ל|ה?בקר|ה?הגנות?)\s+(?:\S+\s+)?(?:תקין|תקינה|תקינים|תקינות)(?![\p{L}])/u;
 const SECONDS_WRITTEN = (t: string) => findForbidden(t).includes('<seconds value>');
 const forbidden = (t: string) => VERDICT_OK.test(t) || findForbidden(t).some((x) => x !== 'תקין' && x !== 'תקינה' && x !== '<seconds value>');
-const ownTextUnsafe = (t: string) => HANDS_ON.some((re) => re.test(t)) || REPEAT_TRIES.test(t) || (SAFETY_TIME.test(t) && LONGER_TIME.test(t)) || forbidden(t);
+const ownTextUnsafe = (t: string) => bareCommand(t) || HANDS_ON.some((re) => re.test(t)) || REPEAT_TRIES.test(t) || (SAFETY_TIME.test(t) && LONGER_TIME.test(t)) || forbidden(t);
 export function assessUnsafe(full: string): boolean {
   const t = full.replace(PROHIBITION, ' ');
   if (ownTextUnsafe(t)) return true;
@@ -477,7 +487,7 @@ export function validateAnswer(raw: unknown, ids: Set<string>, withImages = fals
     const id = resolveRef(x, ids);
     if (!id) dropped.push(`ref ${x.slice(0, 80)}`); else if (!seen.has(id)) { seen.add(id); blocks.push({ kind: 'ref', ref: id }); }
   };
-  const LIMIT = { note: [NOTE_MAX, 8, (t: string) => findForbidden(t).length > 0 || REPEAT_TRIES.test(t)], assess: [ASSESS_MAX, 5, assessUnsafe], explain: [EXPLAIN_MAX, 6, explainUnsafe], seen: [ASSESS_MAX, 8, webUnsafe] } as const;
+  const LIMIT = { note: [NOTE_MAX, 8, (t: string) => findForbidden(t).length > 0 || REPEAT_TRIES.test(t) || COMMAND_PARAM.test(t)], assess: [ASSESS_MAX, 5, assessUnsafe], explain: [EXPLAIN_MAX, 6, explainUnsafe], seen: [ASSESS_MAX, 8, webUnsafe] } as const;
   for (const b of Array.isArray(r.blocks) ? r.blocks.slice(0, 60) : []) {
     const x = b as { kind?: unknown; ref?: unknown; text?: unknown };
     const ref = typeof x.ref === 'string' ? x.ref.trim() : '';
@@ -525,7 +535,7 @@ const WEB_RECOMMENDED_VALUE = /(?:מומלצ|מומלץ|ממליצ|ממליץ|ב
 /** Drops web text that reads as an action on the equipment or a diagnosis. Cited numbers from the maker are kept
  *  (facts from the page, shown with the link), except a recommended/default value or a safety time with a number. */
 export function webUnsafe(t: string): boolean {
-  return ASSESS_ACTION.test(t) || ASSESS_ACTION_OBJ.test(t) || ASSESS_CAUSE.test(t) || isActionRequest(t) || findForbidden(t).some((x) => x !== '<seconds value>')
+  return bareCommand(t) || ASSESS_ACTION.test(t) || ASSESS_ACTION_OBJ.test(t) || ASSESS_CAUSE.test(t) || isActionRequest(t) || findForbidden(t).some((x) => x !== '<seconds value>')
     || (WEB_RECOMMENDED_VALUE.test(t) && /\d/.test(t));
 }
 

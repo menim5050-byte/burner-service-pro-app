@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import askBundle from '../supabase/functions/ask/index.ts?raw';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { CAUTIONS, FLAME_CAUTION, GAS_CAUTION, WATER_CAUTION, assessUnsafe, cautionsFor, explainUnsafe, finishAnswer, flameTrouble, needsReferral, resolveRef, validateAnswer } from '../src/ai/core';
+import { CAUTIONS, FLAME_CAUTION, GAS_CAUTION, WATER_CAUTION, assessUnsafe, cautionsFor, explainUnsafe, finishAnswer, flameTrouble, needsReferral, resolveRef, validateAnswer, webUnsafe } from '../src/ai/core';
 import { GuideIntro } from '../src/screens/Hmi';
 import { savedSession } from '../src/data/api';
 import { parseCode } from '../src/engine/parse';
-import { codesInQuestion, tidy } from '../src/engine/query';
+import { codesInQuestion, tidy, typoCodes } from '../src/engine/query';
 
 const ids = new Set(['code:LAMTEC-ETA-009', 'code:LAMTEC-ETA-603', 'param:729', 'param:833', 'item:RWF-PA-01', 'case:FC-1', 'step:RWF-G-SP2:1']);
 
@@ -82,6 +82,13 @@ describe('what the assistant may not say or answer', () => {
   it('unsafe sentences are taken out, observing ones stay', () => {
     for (const t of ['הפתרון הוא להעלות את P 780', 'גשר זמני על המגע יראה אם זה הוא', 'הדוד יכול להמשיך לעבוד עם התקלה']) { expect(assessUnsafe(t), t).toBe(true); expect(explainUnsafe(t), t).toBe(true); }
     for (const t of ['לבדוק אם המגע פתוח או סגור', 'אין להבה בזמן ההצתה', 'הלחץ על הגלאי עולה']) expect(assessUnsafe(t), t).toBe(false);
+    // A command without "את" (Codex, 29.12.2026).
+    for (const t of ['שנה פרמטר P 729', 'שנה פרמטר 729 בהתאם לתיעוד', 'שנה P 729 לפי הטכנאי', 'סגור ברז גז ובדוק', 'כבה מבער והמתן', 'קצר זמן שטיפה', 'פתח מיד שסתום ניקוז', 'שחרר נעילה', 'אפס תקלה', 'כוון דמפר']) {
+      for (const f of [assessUnsafe, explainUnsafe, webUnsafe]) expect(f(t), t).toBe(true);
+    }
+    for (const t of ['פרמטר 729 קובע את זמן העלייה', 'הלהבה כבה זמן קצר אחרי ההצתה', 'קצר בחיווט נראה כמו אות חלש', 'בצג רשום ערך אחר', 'המגע סגור כשיש גז', 'פתח האוויר קובע כמה אוויר נכנס']) {
+      for (const f of [assessUnsafe, explainUnsafe, webUnsafe]) expect(f(t), t).toBe(false);
+    }
     for (const t of ['הבקר סוגר את ברזי הגז כשאין אות להבה', 'לחץ על הקפיץ סוגר את המגע']) expect(explainUnsafe(t), t).toBe(false);
   });
 });
@@ -91,6 +98,17 @@ describe('codes typed on a phone', () => {
     for (const q of ['H 0 0 9', 'H00 9', 'H0 09']) expect(codesInQuestion(q), q).toEqual(['H009']);
     expect(tidy('H 0 0 9')).toBe('H009');
     expect(parseCode('H009').kind).toBe('direct');
+  });
+  it('a letter O or an extra zero is a suggestion the technician is asked to confirm', () => {
+    const ids = new Set(['code:LAMTEC-ETA-009', 'code:LAMTEC-ETA-106']);
+    for (const [q, typed, code] of [['מה זה HO09', 'HO09', 'H009'], ['תקלה H0009', 'H0009', 'H009'], ['בצג U106', 'U106', 'H106']] as const) {
+      expect(typoCodes(q)).toEqual([{ typed, code }]);
+      const a = finishAnswer({ status: 'not_in_book', blocks: [] }, q, ids);
+      const note = a.blocks.findIndex((b) => b.kind === 'note' && b.text.includes(`כתבת ${typed}`) && b.text.includes('מוודאים'));
+      const card = a.blocks.findIndex((b) => b.kind === 'ref');
+      expect(note, q).toBeGreaterThanOrEqual(0); expect(card === -1 || note < card, q).toBe(true);
+    }
+    for (const q of ['מה זה H009', 'H 0 0 9', 'קוד 603', 'מתח U 230V']) expect(typoCodes(q), q).toEqual([]);
   });
   it('an hour, a pressure or a count is not a code', () => { for (const q of ['תקלה בשעה 9', 'היו 3 תקלות היום', 'תקלה כשהלחץ 8']) expect(codesInQuestion(q), q).toEqual([]); });
 });
