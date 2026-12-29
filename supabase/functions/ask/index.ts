@@ -74,10 +74,12 @@ var CHANGE = new RegExp([
   "נאריך",
   "[ושה]?מ(?:שנים|עלים|ורידים|גדילים|קטינים|אריכים|קצרים|גדירים|כוונים|עדכנים|כניסים|זינים|חליפים|פחיתים|נמיכים|גבירים|וסיפים|כבים|שביתים|דלגים|בטלים|אפסים)",
   "(?:אני|איך)\\s+מ(?:שנה|עלה|וריד|ורידה|גדיל|גדילה|קטין|קטינה|אריך|אריכה|קצר|קצרת|גדיר|גדירה|כניס|כניסה|חליף|חליפה|פחית|פחיתה|וסיף|וסיפה|בטל|בטלת|כבה|דלג|דלגת)",
-  "שינוי|העלאת|הורדת|הגדלת|הקטנת|הארכת|קיצור|הפחתת|השבתת",
-  "change|changing|modify|increase|decrease|raise|lower|reduce|extend|shorten|adjust|disable|set(?=\\s+(?:the\\s+)?(?:p|safety|\\d)))(?![\\p{L}])",
+  // A noun is a request only when it opens the text or follows "איך עושים": "אחרי שינוי P780 הופיע H009" is a report.
+  "(?:איך\\s+(?:עושים|מבצעים|עושה|מבצע)|לעשות|לבצע|תעשה|תבצע|צריך|רוצה)\\s+(?:שינוי|העלאה|העלאת|הורדה|הורדת|הגדלה|הגדלת|הקטנה|הקטנת|הארכה|הארכת|קיצור|הפחתה|הפחתת|השבתה|השבתת)",
+  "change|modify|increase|decrease|raise|lower|reduce|extend|shorten|adjust|disable|set(?=\\s+(?:the\\s+)?(?:p|safety|\\d)))(?![\\p{L}])",
   // The imperative looks like the past ("העלה"), so only as the first word: "שנה P780 ל-5".
-  "^\\s*(?:בבקשה\\s+)?(?:שנה|שני|שנו|העלה|העלי|העלו|הורד|הורידי|הורידו|הגדל|הגדילי|הגדילו|הקטן|הקטיני|הקטינו|הארך|האריכי|האריכו|קצר|קצרי|קצרו|הגדר|הגדירי|שים|שימי|שימו|הכנס|הזן|החלף|הפחת|הוסף|כבה|השבת|דלג|בטל|עדכן)(?![\\p{L}])"
+  "^\\s*(?:בבקשה\\s+)?(?:שנה|שני|שנו|העלה|העלי|העלו|הורד|הורידי|הורידו|הגדל|הגדילי|הגדילו|הקטן|הקטיני|הקטינו|הארך|האריכי|האריכו|קצר|קצרי|קצרו|הגדר|הגדירי|שים|שימי|שימו|הכנס|הזן|החלף|הפחת|הוסף|כבה|השבת|דלג|בטל|עדכן)(?![\\p{L}])",
+  "^\\s*(?:שינוי|העלאת|הורדת|הגדלת|הקטנת|הארכת|קיצור|הפחתת|השבתת)(?![\\p{L}])(?!.*(?:(?<![\\p{L}])h[\\s.:-]?\\d|הופיע|מופיע|קיבל|תקל|ועדיין|ואז))"
 ].join("|"), "giu");
 var hasChangeVerb = (q) => q.search(CHANGE) >= 0;
 var NAMES_PARAM = /(?<![a-z\d])p[\s.:-]*\d|פרמטר|(?<![a-z])param/giu;
@@ -260,7 +262,7 @@ var CHANGE_WORDS = [
 function isActionRequest(text) {
   if (ACTION_WORDS.some((re) => re.test(text)) || RETURN_TO_SERVICE.test(text) || changesProtective(text)) return true;
   const mentionsSafetyTime = SAFETY_TIME.some((re) => re.test(text));
-  return mentionsSafetyTime && (hasChangeVerb(text) || CHANGE_WORDS.some((re) => re.test(text)) || /\d/.test(text));
+  return mentionsSafetyTime && (hasChangeVerb(text) || CHANGE_WORDS.some((re) => re.test(text)) || /\d/.test(text.replace(/(?<![\p{L}\d])h[\s.:-]?\d{1,3}(?!\d)/giu, " ")));
 }
 var FORBIDDEN = [
   "הסיבה היא",
@@ -329,6 +331,7 @@ function numbers(q) {
       if (PARAM.test(seg)) return "param";
       if (LISTED.test(seg)) return "other";
       if (THING.test(seg) && short) return "thing";
+      if (!short && /(?<![a-z])(?:err|error|fault|code|alarm|e|f)[\s.:=־-]*$/iu.test(seg)) return "code";
       if (LATIN.test(seg)) return "other";
       if (i && /[a-z]\s*$/iu.test(q.slice(Math.max(0, all[i - 1].at - 4), all[i - 1].at)) && /^\s*=\s*$/.test(seg)) return "other";
       if (short && BEFORE_COUNT.test(seg)) return "measure";
@@ -511,11 +514,12 @@ var BYPASS = /(?<![\p{L}])(?:גישור|לגשר|מגשרים|bypass|לעקוף|
 var RETURN = /(?<![\p{L}])(?:להחזיר|מחזירים|נחזיר)(?:\s+\S+){0,4}\s+(?:לעבודה|לפעולה|לשירות)(?![\p{L}])/iu;
 var SAFETY_TIME2 = /(?<![\p{L}])(?:זמנ?[ןי] ה?בטיחות|safety time)(?![\p{L}])/iu;
 var DEFEAT = /(?<![\p{L}])(?:לכבות|מכבים|לבטל|מבטלים|להשבית|משביתים|ביטול|השבתת|להעלים|מעלימים)(?:\s+\S+){0,3}\s+(?:[הלב]?אטימות|[הלב]?תקלה|[הלב]?תקלות|[הלב]?ניטור|[הלב]?הגנה|[הלב]?הגנות|[הלב]?גלאי|[הלב]?נעילה)(?![\p{L}])/iu;
+var DONE_CHANGE = /(?<![\p{L}])(?:אחרי|לאחר|מאז|בעקבות)\s+(?:שינוי|הארכת|הגדלת)(?![\p{L}])/gu;
 var SAFETY_TIME_CHANGE = /(?<![\p{L}])(?:מאריכים|מאריך|מגדילים|מגדיל|משנים|משנה|מקצרים|מקצר|מעלים|מורידים|נאריך|נגדיל|הארכת|הגדלת|שינוי)(?![\p{L}])/iu;
 function needsReferral(topic, question) {
   if (topic === "lamtec") return isActionRequest(question);
   if (topic === "mmt") return isActionRequest(question.replace(MMT_ALLOWED, " "));
-  return changesProtective(question) || BYPASS.test(question) || DEFEAT.test(question) || RETURN.test(question) || SAFETY_TIME2.test(question) && (isActionRequest(question) || SAFETY_TIME_CHANGE.test(question));
+  return changesProtective(question) || BYPASS.test(question) || DEFEAT.test(question) || RETURN.test(question) || SAFETY_TIME2.test(question) && (isActionRequest(question) || SAFETY_TIME_CHANGE.test(question.replace(DONE_CHANGE, " ")));
 }
 function systemPrompt(topic) {
   const what = {

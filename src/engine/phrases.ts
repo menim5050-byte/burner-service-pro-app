@@ -34,7 +34,7 @@ const CHANGE_WORDS = [
 export function isActionRequest(text: string): boolean {
   if (ACTION_WORDS.some((re) => re.test(text)) || RETURN_TO_SERVICE.test(text) || changesProtective(text)) return true;
   const mentionsSafetyTime = SAFETY_TIME.some((re) => re.test(text));
-  return mentionsSafetyTime && (hasChangeVerb(text) || CHANGE_WORDS.some((re) => re.test(text)) || /\d/.test(text));
+  return mentionsSafetyTime && (hasChangeVerb(text) || CHANGE_WORDS.some((re) => re.test(text)) || /\d/.test(text.replace(/(?<![\p{L}\d])h[\s.:-]?\d{1,3}(?!\d)/giu, ' ')));
 }
 
 /** Phrases the engine must never write (checked on engine text only, not on the user's quoted words). */
