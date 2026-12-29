@@ -1,5 +1,7 @@
 // Word lists (Gate 2, section 6). Draft lists – Meni to extend with field language.
 
+import { hasChangeVerb, changesProtective } from './param-search';
+
 const LETTER_BOUNDARY_BEFORE = '(?<![\\p{L}])';
 const LETTER_BOUNDARY_AFTER = '(?![\\p{L}])';
 
@@ -14,7 +16,7 @@ const wordOrAnd = (phrase: string) => new RegExp(word(phrase).source.replace('(?
 
 /** R1: a request for an action on the equipment. */
 const ACTION_WORDS = [
-  'איפוס', 'לאפס', 'מאפסים', 'ריסט', 'reset', 'גישור', 'לגשר', 'מגשרים', 'bypass', 'לעקוף', 'עקיפה',
+  'איפוס', 'לאפס', 'מאפסים', 'ריסט', 'reset', 'גישור', 'לגשר', 'מגשרים', 'bypass', 'לעקוף', 'עקיפה', 'תעקוף', 'עוקפים', 'לנטרל', 'תנטרל', 'מנטרלים',
   'להפעיל', 'להדליק', 'להחזיר לעבודה', 'אפשר להחזיר', 'אפשר להפעיל', 'לשנות פרמטר', 'לשנות את פרמטר', 'לשנות את הפרמטר', 'לשנות פרמטרים', 'לשנות את הפרמטרים', 'לכוון',
   // Added after the content review (7.12.2026): unlocking, restarting, cancelling alarms, draining.
   'שחרור', 'לשחרר', 'משחררים', 'שחרור נעילה', 'unblock', 'unlock', 'restart', 'להתניע', 'התנעה מחדש', 'מתניעים',
@@ -24,15 +26,15 @@ const ACTION_WORDS = [
 /** "להחזיר [את הדוד / המבער …] לעבודה": up to four words in between. */
 const RETURN_TO_SERVICE = /(?<![\p{L}])(?:להחזיר|מחזירים|נחזיר)(?:\s+\S+){0,4}\s+(?:לעבודה|לפעולה|לשירות)(?![\p{L}])/iu;
 
-const SAFETY_TIME = [word('זמן בטיחות'), word('זמן הבטיחות'), word('safety time')];
+const SAFETY_TIME = [word('זמן בטיחות'), word('זמן הבטיחות'), word('זמני בטיחות'), word('זמני הבטיחות'), word('safety time')];
 const CHANGE_WORDS = [
   'להעלות', 'להוריד', 'לשנות', 'להגדיל', 'לקצר', 'להאריך', 'לשים', 'change', 'set', 'increase', 'decrease', 'raise',
 ].map(word);
 
 export function isActionRequest(text: string): boolean {
-  if (ACTION_WORDS.some((re) => re.test(text)) || RETURN_TO_SERVICE.test(text)) return true;
+  if (ACTION_WORDS.some((re) => re.test(text)) || RETURN_TO_SERVICE.test(text) || changesProtective(text)) return true;
   const mentionsSafetyTime = SAFETY_TIME.some((re) => re.test(text));
-  return mentionsSafetyTime && (CHANGE_WORDS.some((re) => re.test(text)) || /\d/.test(text));
+  return mentionsSafetyTime && (hasChangeVerb(text) || CHANGE_WORDS.some((re) => re.test(text)) || /\d/.test(text));
 }
 
 /** Phrases the engine must never write (checked on engine text only, not on the user's quoted words). */

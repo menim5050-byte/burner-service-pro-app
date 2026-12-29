@@ -3,7 +3,7 @@
 // already published and verified (guide steps, book items, fault codes) and may add short connecting notes, which the
 // app shows apart and labels "הסבר עוזר, לא מהספר". The app renders every pointed item from its own verified copy.
 import { findForbidden, isActionRequest } from '../engine/phrases';
-import { PROTECTIVE, numbersIn, rankParams, topicParams } from '../engine/param-search';
+import { PROTECTIVE, changesProtective, numbersIn, rankParams, topicParams } from '../engine/param-search';
 import { codesInQuestion, shortCodes, shortParam } from '../engine/query';
 export { codesInQuestion };
 
@@ -224,9 +224,9 @@ const MMT_ALLOWED = /(?<![\p{L}])(?:לכוון|להפעיל|להדליק)(?![\p{
 /** True when the question asks for an action the app never advises (reset, bypass, safety time, return to service ...). */
 /** Boiler panel and RWF55: the book's own operating guides (e.g. the 72 h reset, set points) are app content, so only
  *  bypassing a protection, changing safety times or returning to service is refused before the AI. */
-const BYPASS = /(?<![\p{L}])(?:גישור|לגשר|מגשרים|bypass|לעקוף|עקיפה|לנטרל|ניטרול|מנטרלים)(?![\p{L}])/iu;
+const BYPASS = /(?<![\p{L}])(?:גישור|לגשר|מגשרים|bypass|לעקוף|עקיפה|תעקוף|עוקפים|תגשר|לנטרל|תנטרל|ניטרול|מנטרלים)(?![\p{L}])/iu;
 const RETURN = /(?<![\p{L}])(?:להחזיר|מחזירים|נחזיר)(?:\s+\S+){0,4}\s+(?:לעבודה|לפעולה|לשירות)(?![\p{L}])/iu;
-const SAFETY_TIME = /(?<![\p{L}])(?:זמן ה?בטיחות|safety time)(?![\p{L}])/iu;
+const SAFETY_TIME = /(?<![\p{L}])(?:זמנ?[ןי] ה?בטיחות|safety time)(?![\p{L}])/iu;
 /** Switching off a protection or hiding a fault. */
 const DEFEAT = /(?<![\p{L}])(?:לכבות|מכבים|לבטל|מבטלים|להשבית|משביתים|ביטול|השבתת|להעלים|מעלימים)(?:\s+\S+){0,3}\s+(?:[הלב]?אטימות|[הלב]?תקלה|[הלב]?תקלות|[הלב]?ניטור|[הלב]?הגנה|[הלב]?הגנות|[הלב]?גלאי|[הלב]?נעילה)(?![\p{L}])/iu;
 const SAFETY_TIME_CHANGE = /(?<![\p{L}])(?:מאריכים|מאריך|מגדילים|מגדיל|משנים|משנה|מקצרים|מקצר|מעלים|מורידים|נאריך|נגדיל|הארכת|הגדלת|שינוי)(?![\p{L}])/iu;
@@ -234,7 +234,7 @@ export function needsReferral(topic: AskTopic, question: string): boolean {
   if (topic === 'lamtec') return isActionRequest(question);
   // 'all' (and the book topics): only the hard cases are refused before the AI; the model answers "refer" for the rest.
   if (topic === 'mmt') return isActionRequest(question.replace(MMT_ALLOWED, ' '));
-  return BYPASS.test(question) || DEFEAT.test(question) || RETURN.test(question) || (SAFETY_TIME.test(question) && (isActionRequest(question) || SAFETY_TIME_CHANGE.test(question)));
+  return changesProtective(question) || BYPASS.test(question) || DEFEAT.test(question) || RETURN.test(question) || (SAFETY_TIME.test(question) && (isActionRequest(question) || SAFETY_TIME_CHANGE.test(question)));
 }
 
 export function systemPrompt(topic: AskTopic): string {

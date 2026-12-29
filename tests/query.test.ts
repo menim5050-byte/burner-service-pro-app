@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { codesInQuestion, routeOf, shortCodes, shortParam } from '../src/engine/query';
-import { numbersIn, topicParams } from '../src/engine/param-search';
+import { needsReferral } from '../src/ai/core';
+import { isActionRequest } from '../src/engine/phrases';
+import { changesProtective, numbersIn, topicParams } from '../src/engine/param-search';
 import { parseCode } from '../src/engine/parse';
 
 const MIXED = 'דוד 1, עוצמת להבה 35 ו־100, H2';
@@ -63,6 +65,24 @@ describe('cases from the independent review', () => {
   it('a request to act, with a number in it, still gets the referral; reading about P 729 does not', () => {
     for (const q of ['לשנות פרמטר 774', 'לשנות את פרמטר 774', 'לשנות פרמטרים 729 ו־774', 'לשנות פרמטר 836 ל-5', 'לאפס פרמטר 836', 'לכוון P 774', 'reset P836', 'לאפס דוד 1', 'להפעיל דוד 2', 'ריסט דוד 2', 'שחרור נעילה דוד 1', 'לשנות זמן בטיחות ל-5 שניות', 'לאפס דוד 1 אחרי 72 שעות', 'להפעיל דוד אחרי 72 שעות', 'לשחרר נעילה אחרי 72 שעות', 'לאפס דוד 1 פרמטר 729', 'לשנות פרמטר 729 ולאפס דוד 1', 'תאפס את דוד 1']) expect([q, routeOf(q, all)]).toEqual([q, 'code']);
     expect(routeOf('לשנות פרמטר 729', all)).toBe('params'); expect(routeOf('איך מאפסים את 72 השעות', all)).toBe('ask'); expect(routeOf('לאפס פטור 72 שעות', all)).toBe('ask');
+  });
+  it('any wording of a change to a protective parameter gets the referral, before the assistant too', () => {
+    for (const q of ['לשנות P780', 'לשנות את P780', 'תשנה פרמטר 780', 'תשנה את P 780 ל-5', 'להעלות P780 ל-5', 'תעלה את P781', 'להאריך את פרמטר 780', 'P780 להעלות ל-5', 'P780 צריך להעלות', 'איך משנים P780', 'איך משנים את פרמטר 836', 'לשנות P729 ו־P780', 'לשנות פרמטרים 729 ו־774', 'לשנות 780', 'תעלה את 781 ל-5', 'set P780 to 5', 'אפשר להוריד את P785', 'לקצר את P 785', 'לבטל P 772', 'תעקוף 788', 'לנטרל 788', 'תגשר 788', 'ואיך מעלים את P836', 'שמשנים פרמטר 780', 'לשים 5 ב־P780', 'תכניס 5 ב P780', 'תשנה: P780', 'p780=5 תשנה', 'איך אני משנה P780', 'אני מעלה את פרמטר 781', 'שינוי P780', 'שנה P780 ל-5', 'העלה את P780', 'הורד P785', 'שים 5 בפרמטר 780', 'תורידי את P785', 'תגדילי P780', 'תקטינו את פרמטר 785', 'לכבות את P788', 'להשבית P788', 'להחליף את הערך של P780', 'להפחית P785', 'להוסיף 2 שניות ל־P780', 'לדלג על P785',
+      'modify P780', 'how to change parameter 780', 'לשנות (P780)', 'לשנות פרמטר780', 'לשנות את הערך של 780', '780 לשנות', 'לשנות את 729 ו-780', 'פרמטר 780 איך אני יכול לשנות אותו'])
+      expect([q, routeOf(q, all), isActionRequest(q), needsReferral('all', q), needsReferral('lamtec', q)]).toEqual([q, 'code', true, true, true]);
+    for (const q of ['תאריך את זמן הבטיחות', 'איך משנים את זמני הבטיחות', 'להגדיל את זמן הבטיחות הראשון']) expect([q, needsReferral('all', q)]).toEqual([q, true]);
+  });
+  it('reading about them, and ordinary parameters, stay open', () => {
+    for (const q of ['P780', 'פרמטר 780', 'מה עושה פרמטר 780', 'מה זה P836', 'מי שינה את פרמטר 780', 'P785 הוא 40', 'what is the set value of P780', 'מה התאריך של P780', 'העלינו את P780 ל־5 ועדיין לא נדלק', 'הטכנאי העלה את P781', 'מה משמעות ביטול בפרמטר 787', 'מה P780 משנה', 'הלחץ עולה P785', 'לשנות P729', 'איך משנים P 729', 'איך משנים שפה', 'תשנה פרמטר 833', 'מה ההבדל בין פרמטר 780 ל־781'])
+      expect([q, routeOf(q, all) === 'code', changesProtective(q), needsReferral('all', q)]).toEqual([q, false, false, false]);
+  });
+  it('a fault with a report of what was changed is still the fault card', () => {
+    for (const [q, c] of [['העלינו את P780 ל־5 ועדיין H009', 'H009'], ['תקלה 776', 'H776'], ['אחרי שינוי הופיע 776', 'H776'], ['H780', 'H780']] as const) expect([q, isActionRequest(q), codesInQuestion(q)]).toEqual([q, false, [c]]);
+    expect(needsReferral('all', 'מה זה נטרול חמצן')).toBe(false); expect(needsReferral('all', 'מה תאריך הבדיקה של זמן הבטיחות')).toBe(false);
+  });
+  it('mbar and ppm are measurements', () => {
+    for (const q of ['300 מיליבר', 'מפסק לחץ אוויר 120 מיליבר', 'CO 120 ppm', 'CO 120', '120 ppm', '300 מ"בר', '300 מילי-בר', 'גז 120/300 מיליבר']) expect([q, codesInQuestion(q)]).toEqual([q, []]);
+    expect(codesInQuestion('תקלה 603, גז 300 מיליבר')).toEqual(['H603']);
   });
   it('S codes inside a sentence, and P2 that the book does name', () => {
     expect(parseCode('תקלה S013 בדוד 1')).toEqual({ kind: 'suggestion', code: 'S013', extraText: true }); expect(routeOf('תקלה S013', all)).toBe('code'); expect(parseCode('S013 ו-S121')).toEqual({ kind: 'multiple', codes: ['S013', 'S121'] }); expect(parseCode('S-013')).toMatchObject({ code: 'S013' }); expect(codesInQuestion('H2O')).toEqual([]); expect(shortParam('P2')).toBeUndefined();

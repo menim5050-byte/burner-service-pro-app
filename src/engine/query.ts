@@ -24,9 +24,9 @@ const PARAM = /(?:^|[^\p{L}])[ושכלבמה]{0,3}[-־]?(?:פרמטר(?:ים)?(?
 const THING = /(?:^|[^\p{L}])[ושכלבמה]{0,3}(?:דוד|דודים|מבער|מבערים|ברנר|יחידה|בקר|משאבה|מפוח|ערוץ|דלק|lamtec|etamatic)(?:\s+(?:מספר|מס['׳]?))?[\s.:=־-]*$/iu;
 const THING_ANY = word('דוד|מבער|ברנר|להבה|אש');
 /** Digits glued to Latin letters (SKP15), or after the name of a device or a setting of another book. */
-const LATIN = /(?:[a-z]|(?<![a-z])(?:rwf|m\.?m\.?t\.?|skp|vgd|aga|ffs|dn|pb|sp|dt|rt|tt|db|hys)[\s.:=־-]*)$/iu;
+const LATIN = /(?:[a-z]|(?<![a-z])(?:co|nox|rwf|m\.?m\.?t\.?|skp|vgd|aga|ffs|dn|pb|sp|dt|rt|tt|db|hys)[\s.:=־-]*)$/iu;
 const BEFORE_COUNT = /(?:^|[^\p{L}])(?:כל|אחרי|לפני|בין|פי|עוד|תוך|כ|בערך|במשך)[\s־-]*$/u;
-const UNIT = /^\s*(?:%|°|(?:אחוז|אחוזים|שניות|שנייה|שניה|שנ['׳]|דקות|דקה|דק['׳]|שעות|ימים|יום|פעם|פעמים|ניסיונות|נסיונות|בר|מעלות|מ["״]מ|מטר|וולט|אמפר|מיליאמפר|קילו|טון|הרץ|דודים|מבערים|בקרים|קודים|פרמטרים|bara?g?|mbar|kpa|kw|w|ma|v|hz|ms|sec|s|m3|kg|mm|c)(?![\p{L}]))/iu;
+const UNIT = /^\s*(?:%|°|(?:אחוז|אחוזים|שניות|שנייה|שניה|שנ['׳]|דקות|דקה|דק['׳]|שעות|ימים|יום|פעם|פעמים|ניסיונות|נסיונות|בר|מעלות|מ["״]מ|מטר|וולט|אמפר|מיליאמפר|קילו|טון|הרץ|דודים|מבערים|בקרים|קודים|פרמטרים|מיליבר|מילי[ -]?בר|מ["״]בר|מיליבאר|פסקל|קילוואט|ליטר|קוב|bara?g?|mbara?g?|ppm|psi|pa|kpa|mpa|kw|kwh|lpm|w|ma|v|hz|ms|sec|s|m3|kg|mm|c)(?![\p{L}]))/iu;
 const H_CODE = /(?<![\p{L}\d])H[\s.:־-]{0,2}(\d{1,3})(?![\da-z])/giu;
 const S_CODE = /(?<![\p{L}\d])S[\s.:־-]?(\d{3})(?![\da-z])/giu;
 const canon = (d: string) => `H${d.padStart(3, '0')}`;
@@ -40,7 +40,7 @@ function numbers(q: string): { d: string; kind: Kind }[] {
   const unit: boolean[] = [];
   for (let i = all.length - 1; i >= 0; i--) {
     const n = all[i]!; const next = all[i + 1]; const gap = next ? q.slice(n.end, next.at) : '';
-    unit[i] = UNIT.test(q.slice(n.end, n.end + 16)) || (!!next && !!unit[i + 1] && (gap === ',' || /^\s*(?:עד|ל|[-–])\s*[-־]?\s*$/u.test(gap)));
+    unit[i] = UNIT.test(q.slice(n.end, n.end + 16)) || (!!next && !!unit[i + 1] && (gap === ',' || gap === '/' || /^\s*(?:עד|ל|[-–])\s*[-־]?\s*$/u.test(gap)));
   }
   const out: { d: string; kind: Kind }[] = [];
   all.forEach((n, i) => {
