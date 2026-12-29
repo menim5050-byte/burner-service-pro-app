@@ -64,6 +64,7 @@ function numbers(q: string): { d: string; kind: Kind }[] {
       if (PARAM.test(seg)) return 'param';
       if (LISTED.test(seg)) return 'other';
       if (THING.test(seg) && short) return 'thing';
+      if (!short && /(?<![a-z])(?:err|error|fault|code|alarm|e|f)[\s.:=־-]*$/iu.test(seg)) return 'code'; // ERR603, F603
       if (LATIN.test(seg)) return 'other';
       if (i && /[a-z]\s*$/iu.test(q.slice(Math.max(0, all[i - 1]!.at - 4), all[i - 1]!.at)) && /^\s*=\s*$/.test(seg)) return 'other'; // Pb1 = 48
       if (short && BEFORE_COUNT.test(seg)) return 'measure';

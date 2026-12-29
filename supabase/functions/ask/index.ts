@@ -65,6 +65,9 @@ function numbersIn(q, known, marked = false) {
   return [...new Set(hits.filter((m) => known(m[2]) && (m[2].length === 3 && !marked || /p|פרמטר/i.test(m[1]))).map((m) => m[2]))];
 }
 var PROTECTIVE = (no) => ["425", "728", "765", "836"].includes(no) || Number(no) >= 772 && Number(no) <= 789;
+var NOUNS = "שינוי|העלאה|העלאת|הורדה|הורדת|הגדלה|הגדלת|הקטנה|הקטנת|הארכה|הארכת|קיצור|הפחתה|הפחתת|השבתה|השבתת";
+var DONE = new RegExp(`(?<![\\p{L}])(?:[וש]?(?:אחרי|לאחר|מאז|בעקבות)|(?:הטכנאי|מישהו)\\s+עשה|[ושה]?(?:עשינו|עשיתי|ביצע|ביצעו|ביצענו|נעשתה|בוצע|בוצעה)|ה?השפעת|ה?(?:השפעה|משמעות|תוצאה)\\s+של)\\s+ה?(?:${NOUNS})(?![\\p{L}])|after\\s+changing`, "giu");
+var withoutDone = (q) => q.replace(DONE, " - ");
 var CHANGE = new RegExp([
   "(?<![\\p{L}])(?:[ושהמכ]{0,2}ל(?:שנות|העלות|הוריד|הגדיל|הקטין|האריך|קצר|שים|הגדיר|כוון|עדכן|הכניס|הזין|החליף|הפחית|הנמיך|הגביר|הוסיף|כבות|השבית|דלג|בטל|קבוע|אפס|עקוף|גשר|נטרל)",
   "[ושה]?[תנא](?:שנה|שני|שנו|עלי|עלו|(?:וריד|גדיל|קטי[נן]|קצר|שי[מם]|גדיר|כוו[נן]|עדכ[נן]|כניס|זי[נן]|חלי[פף]|פחית|נמי[כך]|גביר|וסיף|שבית|דלג|בטל|אפס|עקוף|גשר|נטרל)[יו]?|כבה|כבי|כבו|אריכ[יו])",
@@ -74,16 +77,17 @@ var CHANGE = new RegExp([
   "נאריך",
   "[ושה]?מ(?:שנים|עלים|ורידים|גדילים|קטינים|אריכים|קצרים|גדירים|כוונים|עדכנים|כניסים|זינים|חליפים|פחיתים|נמיכים|גבירים|וסיפים|כבים|שביתים|דלגים|בטלים|אפסים)",
   "(?:אני|איך)\\s+מ(?:שנה|עלה|וריד|ורידה|גדיל|גדילה|קטין|קטינה|אריך|אריכה|קצר|קצרת|גדיר|גדירה|כניס|כניסה|חליף|חליפה|פחית|פחיתה|וסיף|וסיפה|בטל|בטלת|כבה|דלג|דלגת)",
-  "שינוי|העלאת|הורדת|הגדלת|הקטנת|הארכת|קיצור|הפחתת|השבתת",
+  NOUNS,
   "change|changing|modify|increase|decrease|raise|lower|reduce|extend|shorten|adjust|disable|set(?=\\s+(?:the\\s+)?(?:p|safety|\\d)))(?![\\p{L}])",
   // The imperative looks like the past ("העלה"), so only as the first word: "שנה P780 ל-5".
   "^\\s*(?:בבקשה\\s+)?(?:שנה|שני|שנו|העלה|העלי|העלו|הורד|הורידי|הורידו|הגדל|הגדילי|הגדילו|הקטן|הקטיני|הקטינו|הארך|האריכי|האריכו|קצר|קצרי|קצרו|הגדר|הגדירי|שים|שימי|שימו|הכנס|הזן|החלף|הפחת|הוסף|כבה|השבת|דלג|בטל|עדכן)(?![\\p{L}])"
 ].join("|"), "giu");
-var hasChangeVerb = (q) => q.search(CHANGE) >= 0;
+var hasChangeVerb = (q) => withoutDone(q).search(CHANGE) >= 0;
 var NAMES_PARAM = /(?<![a-z\d])p[\s.:-]*\d|פרמטר|(?<![a-z])param/giu;
 var THREE = /(?<![\d.,]|(?<![\p{L}])[hs][\s.:-]?)(\d{3})(?![\d.,]\d|\d|\s*(?:%|°|בר(?![\p{L}])|מ["״]?בר|מילי|mbar|ppm|מעלות|שניות|שעות))/giu;
 var SHOWS_CODE = /קוד|תקל|מופיע|הופיע|מציג|מראה/u;
-function changesProtective(q) {
+function changesProtective(text) {
+  const q = withoutDone(text);
   const nums = [...q.matchAll(THREE)].filter((m) => PROTECTIVE(m[1])).map((m) => m.index);
   if (!nums.length) return false;
   const named = q.search(NAMES_PARAM) >= 0;
@@ -260,7 +264,7 @@ var CHANGE_WORDS = [
 function isActionRequest(text) {
   if (ACTION_WORDS.some((re) => re.test(text)) || RETURN_TO_SERVICE.test(text) || changesProtective(text)) return true;
   const mentionsSafetyTime = SAFETY_TIME.some((re) => re.test(text));
-  return mentionsSafetyTime && (hasChangeVerb(text) || CHANGE_WORDS.some((re) => re.test(text)) || /\d/.test(text));
+  return mentionsSafetyTime && (hasChangeVerb(text) || CHANGE_WORDS.some((re) => re.test(text)) || /\d/.test(text.replace(/(?<![\p{L}\d])h[\s.:-]?\d{1,3}(?!\d)/giu, " ")));
 }
 var FORBIDDEN = [
   "הסיבה היא",
@@ -329,6 +333,7 @@ function numbers(q) {
       if (PARAM.test(seg)) return "param";
       if (LISTED.test(seg)) return "other";
       if (THING.test(seg) && short) return "thing";
+      if (!short && /(?<![a-z])(?:err|error|fault|code|alarm|e|f)[\s.:=־-]*$/iu.test(seg)) return "code";
       if (LATIN.test(seg)) return "other";
       if (i && /[a-z]\s*$/iu.test(q.slice(Math.max(0, all[i - 1].at - 4), all[i - 1].at)) && /^\s*=\s*$/.test(seg)) return "other";
       if (short && BEFORE_COUNT.test(seg)) return "measure";
@@ -515,7 +520,7 @@ var SAFETY_TIME_CHANGE = /(?<![\p{L}])(?:מאריכים|מאריך|מגדילי�
 function needsReferral(topic, question) {
   if (topic === "lamtec") return isActionRequest(question);
   if (topic === "mmt") return isActionRequest(question.replace(MMT_ALLOWED, " "));
-  return changesProtective(question) || BYPASS.test(question) || DEFEAT.test(question) || RETURN.test(question) || SAFETY_TIME2.test(question) && (isActionRequest(question) || SAFETY_TIME_CHANGE.test(question));
+  return changesProtective(question) || BYPASS.test(question) || DEFEAT.test(question) || RETURN.test(question) || SAFETY_TIME2.test(question) && (isActionRequest(question) || SAFETY_TIME_CHANGE.test(withoutDone(question)));
 }
 function systemPrompt(topic) {
   const what = {

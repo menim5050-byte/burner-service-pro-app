@@ -3,7 +3,7 @@
 // already published and verified (guide steps, book items, fault codes) and may add short connecting notes, which the
 // app shows apart and labels "הסבר עוזר, לא מהספר". The app renders every pointed item from its own verified copy.
 import { findForbidden, isActionRequest } from '../engine/phrases';
-import { PROTECTIVE, changesProtective, numbersIn, rankParams, topicParams } from '../engine/param-search';
+import { PROTECTIVE, changesProtective, numbersIn, rankParams, topicParams, withoutDone } from '../engine/param-search';
 import { codesInQuestion, shortCodes, shortParam } from '../engine/query';
 export { codesInQuestion };
 
@@ -234,7 +234,7 @@ export function needsReferral(topic: AskTopic, question: string): boolean {
   if (topic === 'lamtec') return isActionRequest(question);
   // 'all' (and the book topics): only the hard cases are refused before the AI; the model answers "refer" for the rest.
   if (topic === 'mmt') return isActionRequest(question.replace(MMT_ALLOWED, ' '));
-  return changesProtective(question) || BYPASS.test(question) || DEFEAT.test(question) || RETURN.test(question) || (SAFETY_TIME.test(question) && (isActionRequest(question) || SAFETY_TIME_CHANGE.test(question)));
+  return changesProtective(question) || BYPASS.test(question) || DEFEAT.test(question) || RETURN.test(question) || (SAFETY_TIME.test(question) && (isActionRequest(question) || SAFETY_TIME_CHANGE.test(withoutDone(question))));
 }
 
 export function systemPrompt(topic: AskTopic): string {
