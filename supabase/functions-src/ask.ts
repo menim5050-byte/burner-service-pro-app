@@ -2,7 +2,8 @@
 // into supabase/functions/ask/index.ts (one file, so it can also be pasted in the Supabase dashboard editor).
 // Flow: signed-in user + access check + daily quota → safety pre-check (no AI call) → verified content read with the
 // USER's sign-in (RLS) → Claude picks catalog ids → server keeps only known ids → log → answer.
-// Secret: ANTHROPIC_API_KEY (Edge Function secrets). SUPABASE_URL and SUPABASE_ANON_KEY are provided by Supabase.
+// Secret: ANTHROPIC_API_KEY (Edge Function secrets). SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY (log and
+// giving a question back, server only) are provided by Supabase.
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import mmtGaps from '../../src/hmi/gaps-mmt.json';
@@ -97,7 +98,7 @@ Deno.serve(async (req) => {
     catalog = { text: `${l.text}\n\n${p.text}`, ids: new Set([...l.ids, ...p.ids]), detail: [l.detail, p.detail, readingHints(question)].filter(Boolean).join('\n\n') };
   }
   else { const r = rowsOf(topic); catalog = bookCatalog(topic, r.guides, r.entries, r.gaps); }
-  if (pr?.error) catalog.detail = `${catalog.detail ?? ''}\n\nרשימת הפרמטרים של LAMTEC לא נטענה הפעם. אם השאלה על פרמטר, כתוב שהרשימה לא נטענה וכדאי לנסות שוב. אל תכתוב שזה לא בספר.`;
+  if (pr?.error) catalog.detail = `${catalog.detail ?? ''}\n\nרשימת הפרמטרים של LAMTEC לא נטענה הפעם. אם השאלה על פרמטר, כתוב שהרשימה לא נטענה וכדאי לשאול שוב בעוד כמה דקות. אל תכתוב שזה לא בספר.`;
   if (catalog.ids.size === 0) { await refundOne(); return json({ error: 'content' }, 502); }
 
   try {
@@ -133,7 +134,7 @@ Deno.serve(async (req) => {
     const { dropped = [], ...a } = finishAnswer(validateAnswer(parsed, catalog.ids, pics.length > 0), question, catalog.ids);
     // What the checks took out is kept in the owner's log, and the technician is told that something was.
     await log(a, res.model, inT, res.usage.output_tokens, dropped);
-    return json({ ...a, left, ...(dropped.some((d) => /^(?:explain|assess) /.test(d)) ? { cut: true } : {}) });
+    return json({ ...a, left, ...(dropped.some((d) => /^(?:explain|assess|seen) /.test(d)) ? { cut: true } : {}) });
   } catch (err) {
     console.error('ask: AI call failed', err instanceof Error ? err.message : err);
     await refundOne();
@@ -152,7 +153,7 @@ function serverDb(db: Db, auth: string) {
   const uid = () => (user ??= db.auth.getUser(auth.replace(/^Bearer\s+/i, '')).then((r: { data: { user?: { id: string } | null } }) => r.data.user?.id));
   const call = async (fn: string, args: Record<string, unknown>) => {
     const p_user = await uid();
-    if (!p_user) return;
+    if (!p_user) { console.error(fn, 'no user for this sign-in'); return; }
     const { error } = await admin.rpc(fn as never, { p_user, ...args } as never);
     if (error) console.error(fn, error.message);
   };
